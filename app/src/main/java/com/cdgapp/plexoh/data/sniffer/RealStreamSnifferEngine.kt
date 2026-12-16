@@ -299,6 +299,8 @@ class RealStreamSnifferEngine @Inject constructor(
             pageTitle = title,
             defaultFallback = "Flujo ${protocol.displayBadge}"
         )
+        val cleanFileName = streamUrl.substringBefore('?').substringAfterLast('/')
+            .takeIf { it.isNotBlank() && it.length <= 64 }
         val seed = dedupeKey.hashCode().absoluteValue
 
         var added = false
@@ -1479,6 +1481,13 @@ class RealStreamSnifferEngine @Inject constructor(
 
         internal fun sanitizeFileName(raw: String): String {
             val sanitized = raw.replace(Regex("""[\\/:*?"<>|]"""), "_")
+                .replace(Regex("""[\s\n\r]+"""), " ")
+                .trim()
+            return if (sanitized.isBlank()) "Stream" else sanitized.take(160)
+        }
+
+        private fun cleanFileName(rawName: String): String {
+            val sanitized = rawName.replace(Regex("""[\\/:*?"<>|]"""), "_")
                 .replace(Regex("""[\s\n\r]+"""), " ")
                 .trim()
             return if (sanitized.isBlank()) "Stream" else sanitized.take(160)
