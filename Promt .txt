@@ -1,45 +1,20 @@
-Actúa como un Desarrollador Senior de Android e Ingeniero DevOps especializado en Kotlin nativo (Jetpack Compose / XML), Arquitectura Limpia y GitHub Actions con Gradle (Kotlin DSL).
-Tengo una aplicación nativa de descarga multimedia y navegador en Android Studio (Plexoh, escrita 100% en Kotlin). Necesito actualizar el flujo de CI/CD en GitHub Actions para soportar los nuevos product flavors y realizar 1 corrección de UI más 3 funcionalidades nuevas en la app, documentando todo en el README.md.
+Analiza a fondo todo el módulo del Sniffer de la aplicación (`SnifferScreen.kt`, `SnifferViewModel.kt`, interceptores de red/WebView, parsers de manifiestos y modelos asociados) sin ejecutar comandos de compilación ni Gradle.
 
-REGLAS ESTRICTAS DE EJECUCIÓN (OBLIGATORIAS):
+### Fase 1: Auditoría y diagnóstico del Sniffer (respóndeme con un informe claro antes o junto con el cambio)
+Evalúa qué tan completo y robusto es el Sniffer actual y avísame si detectas puntos de mejora en estas áreas críticas:
+1. **Detección de formatos y streams:** ¿Detecta bien HLS (`.m3u8`), DASH (`.mpd`), MP4, WebM, MKV y streams sin extensión basándose en `Content-Type` (`application/vnd.apple.mpegurl`, `video/*`) además de la URL?
+2. **Calidades y variantes (Master Playlist):** ¿Parsea correctamente los manifiestos maestros `.m3u8` para extraer resoluciones (`1080p`, `720p`), bitrate y pistas de audio separadas, o se queda solo con el enlace principal?
+3. **Cabeceras de sesión (Headers):** ¿Captura y reenvía `User-Agent`, `Referer`, `Origin` y `Cookie` al encolar la descarga? (Vital para que servidores con protección hotlink no devuelvan error `403 Forbidden`).
+4. **Filtrado de ruido y duplicados:** ¿Filtra adecuadamente anuncios, rastreadores, segmentos sueltos (`.ts`, `.m4s`) y URLs duplicadas con distintos parámetros de seguimiento?
+5. **Estabilidad y rendimiento:** ¿Hay riesgo de fugas de memoria con el `WebView`, bloqueos en el hilo principal o condiciones de carrera al actualizar la lista de videos detectados?
 
-1. Analiza primero antes de editar: En tu primera respuesta, inspecciona la estructura actual del proyecto (app/build.gradle.kts, .github/workflows/, README.md, pantallas de Sniffer, Biblioteca, Ajustes, sistema de descargas y base de datos). Preséntame un breve resumen técnico de lo que encontraste y los archivos exactos que vas a tocar antes de aplicar los cambios (o si ya tienes permiso directo en tu entorno, aplica cambios quirúrgicos siguiendo estrictamente estas reglas).
-2. NO ejecutar compilaciones: Bajo ninguna circunstancia ejecutes comandos de compilación, tests ni Gradle (./gradlew, build, assemble, etc.).
-3. NO refactorizar ni eliminar funciones: Mantén intacta la arquitectura, nombres de clases existentes y todas las funciones actuales del proyecto y de los workflows. Haz únicamente cambios aditivos y quirúrgicos.
-4. 100% Android Nativo: Trabaja exclusivamente con código nativo de Android (Kotlin, Jetpack Compose o XML según lo que use cada pantalla). No agregues dependencias innecesarias ni frameworks externos.
+---
 
-PARTE A: Actualización de GitHub Actions (.github/workflows/Apk Debug Release & Test.yml)
+### Fase 2: Implementación de extracción inteligente de nombres (sin alterar arquitectura)
+Sin modificar firmas públicas que rompan `SnifferViewModelTest` ni alterar la estructura del proyecto, agrega una función auxiliar limpia (`resolveVideoDisplayName(...)`) para obtener un nombre descriptivo del video:
+1. **Prioridad 1 — Cabecera `Content-Disposition`:** Extraer `filename="..."` si está presente.
+2. **Prioridad 2 — Título de la página (`webView.title` / `og:title`):** Si el nombre en la URL es genérico (`master.m3u8`, `index.m3u8`, `playlist.m3u8`, `video.mp4` o un hash aleatorio), usar el título limpio de la página web actual.
+3. **Prioridad 3 — Ruta de la URL:** Como respaldo, tomar el último segmento válido de la URL limpiando parámetros query (`?...`).
+4. **Sanitización:** Eliminar caracteres inválidos para archivos en Android (`\ / : * ? " < > |`) y asegurar la extensión adecuada (`.mp4`, `.m3u8`, etc.).
 
-Revisa app/build.gradle.kts y .github/workflows/Apk Debug Release & Test.yml para adaptar el workflow a los product flavors (mobile, tv y la variante principal/base si existe) y a la rama main, evitando el error de ambigüedad de Gradle (Task 'testDebugUnitTest' is ambiguous...):
-1. Conservar toda la lógica existente: Mantener disparadores (pull_request en main y workflow_dispatch), selector tarea (apk-debug, apk-release, pruebas-unitarias, pruebas-robolectric, lint-y-analisis-estatico, todo-completo), publish_release, GRADLE_OPTS, caché de Robolectric, resúmenes Python en $GITHUB_STEP_SUMMARY, verificación de firma con apksigner, limpieza de app/cdg.jks y publicación en GitHub Releases.
-2. Soporte de Flavors y Matriz:
-	• Añadir un input en workflow_dispatch llamado flavor (tipo choice) con opciones todos, mobile, tv (y el flavor principal si existe en build.gradle.kts), con valor por defecto todos.
-	• Configurar strategy: matrix (con fail-fast: false) o ejecución por variante para que Gradle ejecute las tareas específicas de cada flavor sin ambigüedad:
-		• Pruebas unitarias y Robolectric: testMobileDebugUnitTest, testTvDebugUnitTest (ajustando rutas de reportes XML/HTML).
-		• Lint: lintMobileDebug, lintTvDebug (ajustando rutas de lint-results-*Debug.xml y .html).
-		• Compilación Debug: :app:assembleMobileDebug, :app:assembleTvDebug (generando artefactos separados por flavor, ej. Plexoh-Mobile-${APP_VERSION}-debug.apk y Plexoh-Tv-${APP_VERSION}-debug.apk).
-		• Compilación Release firmada: assembleMobileRelease, assembleTvRelease usando los secretos del .jks, verificando cada APK con apksigner y subiéndolos todos al GitHub Release cuando publish_release == true.
-
-PARTE B: Corrección de UI y Nuevas Funcionalidades en la App
-
-1. Corrección de bug visual en el botón "Descargar" (Pantalla Media Sniffer):
-	• Problema: Cuando el badge/selector de resolución izquierdo es ancho (ej. "477x268" en lugar de "720p"), el botón amarillo "Descargar" se comprime horizontalmente y parte el texto en varias líneas ("Des / car / gar").
-	• Solución: Evitar saltos de línea en el botón (maxLines = 1, softWrap = false o singleLine = true), asegurar que mantenga su ancho necesario sin deformarse y hacer que el texto/badge adyacente se adapte con elipsis (TextOverflow.Ellipsis).
-2. Renombrar archivo antes de descargar + Memoria por dominio:
-	• Solución: Al pulsar "Descargar", extraer el dominio base de la URL (ej. dailymotion.com) y consultarlo en preferencias persistentes (DataStore o SharedPreferences según use el proyecto).
-	• Si el dominio está configurado para preguntar (o es la primera vez), mostrar un diálogo/BottomSheet nativo con un campo de texto prellenado con el título detectado (texto listo para editar rápido) y un CheckBox/Switch: "Recordar mi elección para este sitio".
-	• Si el dominio está guardado como "descarga directa", iniciar la descarga sin mostrar el diálogo.
-	• Añadir una opción sencilla en Ajustes (o menú de Biblioteca) para visualizar y limpiar/restablecer los dominios guardados.
-3. Selección múltiple mediante pulsación larga en "Biblioteca":
-	• Solución: En la pestaña Biblioteca (tanto en "Descargando" como en archivos completados), al hacer LongClick sobre un ítem, activar un Modo Selección Múltiple.
-	• Mostrar checkboxes o estado visual seleccionado en los ítems y mostrar una barra contextual superior con el contador de seleccionados y acciones para: Pausar/Reanudar seleccionados, Eliminar seleccionados (con confirmación), Seleccionar todo y Cancelar selección (también manejando el botón Atrás del sistema).
-4. Renombrar archivos ya descargados o guardados en "Biblioteca":
-	• Solución: Permitir renombrar archivos existentes desde el menú de opciones del ítem y desde la barra contextual cuando haya exactamente 1 elemento seleccionado.
-	• Conservar y proteger automáticamente la extensión original del archivo (ej. .mp4, .mp3, .mkv) para evitar corromperlo.
-	• Actualizar de forma sincronizada tanto el archivo físico en almacenamiento (File, DocumentFile o MediaStore según corresponda) como el registro en la base de datos local de la Biblioteca (ruta, nombre y miniatura).
-
-PARTE C: Actualización de Documentación (README.md)
-
-1. Revisa el archivo README.md actual.
-2. Agrega los cambios realizados (soporte multi-flavor en CI/CD y las nuevas funcionalidades de Media Sniffer y Biblioteca).
-3. Si el README.md (u otro archivo de notas/roadmap en la raíz) contiene una sección de Plan de Mejoras, Pendientes o Roadmap, revísala, marca como completados los puntos implementados y deja la información completamente actualizada con el estado real del proyecto.
+No ejecutes Gradle ni comandos de build; realiza únicamente la edición del código y preséntame el diagnóstico de la Fase 1.
