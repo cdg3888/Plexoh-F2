@@ -21,6 +21,12 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+data class DownloadPromptState(
+    val stream: DetectedStream,
+    val option: MediaFormatOption,
+    val domain: String
+)
+
 data class SnifferUiState(
     val previewStream: DetectedStream? = null,
     val qualityTargetStream: DetectedStream? = null,
@@ -28,6 +34,7 @@ data class SnifferUiState(
     val showPlaylistDialog: Boolean = false,
     val showFilterSheet: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
+    val pendingDownloadPrompt: DownloadPromptState? = null,
     val feedbackMessage: String? = null
 )
 
@@ -183,9 +190,29 @@ class SnifferViewModel @Inject constructor(
     }
 
     fun downloadStream(stream: DetectedStream, option: MediaFormatOption) {
+        val domain = Uri.parse(stream.url).host?.lowercase()?.removePrefix("www.").orEmpty()
+        val direct = domain.isNotBlank() && (preferences.getDomainDirectDownload(domain) == true)
+        if (direct) {
+            executeDownload(stream, option, stream.title, rememberDomain = false)
+        } else {
+            _uiState.update {
+                it.copy(
+                    qualityTargetStream = null,
+                    pendingDownloadPrompt = DownloadPromptState(stream, option, domain)
+                )
+            }
+        }
+    }
+
+    fun executeDownload(stream: DetectedStream, option: MediaFormatOption, customTitle: String, rememberDomain: Boolean) {
+        val cleanTitle = customTitle.trim().replace(Regex("""[\\/:*?"<>|]"""), "_").ifBlank { stream.title }
+        val domain = Uri.parse(stream.url).host?.lowercase()?.removePrefix("www.").orEmpty()
+        if (rememberDomain && domain.isNotBlank()) {
+            preferences.setDomainDirectDownload(domain, true)
+        }
         libraryRepository.enqueueDownload(
             sourceUrl = stream.preferredDownloadUrl ?: stream.url,
-            title = stream.title,
+            title = cleanTitle,
             format = option,
             isBatch = false,
             headers = stream.headers,
@@ -194,9 +221,14 @@ class SnifferViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 qualityTargetStream = null,
-                feedbackMessage = "Descarga iniciada: ${stream.title} (${option.label})"
+                pendingDownloadPrompt = null,
+                feedbackMessage = "Descarga iniciada: $cleanTitle (${option.label})"
             )
         }
+    }
+
+    fun dismissDownloadPrompt() {
+        _uiState.update { it.copy(pendingDownloadPrompt = null) }
     }
 
     fun downloadSelectedGroups() {

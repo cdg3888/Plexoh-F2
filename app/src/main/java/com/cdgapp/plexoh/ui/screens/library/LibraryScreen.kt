@@ -126,9 +126,14 @@ fun LibraryScreen(
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showAddToPlaylistDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var renamingItem by remember { mutableStateOf<LibraryItem?>(null) }
     var playlistNameInput by remember { mutableStateOf("") }
     var exportName by remember { mutableStateOf("Plexoh") }
     var exportAsM3u8 by remember { mutableStateOf(true) }
+
+    androidx.activity.compose.BackHandler(enabled = isSelectionMode) {
+        viewModel.setSelectionMode(false)
+    }
 
     val context = LocalContext.current
     val activity = context as? FragmentActivity
@@ -370,6 +375,18 @@ fun LibraryScreen(
                         color = PlexohColors.ElectricCyan,
                         style = MaterialTheme.typography.labelMedium
                     )
+                    if (selectedItemIds.size == 1) {
+                        OutlinedButton(
+                            onClick = {
+                                val singleId = selectedItemIds.first()
+                                val item = completedItems.find { it.id == singleId }
+                                if (item != null) renamingItem = item
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Renombrar")
+                        }
+                    }
                     OutlinedButton(
                         onClick = { showDeleteConfirmation = true },
                         modifier = Modifier.weight(1f)
@@ -803,20 +820,19 @@ fun LibraryScreen(
                                     LibraryItemCard(
                                         item = item,
                                         onClick = {
-                                            if (isSelectionMode && LibraryFilterHelpers.isVideoItem(item)) {
+                                            if (isSelectionMode) {
                                                 viewModel.toggleItemSelection(item.id)
                                             } else {
                                                 launchCompletedPlayback(item)
                                             }
                                         },
                                         onLongClick = {
-                                            if (LibraryFilterHelpers.isVideoItem(item)) {
-                                                viewModel.toggleItemSelection(item.id)
-                                            }
+                                            viewModel.toggleItemSelection(item.id)
                                         },
                                         onCast = { requestCast(item) },
                                         onTrim = { trimmingItem = item },
-                                        selectionMode = isSelectionMode && LibraryFilterHelpers.isVideoItem(item),
+                                        onRename = { renamingItem = item },
+                                        selectionMode = isSelectionMode,
                                         selected = item.id in selectedItemIds
                                     )
                                 }
@@ -891,20 +907,19 @@ fun LibraryScreen(
                                 LibraryItemCard(
                                     item = item,
                                     onClick = {
-                                        if (isSelectionMode && LibraryFilterHelpers.isVideoItem(item)) {
+                                        if (isSelectionMode) {
                                             viewModel.toggleItemSelection(item.id)
                                         } else {
                                             launchCompletedPlayback(item)
                                         }
                                     },
                                     onLongClick = {
-                                        if (LibraryFilterHelpers.isVideoItem(item)) {
-                                            viewModel.toggleItemSelection(item.id)
-                                        }
+                                        viewModel.toggleItemSelection(item.id)
                                     },
                                     onCast = { requestCast(item) },
                                     onTrim = { trimmingItem = item },
-                                    selectionMode = isSelectionMode && LibraryFilterHelpers.isVideoItem(item),
+                                    onRename = { renamingItem = item },
+                                    selectionMode = isSelectionMode,
                                     selected = item.id in selectedItemIds
                                 )
                             }
@@ -1054,6 +1069,50 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showExportDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    val itemToRename = renamingItem
+    if (itemToRename != null) {
+        var newTitleInput by remember(itemToRename.id) {
+            mutableStateOf(itemToRename.title.substringBeforeLast('.'))
+        }
+        AlertDialog(
+            onDismissRequest = { renamingItem = null },
+            title = { Text("Renombrar archivo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Extensión protegida: .${itemToRename.filePath.substringAfterLast('.', "mp4")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PlexohColors.ElectricCyan
+                    )
+                    OutlinedTextField(
+                        value = newTitleInput,
+                        onValueChange = { newTitleInput = it },
+                        singleLine = true,
+                        label = { Text("Nuevo nombre") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newTitleInput.isNotBlank(),
+                    onClick = {
+                        val title = newTitleInput
+                        renamingItem = null
+                        viewModel.renameLibraryItem(itemToRename.id, title)
+                    }
+                ) {
+                    Text("Renombrar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingItem = null }) {
                     Text("Cancelar")
                 }
             }

@@ -546,6 +546,7 @@ internal fun LibraryItemCard(
     onLongClick: () -> Unit = onClick,
     onCast: () -> Unit = {},
     onTrim: () -> Unit = {},
+    onRename: () -> Unit = {},
     selectionMode: Boolean = false,
     selected: Boolean = false
 ) {
@@ -676,6 +677,17 @@ internal fun LibraryItemCard(
                     colors = CheckboxDefaults.colors(checkedColor = PlexohColors.ElectricCyan)
                 )
             } else {
+                IconButton(
+                    onClick = onRename,
+                    modifier = Modifier.testTag("library_item_rename_${item.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Renombrar archivo",
+                        tint = PlexohColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 val canTrim = item.isFileAvailable &&
                     !item.filePath.startsWith("http", ignoreCase = true) &&
                     (LibraryFilterHelpers.isVideoItem(item) || LibraryFilterHelpers.isAudioItem(item))

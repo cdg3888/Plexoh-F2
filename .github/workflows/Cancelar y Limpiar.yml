@@ -1,3 +1,4 @@
+
 name: Cancelar y Limpiar Workflows
 
 on:
@@ -7,22 +8,23 @@ on:
         description: "¿Qué deseas hacer?"
         required: true
         type: choice
-        default: "cancelar-y-limpiar"
+        default: "cancelar-limpiar-todo"
         options:
-          - cancelar-y-limpiar
+          - cancelar-limpiar-todo
           - solo-cancelar
-          - solo-limpiar
+          - solo-limpiar-runs
+          - solo-limpiar-cache
 
 permissions:
   actions: write
 
 jobs:
   gestionar-workflows:
-    name: Cancelar y limpiar ejecuciones
+    name: Cancelar y limpiar ejecuciones y caché
     runs-on: ubuntu-latest
     steps:
       - name: 1. Cancelar workflows en ejecución o en cola
-        if: inputs.accion == 'cancelar-y-limpiar' || inputs.accion == 'solo-cancelar'
+        if: inputs.accion == 'cancelar-limpiar-todo' || inputs.accion == 'solo-cancelar'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -31,7 +33,7 @@ jobs:
 
           for status in in_progress queued waiting pending; do
             echo "Buscando ejecuciones con estado: $status"
-            run_ids=$(gh api --paginate "repos/$REPO/actions/runs?status=$status" --jq ".workflow_runs[] | select(.id != $CURRENT_RUN_ID) | .id")
+            run_ids=$(gh api --paginate "repos/$REPO/actions/runs?status=$status" --jq ".workflow_runs[] | select(.id != ($CURRENT_RUN_ID | tonumber)) | .id" || true)
 
             for id in $run_ids; do
               echo "Cancelando run ID: $id"
@@ -40,11 +42,11 @@ jobs:
           done
 
       - name: Esperar confirmación de cancelación
-        if: inputs.accion == 'cancelar-y-limpiar'
-        run: sleep 5
+        if: inputs.accion == 'cancelar-limpiar-todo'
+        run: sleep 8
 
       - name: 2. Eliminar historial de ejecuciones completadas
-        if: inputs.accion == 'cancelar-y-limpiar' || inputs.accion == 'solo-limpiar'
+        if: inputs.accion == 'cancelar-limpiar-todo' || inputs.accion == 'solo-limpiar-runs'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,11 +54,28 @@ jobs:
           REPO="${{ github.repository }}"
 
           echo "Eliminando historial de ejecuciones terminadas..."
-          completed_ids=$(gh api --paginate "repos/$REPO/actions/runs?status=completed" --jq ".workflow_runs[] | select(.id != $CURRENT_RUN_ID) | .id")
+          completed_ids=$(gh api --paginate "repos/$REPO/actions/runs?status=completed" --jq ".workflow_runs[] | select(.id != ($CURRENT_RUN_ID | tonumber)) | .id" || true)
 
           for id in $completed_ids; do
             echo "Borrando run ID: $id"
             gh api -X DELETE "repos/$REPO/actions/runs/$id" || true
           done
 
-          echo "Limpieza completada."
+          echo "Limpieza de ejecuciones completada."
+
+      - name: 3. Eliminar cachés de GitHub Actions
+        if: inputs.accion == 'cancelar-limpiar-todo' || inputs.accion == 'solo-limpiar-cache'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REPO="${{ github.repository }}"
+
+          echo "Eliminando cachés del repositorio..."
+          cache_ids=$(gh api --paginate "repos/$REPO/actions/caches" --jq ".actions_caches[].id" || true)
+
+          for id in $cache_ids; do
+            echo "Borrando caché ID: $id"
+            gh api -X DELETE "repos/$REPO/actions/caches/$id" || true
+          done
+
+          echo "Limpieza de caché completada."

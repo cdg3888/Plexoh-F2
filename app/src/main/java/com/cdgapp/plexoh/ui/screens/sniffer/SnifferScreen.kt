@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -370,6 +371,16 @@ fun SnifferScreen(
         )
     }
 
+    uiState.pendingDownloadPrompt?.let { prompt ->
+        DownloadPromptDialog(
+            prompt = prompt,
+            onConfirm = { customTitle, remember ->
+                viewModel.executeDownload(prompt.stream, prompt.option, customTitle, remember)
+            },
+            onDismiss = viewModel::dismissDownloadPrompt
+        )
+    }
+
     if (uiState.showPlaylistDialog) {
         PlaylistSelectionDialog(
             playlistNames = playlistNames,
@@ -549,14 +560,15 @@ private fun ResourceGroupCard(
                         onClick = onSelectQuality,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, PlexohColors.BorderSubtle),
-                        modifier = Modifier.widthIn(max = 110.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.widthIn(max = 90.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
                     ) {
                         Text(
                             group.bestResolution,
                             color = PlexohColors.TextPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall
                         )
                     }
                 }
@@ -568,15 +580,17 @@ private fun ResourceGroupCard(
                         containerColor = PlexohColors.ElectricCyan,
                         contentColor = PlexohColors.OnCyan
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.wrapContentWidth(unbounded = true)
                 ) {
                     Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(2.dp))
                     Text(
                         "Descargar",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
                     )
                 }
             }
@@ -668,6 +682,66 @@ private fun PlaylistSelectionDialog(
                 Button(onClick = { onSave(newName) }, enabled = newName.isNotBlank()) {
                     Text("Crear y guardar")
                 }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
+}
+
+@Composable
+private fun DownloadPromptDialog(
+    prompt: DownloadPromptState,
+    onConfirm: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var titleInput by remember(prompt.stream.title) { mutableStateOf(prompt.stream.title) }
+    var rememberChecked by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PlexohColors.SurfaceCard,
+        title = { Text("Confirmar o renombrar descarga", color = PlexohColors.TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Sitio: ${prompt.domain.ifBlank { "sitio web" }}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PlexohColors.ElectricCyan
+                )
+                OutlinedTextField(
+                    value = titleInput,
+                    onValueChange = { titleInput = it },
+                    label = { Text("Nombre del archivo") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Checkbox(
+                        checked = rememberChecked,
+                        onCheckedChange = { rememberChecked = it },
+                        colors = CheckboxDefaults.colors(checkedColor = PlexohColors.ElectricCyan)
+                    )
+                    Text(
+                        text = "Recordar mi elección para este sitio (descarga directa)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PlexohColors.TextSecondary,
+                        modifier = Modifier.clickable { rememberChecked = !rememberChecked }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(titleInput, rememberChecked) },
+                colors = ButtonDefaults.buttonColors(containerColor = PlexohColors.ElectricCyan, contentColor = PlexohColors.OnCyan)
+            ) {
+                Text("Descargar", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

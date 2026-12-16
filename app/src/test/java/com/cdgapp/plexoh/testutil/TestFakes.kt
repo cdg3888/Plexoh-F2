@@ -446,6 +446,16 @@ class FakeLibraryRepository : LibraryRepository {
             filePath = trimmedTempFile.absolutePath
         )
     )
+
+    override suspend fun renameLibraryItem(itemId: String, newTitle: String): Result<LibraryItem> {
+        val item = _completedItems.value.firstOrNull { it.id == itemId }
+            ?: return Result.failure(IllegalArgumentException("Item not found"))
+        val updated = item.copy(title = newTitle)
+        _completedItems.update { list ->
+            list.map { if (it.id == itemId) updated else it }
+        }
+        return Result.success(updated)
+    }
 }
 
 class FakeMediaExtractorEngine : MediaExtractorEngine {

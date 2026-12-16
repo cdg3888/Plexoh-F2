@@ -90,6 +90,7 @@ class SnifferViewModelTest {
             headers = mapOf("Referer" to "https://www.instagram.com/")
         )
         snifferEngine.setStreams(listOf(pairedStream))
+        preferences.setDomainDirectDownload("cdn.example.com", true)
 
         viewModel.setMediaTypeFilter(SnifferMediaTypeFilter.VIDEO_ONLY)
         assertEquals(SnifferMediaTypeFilter.VIDEO_ONLY, viewModel.filterConfig.value.mediaType)

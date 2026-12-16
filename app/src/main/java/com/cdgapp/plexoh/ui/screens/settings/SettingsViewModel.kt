@@ -162,6 +162,11 @@ class SettingsViewModel @Inject constructor(
     fun setTrimAutoFallbackEnabled(enabled: Boolean) =
         preferences.setTrimAutoFallbackEnabled(enabled)
 
+    fun clearRememberedDomains() {
+        preferences.clearRememberedDomains()
+        _uiState.update { it.copy(feedbackMessage = "Dominios guardados restablecidos") }
+    }
+
     fun exportBackupJson(uri: Uri) {
         viewModelScope.launch {
             val result = backupManager.exportBackupJson(uri)

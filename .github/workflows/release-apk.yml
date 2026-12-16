@@ -62,12 +62,13 @@ jobs:
           test -n "$KEYSTORE_PASSWORD" || { echo "::error::Missing KEYSTORE_PASSWORD secret"; exit 1; }
           test -n "$KEY_ALIAS" || { echo "::error::Missing KEY_ALIAS secret"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "::error::Missing KEY_PASSWORD secret"; exit 1; }
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/cdg.jks
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/cdg.jks
+          test -s app/cdg.jks || { echo "::error::Decoded keystore is empty"; exit 1; }
 
       - name: Run unit tests before Release build
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
-        run: ./gradlew testDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace
+        run: ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace
 
       - name: Upload failed unit test reports
         if: failure()
@@ -75,17 +76,17 @@ jobs:
         with:
           name: Plexoh-UnitTest-Reports-Release
           path: |
-            app/build/test-results/testDebugUnitTest/
-            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/
+            app/build/reports/tests/
           if-no-files-found: warn
 
-      - name: Build signed release APKs
+      - name: Build signed release APKs (Mobile and TV)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
-        run: ./gradlew assembleMobileRelease assembleTvRelease --no-configuration-cache --max-workers=1 "-PplexohVersionName=${{ steps.version.outputs.name }}"
+        run: ./gradlew assembleMobileRelease assembleTvRelease --no-configuration-cache --max-workers=1 --stacktrace "-PplexohVersionName=${{ steps.version.outputs.name }}"
 
       - name: Name ABI APK assets
         env:
@@ -114,3 +115,7 @@ jobs:
           gh release create "v${RELEASE_VERSION}" release-assets/*.apk release-assets/*.sha256 \
             --title "Plexoh v${RELEASE_VERSION}" \
             --generate-notes
+
+      - name: Limpiar keystore temporal
+        if: always()
+        run: rm -f app/cdg.jks

@@ -886,6 +886,15 @@ fun SettingsScreen(
                             onCheckedChange = viewModel::setWifiOnlyDownloads
                         )
 
+                        OutlinedButton(
+                            onClick = viewModel::clearRememberedDomains,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, PlexohColors.BorderSubtle)
+                        ) {
+                            Text("Restablecer dominios de descarga directa recordados", color = PlexohColors.TextPrimary)
+                        }
+
                         HorizontalDivider(color = PlexohColors.BorderSubtle)
 
                         SettingsSwitchRow(

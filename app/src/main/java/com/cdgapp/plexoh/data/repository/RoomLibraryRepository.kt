@@ -484,7 +484,7 @@ class RoomLibraryRepository @Inject constructor(
                     val oldFile = File(oldPath)
                     if (oldFile.exists()) {
                         val ext = oldFile.extension.takeIf { it.isNotBlank() } ?: "mp4"
-                        val parent = oldFile.parentFile ?: File("/sdcard/Download")
+                        val parent = oldFile.parentFile ?: File(Environment.getExternalStorageDirectory().path, "Download")
                         val newFile = File(parent, "$cleanTitle.$ext")
                         if (oldFile.renameTo(newFile)) {
                             newPath = newFile.absolutePath
@@ -512,7 +512,7 @@ class RoomLibraryRepository @Inject constructor(
                 localFilePath = newPath
             )
             downloadDao.upsert(updatedEntity)
-            updatedEntity.toLibraryItem()
+            entityToLibraryItem(updatedEntity, isAvailable = true)
         }
     }
 

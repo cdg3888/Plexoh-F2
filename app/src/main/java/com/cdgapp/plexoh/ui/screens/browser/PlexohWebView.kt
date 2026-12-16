@@ -662,6 +662,7 @@ fun PlexohWebView(
                         )
                     }
 
+                    @SuppressLint("JavascriptInterface")
                     addJavascriptInterface(jsBridge, "PlexohShieldBridge")
                     documentStartHandler.value = registerDocumentStartShieldScripts(
                         webView = this,

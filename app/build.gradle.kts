@@ -42,6 +42,9 @@ android {
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
     }
 
     flavorDimensions += "platform"
@@ -52,16 +55,12 @@ android {
         create("tv") {
             dimension = "platform"
             applicationIdSuffix = ".tv"
-            versionNameSuffix = "-tv"
         }
     }
 
     signingConfigs {
-        create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        getByName("debug") {
+            // Usa ~/.android/debug.keystore (creado automáticamente si falta)
         }
         create("release") {
             storeFile = file("cdg.jks")
@@ -90,15 +89,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
-    }
-
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = true
-        }
     }
 
     buildFeatures {
@@ -143,7 +133,12 @@ kover {
     if (!isKoverRequested) {
         currentProject {
             instrumentation {
-                disabledForTestTasks.addAll("testDebugUnitTest", "testReleaseUnitTest")
+                disabledForTestTasks.addAll(
+                    "testMobileDebugUnitTest",
+                    "testTvDebugUnitTest",
+                    "testMobileReleaseUnitTest",
+                    "testTvReleaseUnitTest"
+                )
             }
         }
     }
@@ -227,4 +222,8 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+tasks.register("testDebugUnitTest") {
+    dependsOn("testMobileDebugUnitTest", "testTvDebugUnitTest")
 }

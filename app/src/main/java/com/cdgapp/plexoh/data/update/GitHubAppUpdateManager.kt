@@ -92,10 +92,23 @@ class GitHubAppUpdateManager internal constructor(
 
             val assets = release.optJSONArray("assets")
                 ?: error("La release no contiene archivos APK.")
-            val asset = (0 until assets.length())
-                .map { assets.getJSONObject(it) }
-                .firstOrNull { it.optString("name").endsWith("-$abi.apk", ignoreCase = true) }
-                ?: error("La release $versionName no incluye una APK para $abi.")
+            val assetList = (0 until assets.length()).map { assets.getJSONObject(it) }
+            val flavor = BuildConfig.FLAVOR.lowercase(Locale.US)
+
+            val asset = assetList.firstOrNull { obj ->
+                val name = obj.optString("name", "").lowercase(Locale.US)
+                val matchesFlavor = flavor.isBlank() || name.contains(flavor)
+                val matchesAbi = name.endsWith("-$abi.apk", ignoreCase = true) || name.contains("-$abi")
+                matchesFlavor && matchesAbi
+            } ?: assetList.firstOrNull { obj ->
+                val name = obj.optString("name", "").lowercase(Locale.US)
+                name.endsWith("-$abi.apk", ignoreCase = true) || name.contains("-$abi")
+            } ?: assetList.firstOrNull { obj ->
+                val name = obj.optString("name", "").lowercase(Locale.US)
+                flavor.isBlank() || name.contains(flavor)
+            } ?: assetList.firstOrNull {
+                it.optString("name", "").endsWith(".apk", ignoreCase = true)
+            } ?: error("La release $versionName no incluye una APK para $abi.")
 
             val downloadUrl = asset.optString("browser_download_url")
             val uri = Uri.parse(downloadUrl)

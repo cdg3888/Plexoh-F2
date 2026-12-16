@@ -18,6 +18,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:exported="true"
             tools:node="merge">
             <intent-filter tools:node="merge">
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />

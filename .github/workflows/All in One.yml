@@ -63,9 +63,9 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas unitarias
+      - name: Ejecutar pruebas unitarias (Mobile y TV)
         run: >-
-          ./gradlew testDebugUnitTest
+          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -78,8 +78,8 @@ jobs:
         with:
           name: Plexoh-UnitTest-Reports-Debug
           path: |
-            app/build/test-results/testDebugUnitTest/
-            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/
+            app/build/reports/tests/
           if-no-files-found: warn
 
       - name: Resumen de tests en GitHub Summary
@@ -90,7 +90,7 @@ jobs:
           import xml.etree.ElementTree as ET
 
           print("## Resumen de Pruebas Unitarias")
-          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          files = glob.glob("app/build/test-results/**/TEST-*.xml", recursive=True)
           roots = [ET.parse(p).getroot() for p in files]
           t = sum(int(r.attrib.get("tests", 0)) for r in roots)
           f = sum(int(r.attrib.get("failures", 0)) for r in roots)
@@ -128,9 +128,9 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas Robolectric
+      - name: Ejecutar pruebas Robolectric (Mobile y TV)
         run: >-
-          ./gradlew testDebugUnitTest
+          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
           --continue
           --no-configuration-cache
           --max-workers=1
@@ -143,8 +143,8 @@ jobs:
         with:
           name: Plexoh-Robolectric-Reports-Debug
           path: |
-            app/build/test-results/testDebugUnitTest/
-            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/
+            app/build/reports/tests/
           if-no-files-found: warn
 
       - name: Resumen de Robolectric en GitHub Summary
@@ -155,7 +155,7 @@ jobs:
           import xml.etree.ElementTree as ET
 
           print("## Resumen de Pruebas Robolectric")
-          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          files = glob.glob("app/build/test-results/**/TEST-*.xml", recursive=True)
           roots = [ET.parse(p).getroot() for p in files]
           t = sum(int(r.attrib.get("tests", 0)) for r in roots)
           f = sum(int(r.attrib.get("failures", 0)) for r in roots)
@@ -185,10 +185,10 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar Android Lint
+      - name: Ejecutar Android Lint (Mobile y TV)
         continue-on-error: true
         run: >-
-          ./gradlew lintDebug
+          ./gradlew lintMobileDebug lintTvDebug
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -200,28 +200,26 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-
-          lint_xml = "app/build/reports/lint-results-debug.xml"
-          if not os.path.exists(lint_xml):
-              exit(0)
-
-          cwd = os.getcwd() + os.sep
-          for issue in ET.parse(lint_xml).getroot().findall("issue")[:100]:
-              level = "error" if issue.attrib.get("severity") in ("Error", "Fatal") else "warning"
-              issue_id = issue.attrib.get("id", "Lint")
-              msg = (
-                  issue.attrib.get("message", "")
-                  .replace("%", "%25")
-                  .replace("\r", "%0D")
-                  .replace("\n", "%0A")
-              )
-              loc = issue.find("location")
-              if loc is not None and loc.attrib.get("file"):
-                  file_path = loc.attrib["file"].removeprefix(cwd)
-                  line = loc.attrib.get("line", "1")
-                  print(f"::{level} file={file_path},line={line},title={issue_id}::{msg}")
-              else:
-                  print(f"::{level} title={issue_id}::{msg}")
+          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-tvDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+              if not os.path.exists(lint_xml):
+                  continue
+              cwd = os.getcwd() + os.sep
+              for issue in ET.parse(lint_xml).getroot().findall("issue")[:100]:
+                  level = "error" if issue.attrib.get("severity") in ("Error", "Fatal") else "warning"
+                  issue_id = issue.attrib.get("id", "Lint")
+                  msg = (
+                      issue.attrib.get("message", "")
+                      .replace("%", "%25")
+                      .replace("\r", "%0D")
+                      .replace("\n", "%0A")
+                  )
+                  loc = issue.find("location")
+                  if loc is not None and loc.attrib.get("file"):
+                      file_path = loc.attrib["file"].removeprefix(cwd)
+                      line = loc.attrib.get("line", "1")
+                      print(f"::{level} file={file_path},line={line},title={issue_id}::{msg}")
+                  else:
+                      print(f"::{level} title={issue_id}::{msg}")
           EOF
 
       - name: Subir reporte de Android Lint
@@ -230,8 +228,8 @@ jobs:
         with:
           name: Plexoh-Lint-Report-Debug
           path: |
-            app/build/reports/lint-results-debug.html
-            app/build/reports/lint-results-debug.xml
+            app/build/reports/lint-results-*.html
+            app/build/reports/lint-results-*.xml
           if-no-files-found: warn
 
       - name: Ejecutar detekt, ktlint y cobertura kover
@@ -271,17 +269,15 @@ jobs:
           import xml.etree.ElementTree as ET
 
           print("## Resumen de Calidad Estatica")
-          lint_xml = "app/build/reports/lint-results-debug.xml"
-          if os.path.exists(lint_xml):
-              issues = ET.parse(lint_xml).getroot().findall("issue")
-              sev = {}
-              for i in issues:
-                  s = i.attrib.get("severity", "Unknown")
-                  sev[s] = sev.get(s, 0) + 1
-              summary_str = ", ".join(f"{k}: {v}" for k, v in sorted(sev.items())) or "0 hallazgos"
-              print(f"- **Android Lint:** {summary_str}")
+          lint_xmls = glob.glob("app/build/reports/lint-results-*.xml")
+          if lint_xmls:
+              total_issues = 0
+              for lx in lint_xmls:
+                  issues = ET.parse(lx).getroot().findall("issue")
+                  total_issues += len(issues)
+              print(f"- **Android Lint:** {total_issues} hallazgos totales en flavors")
           else:
-              print("- **Android Lint:** reporte no generado")
+              print("- **Android Lint:** reportes no generados")
 
           kover_files = glob.glob("**/build/reports/kover/*.xml", recursive=True)
           counters = [
@@ -380,7 +376,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/cdg.jks
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/cdg.jks
+            test -s app/cdg.jks || { echo "::error::Decoded keystore is empty"; exit 1; }
             echo "ready=true" >> "$GITHUB_OUTPUT"
             echo "version=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           else
@@ -400,6 +397,7 @@ jobs:
           --warning-mode all
           --no-configuration-cache
           --max-workers=2
+          --stacktrace
           "-PplexohVersionName=${{ steps.signing.outputs.version }}"
 
       - name: Preparar y verificar firma de APKs Release
@@ -421,11 +419,11 @@ jobs:
             echo "::warning::No se encontro apksigner en build-tools para verificar la firma."
           fi
 
-      - name: Subir APK Release como artefacto (arm64-v8a)
+      - name: Subir APK Release como artefacto
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Plexoh-Release-APK-arm64-v8a
+          name: Plexoh-Release-APKs
           path: release-assets/*.apk
           if-no-files-found: error
 
