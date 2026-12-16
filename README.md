@@ -1,10 +1,10 @@
-# Plexoh (V18)
+# Plexoh 
 
 **Plexoh** es una aplicación Android multimedia escrita en **Kotlin** y **Jetpack Compose (Material 3)** con arquitectura **MVVM + Clean Architecture** e inyección de dependencias con **Hilt**. Integra un navegador web con escudo bloqueador multinivel y DNS privado (DoH), interceptor pasivo de medios (*Media Sniffer*), extracción dual (**NewPipeExtractor** + **yt-dlp / FFmpeg**), motor de descargas multihilo (**TurboHttpDownloader** + WorkManager), **YouTube Hub / Shorts**, **Music Hub Hi-Res** con ecualizador, estrategia híbrida de reproducción (**Media3 ExoPlayer** + **LibVLC**), biblioteca persistente en **Room v8**, respaldo local JSON y transmisión a TV (**Chromecast / DLNA**).
 
 ---
 
-## Estado actual de la aplicación (V18 - Multi-APK Mobile & TV)
+## Estado actual de la aplicación ( Multi-APK Mobile & TV)
 
 - **Identificadores de paquete:** `com.cdgapp.plexoh` (Variant `mobile`) y `com.cdgapp.plexoh.tv` (Variant `tv`, instalable en paralelo en Android TV).
 - **Versión en Gradle:** `versionCode` dinámico (semver X.Y.Z), `versionName` por defecto `1.0.0` (en CI de Release: `1.0.<run_number>`).
