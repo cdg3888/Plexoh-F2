@@ -85,6 +85,8 @@ object VideoThumbnailExtractor {
         outputBaseName: String,
         versionSuffix: String = ""
     ): Pair<Long, String?> {
+        val cleanPath = videoPathOrUri.removePrefix("file://")
+        val file = File(cleanPath)
         val retriever = MediaMetadataRetriever()
         var durationSeconds = 0L
         var thumbPath: String? = null
@@ -92,10 +94,14 @@ object VideoThumbnailExtractor {
         var bestFallbackLuma = -1.0
 
         try {
-            if (videoPathOrUri.startsWith("content://", ignoreCase = true)) {
-                retriever.setDataSource(context, Uri.parse(videoPathOrUri))
-            } else {
-                retriever.setDataSource(videoPathOrUri.removePrefix("file://"))
+            val dataSourceUri = resolveContentUriForFile(context, cleanPath)
+            if (dataSourceUri != null) {
+                runCatching { retriever.setDataSource(context, dataSourceUri) }
+            }
+            if (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION) == null) {
+                if (file.exists() && file.isFile) {
+                    retriever.setDataSource(file.absolutePath)
+                }
             }
 
             val durationMs = retriever
@@ -148,13 +154,63 @@ object VideoThumbnailExtractor {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudieron extraer metadatos de miniatura para $videoPathOrUri", e)
+            Log.w(TAG, "MediaMetadataRetriever falló para $videoPathOrUri", e)
         } finally {
             bestFallbackBitmap?.let { if (!it.isRecycled) it.recycle() }
             runCatching { retriever.release() }
         }
 
+        // Fallback cascade: ThumbnailUtils
+        if (thumbPath.isNullOrBlank() && file.exists()) {
+            val fallbackBitmap = runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    android.media.ThumbnailUtils.createVideoThumbnail(file, android.util.Size(512, 512), null)
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.media.ThumbnailUtils.createVideoThumbnail(file.absolutePath, android.provider.MediaStore.Images.Thumbnails.MINI_KIND)
+                }
+            }.getOrNull()
+
+            if (fallbackBitmap != null) {
+                try {
+                    if (!thumbsDir.isDirectory) {
+                        thumbsDir.mkdirs()
+                    }
+                    val safeName = outputBaseName.replace(Regex("""[\\/:*?"<>|]"""), "_")
+                    val thumbFile = File(thumbsDir, "thumb_${safeName}${versionSuffix}.jpg")
+                    FileOutputStream(thumbFile).use { out ->
+                        fallbackBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    }
+                    thumbPath = thumbFile.absolutePath
+                    if (durationSeconds == 0L) {
+                        durationSeconds = 1L
+                    }
+                } finally {
+                    fallbackBitmap.recycle()
+                }
+            }
+        }
+
         return durationSeconds to thumbPath
+    }
+
+    private fun resolveContentUriForFile(context: Context, pathOrUri: String): Uri? {
+        val clean = pathOrUri.removePrefix("file://")
+        if (clean.startsWith("content://")) return Uri.parse(clean)
+        val file = File(clean)
+        if (!file.exists()) return null
+        return runCatching {
+            val collection = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            val projection = arrayOf(android.provider.MediaStore.Video.Media._ID)
+            val selection = "${android.provider.MediaStore.Video.Media.DATA} = ?"
+            val args = arrayOf(file.absolutePath)
+            context.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(android.provider.MediaStore.Video.Media._ID))
+                    Uri.withAppendedPath(collection, id.toString())
+                } else null
+            }
+        }.getOrNull() ?: Uri.fromFile(file)
     }
 
     private fun buildCandidateTimestampsUs(durationMs: Long): List<Long> {

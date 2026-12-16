@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -72,6 +75,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -115,6 +119,8 @@ fun LibraryScreen(
     val isRegeneratingThumbnails by viewModel.isRegeneratingThumbnails.collectAsStateWithLifecycle()
     val selectedItemIds by viewModel.selectedItemIds.collectAsStateWithLifecycle()
     val isSelectionMode by viewModel.isSelectionMode.collectAsStateWithLifecycle()
+    val selectedDownloadIds by viewModel.selectedDownloadIds.collectAsStateWithLifecycle()
+    val isDownloadingSelectionMode by viewModel.isDownloadingSelectionMode.collectAsStateWithLifecycle()
     val libraryFeedback by viewModel.libraryFeedback.collectAsStateWithLifecycle()
 
     var playingItem by remember { mutableStateOf<LibraryItem?>(null) }
@@ -131,8 +137,9 @@ fun LibraryScreen(
     var exportName by remember { mutableStateOf("Plexoh") }
     var exportAsM3u8 by remember { mutableStateOf(true) }
 
-    androidx.activity.compose.BackHandler(enabled = isSelectionMode) {
-        viewModel.setSelectionMode(false)
+    androidx.activity.compose.BackHandler(enabled = isSelectionMode || isDownloadingSelectionMode) {
+        if (isSelectionMode) viewModel.setSelectionMode(false)
+        if (isDownloadingSelectionMode) viewModel.setDownloadingSelectionMode(false)
     }
 
     val context = LocalContext.current
@@ -361,56 +368,103 @@ fun LibraryScreen(
         containerColor = PlexohColors.Background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (isSelectionMode && selectedItemIds.isNotEmpty()) {
+            val showCompletedBottomBar = isSelectionMode && selectedItemIds.isNotEmpty()
+            val showDownloadingBottomBar = isDownloadingSelectionMode && selectedDownloadIds.isNotEmpty()
+
+             if (showCompletedBottomBar || showDownloadingBottomBar) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(PlexohColors.SurfaceCard)
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "${selectedItemIds.size} seleccionados",
-                        color = PlexohColors.ElectricCyan,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    if (selectedItemIds.size == 1) {
+                    if (showCompletedBottomBar) {
+                        Text(
+                            text = if (selectedItemIds.size == 1) "1 seleccionado" else "${selectedItemIds.size} seleccionados",
+                            color = PlexohColors.ElectricCyan,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (selectedItemIds.size == 1) {
+                            OutlinedButton(
+                                onClick = {
+                                    val singleId = selectedItemIds.first()
+                                    val item = completedItems.find { it.id == singleId }
+                                    if (item != null) renamingItem = item
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("Renombrar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showDeleteConfirmation = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Eliminar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                        }
                         OutlinedButton(
                             onClick = {
-                                val singleId = selectedItemIds.first()
-                                val item = completedItems.find { it.id == singleId }
-                                if (item != null) renamingItem = item
+                                playlistNameInput = "Ver Después"
+                                showAddToPlaylistDialog = true
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text("Renombrar")
+                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Lista", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
                         }
-                    }
-                    OutlinedButton(
-                        onClick = { showDeleteConfirmation = true },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Eliminar")
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            playlistNameInput = "Ver Después"
-                            showAddToPlaylistDialog = true
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Lista")
-                    }
-                    OutlinedButton(
-                        onClick = { showExportDialog = true },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Exportar")
+                        OutlinedButton(
+                            onClick = { showExportDialog = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Exportar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                        }
+                    } else if (showDownloadingBottomBar) {
+                        Text(
+                            text = if (selectedDownloadIds.size == 1) "1 seleccionado" else "${selectedDownloadIds.size} seleccionados",
+                            color = PlexohColors.ElectricCyan,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        OutlinedButton(
+                            onClick = { viewModel.pauseSelectedDownloads() },
+                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Pause, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Pausar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.resumeSelectedDownloads() },
+                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Reanudar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.cancelSelectedDownloads() },
+                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cancelar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                        }
                     }
                 }
             }
@@ -638,11 +692,40 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item(key = "downloading_header") {
-                            Text(
-                                text = "En cola y descargando (${filteredActiveDownloads.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = PlexohColors.ElectricCyan
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "En cola y descargando (${filteredActiveDownloads.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PlexohColors.ElectricCyan
+                                )
+                                if (filteredActiveDownloads.isNotEmpty()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val downloadingIds = remember(filteredActiveDownloads) { filteredActiveDownloads.map { it.downloadId } }
+                                        OutlinedButton(
+                                            onClick = { viewModel.setDownloadingSelectionMode(!isDownloadingSelectionMode) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(if (isDownloadingSelectionMode) "Cancelar selección" else "Seleccionar")
+                                        }
+                                        if (isDownloadingSelectionMode) {
+                                            OutlinedButton(
+                                                onClick = { viewModel.toggleSelectAllDownloads(downloadingIds) },
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.SelectAll, null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Todo")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if (filteredActiveDownloads.isEmpty()) {
                             item(key = "empty_downloading") {
@@ -656,7 +739,11 @@ fun LibraryScreen(
                                     onRetry = { viewModel.retryDownload(download.downloadId) },
                                     onRetryAlternateEngine = { viewModel.retryWithAlternateEngine(download.downloadId) },
                                     onOpenLogin = onOpenBrowserForAuth,
-                                    onCancel = { viewModel.cancelDownload(download.downloadId) }
+                                    onCancel = { viewModel.cancelDownload(download.downloadId) },
+                                    selectionMode = isDownloadingSelectionMode,
+                                    selected = download.downloadId in selectedDownloadIds,
+                                    onClick = { viewModel.toggleDownloadSelection(download.downloadId) },
+                                    onLongClick = { viewModel.toggleDownloadSelection(download.downloadId) }
                                 )
                             }
                         }

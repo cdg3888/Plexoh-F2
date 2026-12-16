@@ -372,13 +372,18 @@ internal fun WatchLaterCard(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 internal fun ActiveDownloadCard(
     download: DownloadProgress,
     onPause: () -> Unit,
     onRetry: () -> Unit,
     onRetryAlternateEngine: () -> Unit,
     onOpenLogin: (String) -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit = {},
+    onLongClick: () -> Unit = {}
 ) {
     val isFailed = download.status == DownloadStatus.FAILED
     val isPaused = download.status == DownloadStatus.PAUSED
@@ -399,9 +404,18 @@ internal fun ActiveDownloadCard(
         colors = CardDefaults.cardColors(containerColor = PlexohColors.SurfaceCard),
         border = BorderStroke(
             width = 1.dp,
-            color = if (isFailed) PlexohColors.Error.copy(alpha = 0.55f) else PlexohColors.BorderSubtle
+            color = when {
+                selected -> PlexohColors.ElectricCyan
+                isFailed -> PlexohColors.Error.copy(alpha = 0.55f)
+                else -> PlexohColors.BorderSubtle
+            }
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = { if (selectionMode) onClick() else {} },
+                onLongClick = onLongClick
+            )
     ) {
         Column(
             modifier = Modifier
@@ -431,36 +445,44 @@ internal fun ActiveDownloadCard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isDownloading) {
-                        IconButton(onClick = onPause) {
+                if (selectionMode) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onClick() },
+                        colors = CheckboxDefaults.colors(checkedColor = PlexohColors.ElectricCyan)
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isDownloading) {
+                            IconButton(onClick = onPause) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Pause,
+                                    contentDescription = "Pausar",
+                                    tint = PlexohColors.TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (isFailed || isPaused) {
+                            TextButton(
+                                onClick = onRetry,
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = PlexohColors.ElectricCyan
+                                )
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Reintentar", modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(text = if (isPaused) "Reanudar" else "Reintentar", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        IconButton(onClick = onCancel) {
                             Icon(
-                                imageVector = Icons.Rounded.Pause,
-                                contentDescription = "Pausar",
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Cancelar",
                                 tint = PlexohColors.TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
-                    if (isFailed || isPaused) {
-                        TextButton(
-                            onClick = onRetry,
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = PlexohColors.ElectricCyan
-                            )
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Reintentar", modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = if (isPaused) "Reanudar" else "Reintentar", fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Cancelar",
-                            tint = PlexohColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
             }
