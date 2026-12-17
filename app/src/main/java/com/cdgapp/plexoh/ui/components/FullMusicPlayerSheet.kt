@@ -95,7 +95,9 @@ fun FullMusicPlayerSheet(
     state: MusicPlaybackState,
     controller: MusicPlaybackController,
     onDismiss: () -> Unit,
-    onDownloadTrack: (MediaMetadata, AudioQualityFormat) -> Unit = { _, _ -> }
+    onDownloadTrack: (MediaMetadata, AudioQualityFormat) -> Unit = { _, _ -> },
+    onDownloadInstrumental: (MediaMetadata, String) -> Unit = { _, _ -> },
+    onDownloadKaraokeVideo: (MediaMetadata) -> Unit = {}
 ) {
     val track = state.currentTrack ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -537,6 +539,70 @@ fun FullMusicPlayerSheet(
                                                 color = if (isLosslessFormat) PlexohColors.ElectricCyan else PlexohColors.TextPrimary
                                             )
                                         }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                var showInstrumentalMenu by remember { mutableStateOf(false) }
+                                Box(modifier = Modifier.weight(1f)) {
+                                    Surface(
+                                        onClick = { showInstrumentalMenu = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = PlexohColors.ElectricCyanContainer,
+                                        border = BorderStroke(1.dp, PlexohColors.ElectricCyan),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "Instrumental (Sin Voz)",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = PlexohColors.ElectricCyan
+                                            )
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = showInstrumentalMenu,
+                                        onDismissRequest = { showInstrumentalMenu = false }
+                                    ) {
+                                        listOf("wav", "flac", "mp3").forEach { fmt ->
+                                            DropdownMenuItem(
+                                                text = { Text("Formato: ${fmt.uppercase()}") },
+                                                onClick = {
+                                                    showInstrumentalMenu = false
+                                                    onDownloadInstrumental(track, fmt)
+                                                    downloadNotice = "Procesando Instrumental (${fmt.uppercase()}) en segundo plano..."
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = {
+                                        onDownloadKaraokeVideo(track)
+                                        downloadNotice = "Procesando Video Karaoke en segundo plano..."
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PlexohColors.SurfaceElevated,
+                                    border = BorderStroke(1.dp, PlexohColors.BorderSubtle),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = "Video Karaoke (MP4)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PlexohColors.ElectricCyan
+                                        )
                                     }
                                 }
                             }

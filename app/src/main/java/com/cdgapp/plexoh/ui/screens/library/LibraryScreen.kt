@@ -101,6 +101,8 @@ fun LibraryScreen(
     initialTab: LibraryFilterTab = LibraryFilterTab.ALL,
     onOpenBulkDownload: () -> Unit = {},
     onOpenBrowserForAuth: (String) -> Unit = {},
+    onOpenKaraokePlayer: (LibraryItem) -> Unit = {},
+    onConvertToInstrumental: (LibraryItem) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
     val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
@@ -245,6 +247,7 @@ fun LibraryScreen(
                 LibraryFilterTab.OTHERS -> LibraryFilterHelpers.isOtherItem(item)
                 LibraryFilterTab.BATCHES -> item.isBatchItem || item.category == MediaCategory.BATCH
                 LibraryFilterTab.WATCH_LATER -> false
+                LibraryFilterTab.KARAOKE -> item.filePath.contains("/Plexoh/Karaoke", ignoreCase = true) || item.filePath.contains("/Plexoh/Instrumentals", ignoreCase = true)
             }
             val matchesPlatform = selectedPlatform.key == null ||
                 item.platform.equals(selectedPlatform.key, ignoreCase = true)
@@ -336,7 +339,9 @@ fun LibraryScreen(
     }
 
     val launchCompletedPlayback: (LibraryItem) -> Unit = { clickedItem ->
-        if (LibraryFilterHelpers.isAudioItem(clickedItem)) {
+        if (selectedTab == LibraryFilterTab.KARAOKE) {
+            onOpenKaraokePlayer(clickedItem)
+        } else if (LibraryFilterHelpers.isAudioItem(clickedItem)) {
             val audioQueue = filteredCompleted.filter(LibraryFilterHelpers::isAudioItem)
                 .ifEmpty { listOf(clickedItem) }
             val audioIdx = audioQueue.indexOfFirst { it.id == clickedItem.id }.coerceAtLeast(0)
@@ -1042,6 +1047,7 @@ fun LibraryScreen(
                                     onCast = { requestCast(item) },
                                     onTrim = { trimmingItem = item },
                                     onRename = { renamingItem = item },
+                                    onConvertToInstrumental = { onConvertToInstrumental(item) },
                                     selectionMode = isSelectionMode,
                                     selected = item.id in selectedItemIds
                                 )

@@ -9,7 +9,7 @@ interface FfmpegBridge {
 }
 
 interface MediaDownloaderBridge {
-    suspend fun downloadUrlTo(url: File, destFile: File): Boolean
+    suspend fun downloadUrlTo(url: String, destFile: File): Boolean
 }
 
 interface LibraryIndexerBridge {

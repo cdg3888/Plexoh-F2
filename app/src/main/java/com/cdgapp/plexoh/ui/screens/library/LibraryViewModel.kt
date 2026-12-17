@@ -48,7 +48,8 @@ enum class LibraryFilterTab(val label: String, val category: MediaCategory?) {
     IMAGES("Imágenes", MediaCategory.IMAGE),
     OTHERS("Otros", MediaCategory.OTHERS),
     BATCHES("Lotes", MediaCategory.BATCH),
-    WATCH_LATER("Ver Después", null)
+    WATCH_LATER("Ver Después", null),
+    KARAOKE("Karaoke", null)
 }
 
 object LibraryFilterHelpers {

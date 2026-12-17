@@ -162,6 +162,7 @@ private const val ROUTE_SNIFFER = "media_sniffer"
 private const val ROUTE_BULK_DOWNLOAD = "bulk_download"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_SHORTS = "shorts"
+private const val ROUTE_KARAOKE_PLAYER = "karaoke_player"
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -207,6 +208,26 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
     var showFullMusicPlayer by remember { mutableStateOf(false) }
     var showQuickThemePicker by remember { mutableStateOf(false) }
     var isBrowserFullscreen by remember { mutableStateOf(false) }
+    var activeKaraokeItem by remember { mutableStateOf<LibraryItem?>(null) }
+    var showKaraokeStudioSheet by remember { mutableStateOf(false) }
+    var selectedUriForKaraoke by remember { mutableStateOf<android.net.Uri?>(null) }
+    var showKaraokeFormatDialog by remember { mutableStateOf(false) }
+
+    val karaokeDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            selectedUriForKaraoke = uri
+            showKaraokeFormatDialog = true
+        }
+    }
+
+    LaunchedEffect(showKaraokeStudioSheet) {
+        if (showKaraokeStudioSheet) {
+            showKaraokeStudioSheet = false
+            karaokeDocLauncher.launch(arrayOf("audio/*", "video/*"))
+        }
+    }
 
     LaunchedEffect(currentRoute) {
         if (currentRoute != TopLevelTab.Browser.route) {
@@ -576,6 +597,114 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                     scope.launch {
                                         snackbarHostState.showSnackbar("Descargando ${track.title} en ${format.label}")
                                     }
+                                },
+                                onDownloadInstrumental = { track, format ->
+                                    val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
+                                        .setInputData(
+                                            androidx.work.workDataOf(
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.streamUrl.takeIf { it.isNotBlank() } ?: track.sourceUrl),
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to "instrumental",
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to format,
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to track.title
+                                            )
+                                        )
+                                        .build()
+                                    androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Procesando Instrumental (${format.uppercase()}) en segundo plano...")
+                                    }
+                                },
+                                onDownloadKaraokeVideo = { track ->
+                                    val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
+                                        .setInputData(
+                                            androidx.work.workDataOf(
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.streamUrl.takeIf { it.isNotBlank() } ?: track.sourceUrl),
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to "karaoke_video",
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to "mp4",
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to track.title
+                                            )
+                                        )
+                                        .build()
+                                    androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Procesando Video Karaoke en segundo plano...")
+                                    }
+                                }
+                            )
+                        }
+
+                        if (showKaraokeFormatDialog && selectedUriForKaraoke != null) {
+                            var selectedOutputFormat by remember { mutableStateOf("wav") }
+                            var selectedOutputType by remember { mutableStateOf("instrumental") }
+                            var titleInput by remember { mutableStateOf("Audio Local") }
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { showKaraokeFormatDialog = false; selectedUriForKaraoke = null },
+                                title = { Text("Estudio Karaoke / Extractor IA") },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Selecciona el tipo de proceso:")
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            androidx.compose.material3.FilterChip(
+                                                selected = selectedOutputType == "instrumental",
+                                                onClick = { selectedOutputType = "instrumental"; selectedOutputFormat = "wav" },
+                                                label = { Text("Instrumental") }
+                                            )
+                                            androidx.compose.material3.FilterChip(
+                                                selected = selectedOutputType == "karaoke_video",
+                                                onClick = { selectedOutputType = "karaoke_video"; selectedOutputFormat = "mp4" },
+                                                label = { Text("Video Karaoke") }
+                                            )
+                                        }
+                                        if (selectedOutputType == "instrumental") {
+                                            Text("Formato de audio:")
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                listOf("wav", "flac", "mp3").forEach { fmt ->
+                                                    androidx.compose.material3.FilterChip(
+                                                        selected = selectedOutputFormat == fmt,
+                                                        onClick = { selectedOutputFormat = fmt },
+                                                        label = { Text(fmt.uppercase()) }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        OutlinedTextField(
+                                            value = titleInput,
+                                            onValueChange = { titleInput = it },
+                                            label = { Text("Título de la pista") },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            val uri = selectedUriForKaraoke ?: return@Button
+                                            showKaraokeFormatDialog = false
+                                            selectedUriForKaraoke = null
+                                            val path = uri.toString()
+                                            val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
+                                                .setInputData(
+                                                    androidx.work.workDataOf(
+                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to path,
+                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to selectedOutputType,
+                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to selectedOutputFormat,
+                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to titleInput
+                                                    )
+                                                )
+                                                .build()
+                                            androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Procesando en segundo plano en Estudio Karaoke...")
+                                            }
+                                        }
+                                    ) {
+                                        Text("Procesar con IA")
+                                    }
+                                },
+                                dismissButton = {
+                                    androidx.compose.material3.TextButton(onClick = { showKaraokeFormatDialog = false; selectedUriForKaraoke = null }) {
+                                        Text("Cancelar")
+                                    }
                                 }
                             )
                         }
@@ -651,6 +780,9 @@ private fun PlexohNavHost(
     onOpenCastPicker: () -> Unit,
     onOpenFullMusicPlayer: () -> Unit,
     onBrowserFullscreenChanged: (Boolean) -> Unit,
+    onOpenKaraokeStudio: () -> Unit,
+    onOpenKaraokePlayer: (LibraryItem) -> Unit,
+    onConvertToInstrumental: (LibraryItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     NavHost(
@@ -672,7 +804,8 @@ private fun PlexohNavHost(
                 onOpenBrowserSearch = onRequestBrowserNavigation,
                 onOpenCastPicker = onOpenCastPicker,
                 onOpenShieldSettings = { navController.navigate(ROUTE_SHIELD_ENGINES) },
-                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) }
+                onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
+                onOpenKaraokeStudio = onOpenKaraokeStudio
             )
         }
         composable(TopLevelTab.Browser.route) {
@@ -688,8 +821,26 @@ private fun PlexohNavHost(
             LibraryScreen(
                 initialTab = pendingLibraryTab,
                 onOpenBulkDownload = { navController.navigate(ROUTE_BULK_DOWNLOAD) },
-                onOpenBrowserForAuth = onRequestBrowserNavigation
+                onOpenBrowserForAuth = onRequestBrowserNavigation,
+                onOpenKaraokePlayer = onOpenKaraokePlayer,
+                onConvertToInstrumental = onConvertToInstrumental
             )
+        }
+        composable(ROUTE_KARAOKE_PLAYER) {
+            val item = activeKaraokeItem
+            if (item != null) {
+                val karaokeViewModel: com.cdgapp.plexoh.karaoke.ui.viewmodel.KaraokeStudioViewModel = hiltViewModel()
+                val karaokeState by karaokeViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(item.title) {
+                    karaokeViewModel.searchLyrics(item.title, "")
+                }
+                com.cdgapp.plexoh.karaoke.ui.screens.KaraokePlayerScreen(
+                    mediaUri = android.net.Uri.parse(item.filePath.ifBlank { item.streamUrl }),
+                    title = item.title,
+                    lyrics = karaokeState.lyrics,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
         composable(TopLevelTab.Sniffer.route) {
             SnifferScreen(

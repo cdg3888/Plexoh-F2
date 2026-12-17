@@ -232,6 +232,8 @@ dependencies {
     implementation(libs.google.cast.framework)
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 
+    implementation(project(":karaoke-studio"))
+
     runtimeOnly(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

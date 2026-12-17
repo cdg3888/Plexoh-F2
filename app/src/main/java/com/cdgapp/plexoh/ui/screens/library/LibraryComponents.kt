@@ -569,6 +569,7 @@ internal fun LibraryItemCard(
     onCast: () -> Unit = {},
     onTrim: () -> Unit = {},
     onRename: () -> Unit = {},
+    onConvertToInstrumental: () -> Unit = {},
     selectionMode: Boolean = false,
     selected: Boolean = false
 ) {
@@ -722,6 +723,20 @@ internal fun LibraryItemCard(
                             imageVector = Icons.Rounded.ContentCut,
                             contentDescription = "Recortar archivo",
                             tint = PlexohColors.TextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                val canConvertToInstrumental = item.isFileAvailable && LibraryFilterHelpers.isAudioItem(item)
+                if (canConvertToInstrumental) {
+                    IconButton(
+                        onClick = onConvertToInstrumental,
+                        modifier = Modifier.testTag("library_item_karaoke_${item.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MicOff,
+                            contentDescription = "Convertir a Instrumental",
+                            tint = PlexohColors.ElectricCyan,
                             modifier = Modifier.size(20.dp)
                         )
                     }

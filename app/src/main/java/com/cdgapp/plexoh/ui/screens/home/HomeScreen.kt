@@ -95,6 +95,7 @@ fun HomeScreen(
     onOpenShieldSettings: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCastPicker: () -> Unit = {},
+    onOpenKaraokeStudio: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -319,7 +320,8 @@ fun HomeScreen(
                                 onOpenSettings = onOpenSettings,
                                 onScreencastClick = onOpenCastPicker,
                                 onClearCache = { viewModel.clearSystemCache(context) },
-                                onShutdownApp = { viewModel.shutdownApp(context) }
+                                onShutdownApp = { viewModel.shutdownApp(context) },
+                                onOpenKaraokeStudio = onOpenKaraokeStudio
                             )
                         }
                     }
@@ -383,7 +385,8 @@ fun HomeScreen(
                         onOpenSettings = onOpenSettings,
                         onScreencastClick = onOpenCastPicker,
                         onClearCache = { viewModel.clearSystemCache(context) },
-                        onShutdownApp = { viewModel.shutdownApp(context) }
+                        onShutdownApp = { viewModel.shutdownApp(context) },
+                        onOpenKaraokeStudio = onOpenKaraokeStudio
                     )
                 }
             }
@@ -1104,7 +1107,8 @@ private fun ToolsAccordion(
     onOpenSettings: () -> Unit,
     onScreencastClick: () -> Unit,
     onClearCache: () -> Unit,
-    onShutdownApp: () -> Unit
+    onShutdownApp: () -> Unit,
+    onOpenKaraokeStudio: () -> Unit
 ) {
     val rotation by animateFloatAsState(if (expanded) 90f else 0f)
 
@@ -1140,6 +1144,7 @@ private fun ToolsAccordion(
                     ToolItem("Descarga Masiva", "Lotes, listas y .txt", Icons.Rounded.DownloadForOffline, onOpenBatchDownloads)
                     ToolItem("Media Sniffer", "Streams HLS, DASH y MP4", Icons.Rounded.Radar, onOpenMediaSniffer)
                     ToolItem("Escudo y Filtros", "AdBlock y Anti-Popup", Icons.Rounded.Shield, onOpenShieldSettings)
+                    ToolItem("Estudio Karaoke / Extractor IA", "Quita la voz de archivos locales o descargas", Icons.Rounded.MicOff, onOpenKaraokeStudio)
                     ToolItem("Limpiar caché", "Libera espacio temporal de Coil y WebView", Icons.Rounded.CleaningServices, onClearCache)
                     ToolItem("Apagar app / Detener segundo plano", "Cierra servicios y finaliza la aplicación", Icons.Rounded.PowerSettingsNew, onShutdownApp)
                     ToolItem("Transmitir a TV", "Chromecast y Smart TV (DLNA)", Icons.Rounded.Cast, onScreencastClick, enabled = isScreencastEnabled)
