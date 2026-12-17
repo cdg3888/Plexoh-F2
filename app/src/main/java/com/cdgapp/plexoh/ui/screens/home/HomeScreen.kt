@@ -317,7 +317,9 @@ fun HomeScreen(
                                 onOpenMediaSniffer = onOpenMediaSniffer,
                                 onOpenShieldSettings = onOpenShieldSettings,
                                 onOpenSettings = onOpenSettings,
-                                onScreencastClick = onOpenCastPicker
+                                onScreencastClick = onOpenCastPicker,
+                                onClearCache = { viewModel.clearSystemCache(context) },
+                                onShutdownApp = { viewModel.shutdownApp(context) }
                             )
                         }
                     }
@@ -379,7 +381,9 @@ fun HomeScreen(
                         onOpenMediaSniffer = onOpenMediaSniffer,
                         onOpenShieldSettings = onOpenShieldSettings,
                         onOpenSettings = onOpenSettings,
-                        onScreencastClick = onOpenCastPicker
+                        onScreencastClick = onOpenCastPicker,
+                        onClearCache = { viewModel.clearSystemCache(context) },
+                        onShutdownApp = { viewModel.shutdownApp(context) }
                     )
                 }
             }
@@ -1098,7 +1102,9 @@ private fun ToolsAccordion(
     onOpenMediaSniffer: () -> Unit,
     onOpenShieldSettings: () -> Unit,
     onOpenSettings: () -> Unit,
-    onScreencastClick: () -> Unit
+    onScreencastClick: () -> Unit,
+    onClearCache: () -> Unit,
+    onShutdownApp: () -> Unit
 ) {
     val rotation by animateFloatAsState(if (expanded) 90f else 0f)
 
@@ -1134,6 +1140,8 @@ private fun ToolsAccordion(
                     ToolItem("Descarga Masiva", "Lotes, listas y .txt", Icons.Rounded.DownloadForOffline, onOpenBatchDownloads)
                     ToolItem("Media Sniffer", "Streams HLS, DASH y MP4", Icons.Rounded.Radar, onOpenMediaSniffer)
                     ToolItem("Escudo y Filtros", "AdBlock y Anti-Popup", Icons.Rounded.Shield, onOpenShieldSettings)
+                    ToolItem("Limpiar caché", "Libera espacio temporal de Coil y WebView", Icons.Rounded.CleaningServices, onClearCache)
+                    ToolItem("Apagar app / Detener segundo plano", "Cierra servicios y finaliza la aplicación", Icons.Rounded.PowerSettingsNew, onShutdownApp)
                     ToolItem("Transmitir a TV", "Chromecast y Smart TV (DLNA)", Icons.Rounded.Cast, onScreencastClick, enabled = isScreencastEnabled)
                     ToolItem("Ajustes y Librerías", "Motores y Cookies", Icons.Rounded.Settings, onOpenSettings)
                     Spacer(modifier = Modifier.height(8.dp))

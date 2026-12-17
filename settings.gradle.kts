@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Plexoh"
 include(":app")
+include(":karaoke-studio")

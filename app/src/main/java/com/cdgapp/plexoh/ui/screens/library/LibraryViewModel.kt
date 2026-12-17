@@ -150,6 +150,12 @@ class LibraryViewModel @Inject constructor(
     private val _isSelectionMode = MutableStateFlow(false)
     val isSelectionMode: StateFlow<Boolean> = _isSelectionMode.asStateFlow()
 
+    private val _selectedDownloadIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedDownloadIds: StateFlow<Set<String>> = _selectedDownloadIds.asStateFlow()
+
+    private val _isDownloadingSelectionMode = MutableStateFlow(false)
+    val isDownloadingSelectionMode: StateFlow<Boolean> = _isDownloadingSelectionMode.asStateFlow()
+
     private val _libraryFeedback = MutableStateFlow<String?>(null)
     val libraryFeedback: StateFlow<String?> = _libraryFeedback.asStateFlow()
 
@@ -205,6 +211,53 @@ class LibraryViewModel @Inject constructor(
             selected + visibleIds
         }
         _isSelectionMode.value = _selectedItemIds.value.isNotEmpty()
+    }
+
+    fun setDownloadingSelectionMode(enabled: Boolean) {
+        _isDownloadingSelectionMode.value = enabled
+        if (!enabled) _selectedDownloadIds.value = emptySet()
+    }
+
+    fun toggleDownloadSelection(downloadId: String) {
+        _isDownloadingSelectionMode.value = true
+        _selectedDownloadIds.value = _selectedDownloadIds.value.toMutableSet().apply {
+            if (!add(downloadId)) remove(downloadId)
+        }
+        if (_selectedDownloadIds.value.isEmpty()) {
+            _isDownloadingSelectionMode.value = false
+        }
+    }
+
+    fun toggleSelectAllDownloads(downloadIds: List<String>) {
+        val visibleIds = downloadIds.toSet()
+        val selected = _selectedDownloadIds.value
+        _selectedDownloadIds.value = if (visibleIds.isNotEmpty() && selected.containsAll(visibleIds)) {
+            selected - visibleIds
+        } else {
+            selected + visibleIds
+        }
+        _isDownloadingSelectionMode.value = _selectedDownloadIds.value.isNotEmpty()
+    }
+
+    fun pauseSelectedDownloads() {
+        val ids = _selectedDownloadIds.value.toList()
+        pauseAllDownloads(ids)
+        _selectedDownloadIds.value = emptySet()
+        _isDownloadingSelectionMode.value = false
+    }
+
+    fun resumeSelectedDownloads() {
+        val ids = _selectedDownloadIds.value.toList()
+        resumeAllDownloads(ids)
+        _selectedDownloadIds.value = emptySet()
+        _isDownloadingSelectionMode.value = false
+    }
+
+    fun cancelSelectedDownloads() {
+        val ids = _selectedDownloadIds.value.toList()
+        cancelAllDownloads(ids)
+        _selectedDownloadIds.value = emptySet()
+        _isDownloadingSelectionMode.value = false
     }
 
     fun clearLibraryFeedback() {

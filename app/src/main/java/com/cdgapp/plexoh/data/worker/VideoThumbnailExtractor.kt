@@ -78,6 +78,13 @@ object VideoThumbnailExtractor {
         }
     }
 
+    fun sha256(input: String): String {
+        return runCatching {
+            val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+            bytes.joinToString("") { "%02x".format(it) }
+        }.getOrDefault(input.hashCode().toString())
+    }
+
     fun extractBestThumbnailFromVideo(
         context: Context,
         videoPathOrUri: String,
@@ -85,17 +92,24 @@ object VideoThumbnailExtractor {
         outputBaseName: String,
         versionSuffix: String = ""
     ): Pair<Long, String?> {
+        val cleanPath = videoPathOrUri.removePrefix("file://")
+        val file = File(cleanPath)
         val retriever = MediaMetadataRetriever()
         var durationSeconds = 0L
         var thumbPath: String? = null
         var bestFallbackBitmap: Bitmap? = null
         var bestFallbackLuma = -1.0
+        val hashKey = sha256(outputBaseName.ifBlank { videoPathOrUri })
 
         try {
-            if (videoPathOrUri.startsWith("content://", ignoreCase = true)) {
-                retriever.setDataSource(context, Uri.parse(videoPathOrUri))
-            } else {
-                retriever.setDataSource(videoPathOrUri.removePrefix("file://"))
+            val dataSourceUri = resolveContentUriForFile(context, cleanPath)
+            if (dataSourceUri != null) {
+                runCatching { retriever.setDataSource(context, dataSourceUri) }
+            }
+            if (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION) == null) {
+                if (file.exists() && file.isFile) {
+                    retriever.setDataSource(file.absolutePath)
+                }
             }
 
             val durationMs = retriever
@@ -135,8 +149,7 @@ object VideoThumbnailExtractor {
                     if (!thumbsDir.isDirectory) {
                         thumbsDir.mkdirs()
                     }
-                    val safeName = outputBaseName.replace(Regex("""[\\/:*?"<>|]"""), "_")
-                    val thumbFile = File(thumbsDir, "thumb_${safeName}${versionSuffix}.jpg")
+                    val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
                     FileOutputStream(thumbFile).use { out ->
                         finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
                     }
@@ -148,13 +161,171 @@ object VideoThumbnailExtractor {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudieron extraer metadatos de miniatura para $videoPathOrUri", e)
+            Log.w(TAG, "MediaMetadataRetriever falló para $videoPathOrUri", e)
         } finally {
             bestFallbackBitmap?.let { if (!it.isRecycled) it.recycle() }
             runCatching { retriever.release() }
         }
 
+        // Fallback cascade: ThumbnailUtils
+        if (thumbPath.isNullOrBlank() && file.exists()) {
+            val fallbackBitmap = runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    android.media.ThumbnailUtils.createVideoThumbnail(file, android.util.Size(512, 512), null)
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.media.ThumbnailUtils.createVideoThumbnail(file.absolutePath, android.provider.MediaStore.Images.Thumbnails.MINI_KIND)
+                }
+            }.getOrNull()
+
+            if (fallbackBitmap != null) {
+                try {
+                    if (!thumbsDir.isDirectory) {
+                        thumbsDir.mkdirs()
+                    }
+                    val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
+                    FileOutputStream(thumbFile).use { out ->
+                        fallbackBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    }
+                    thumbPath = thumbFile.absolutePath
+                    if (durationSeconds == 0L) {
+                        durationSeconds = 1L
+                    }
+                } finally {
+                    fallbackBitmap.recycle()
+                }
+            }
+        }
+
+        // FFmpeg Fallback for AV1 / unsupported codecs or audio cover art
+        if (thumbPath.isNullOrBlank() || isImageFileMostlyBlack(thumbPath)) {
+            val ffmpegThumb = extractThumbnailWithFfmpeg(context, videoPathOrUri, thumbsDir, hashKey, versionSuffix)
+            if (!ffmpegThumb.isNullOrBlank()) {
+                thumbPath = ffmpegThumb
+                if (durationSeconds == 0L) durationSeconds = 1L
+            }
+        }
+
         return durationSeconds to thumbPath
+    }
+
+    private fun extractThumbnailWithFfmpeg(
+        context: Context,
+        mediaPathOrUri: String,
+        thumbsDir: File,
+        hashKey: String,
+        versionSuffix: String
+    ): String? {
+        val cleanPath = mediaPathOrUri.removePrefix("file://")
+        val file = File(cleanPath)
+
+        val pfd = if (mediaPathOrUri.startsWith("content://")) {
+            runCatching { context.contentResolver.openFileDescriptor(Uri.parse(mediaPathOrUri), "r") }.getOrNull()
+        } else null
+
+        val inputArg = if (pfd != null) {
+            "/proc/self/fd/${pfd.fd}"
+        } else if (mediaPathOrUri.startsWith("content://")) {
+            val tempFile = File(context.cacheDir, "ffmpeg_thumb_src_${System.currentTimeMillis()}.tmp")
+            val copied = runCatching {
+                context.contentResolver.openInputStream(Uri.parse(mediaPathOrUri))?.use { input ->
+                    tempFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            }.isSuccess
+            if (copied && tempFile.isFile) tempFile.absolutePath else {
+                pfd?.close()
+                return null
+            }
+        } else {
+            if (!file.exists()) {
+                pfd?.close()
+                return null
+            }
+            file.absolutePath
+        }
+
+        val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
+        val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
+        if (!ffmpegBin.isFile) {
+            pfd?.close()
+            return null
+        }
+
+        val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
+        if (thumbFile.exists() && thumbFile.length() > 0L) {
+            pfd?.close()
+            return thumbFile.absolutePath
+        }
+
+        val videoCommand = listOf(
+            ffmpegBin.absolutePath,
+            "-y",
+            "-ss", "00:00:01",
+            "-i", inputArg,
+            "-vframes", "1",
+            "-q:v", "2",
+            thumbFile.absolutePath
+        )
+
+        val pb = ProcessBuilder(videoCommand).redirectErrorStream(true)
+        pb.environment().apply {
+            put(
+                "LD_LIBRARY_PATH",
+                com.cdgapp.plexoh.data.engines.ytdlp.YtDlpDownloadPolicy.buildProcessLibraryPath(nativeLibraryDir, context.noBackupFilesDir)
+                    .joinToString(":")
+            )
+            put("TMPDIR", context.cacheDir.absolutePath)
+        }
+
+        return try {
+            val process = pb.start()
+            val exitCode = process.waitFor()
+            if (exitCode == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
+                thumbFile.absolutePath
+            } else {
+                val audioCommand = listOf(
+                    ffmpegBin.absolutePath,
+                    "-y",
+                    "-i", inputArg,
+                    "-an",
+                    "-vcodec", "copy",
+                    thumbFile.absolutePath
+                )
+                val audioPb = ProcessBuilder(audioCommand).redirectErrorStream(true)
+                audioPb.environment().put("LD_LIBRARY_PATH", pb.environment()["LD_LIBRARY_PATH"].orEmpty())
+                val audioProcess = audioPb.start()
+                val audioExit = audioProcess.waitFor()
+                if (audioExit == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
+                    thumbFile.absolutePath
+                } else {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "FFmpeg fallback thumbnail extraction failed", e)
+            null
+        } finally {
+            pfd?.close()
+        }
+    }
+
+    private fun resolveContentUriForFile(context: Context, pathOrUri: String): Uri? {
+        val clean = pathOrUri.removePrefix("file://")
+        if (clean.startsWith("content://")) return Uri.parse(clean)
+        val file = File(clean)
+        if (!file.exists()) return null
+        return runCatching {
+            val collection = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            val projection = arrayOf(android.provider.MediaStore.Video.Media._ID)
+            val selection = "${android.provider.MediaStore.Video.Media.DATA} = ?"
+            val args = arrayOf(file.absolutePath)
+            context.contentResolver.query(collection, projection, selection, args, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(android.provider.MediaStore.Video.Media._ID))
+                    Uri.withAppendedPath(collection, id.toString())
+                } else null
+            }
+        }.getOrNull() ?: Uri.fromFile(file)
     }
 
     private fun buildCandidateTimestampsUs(durationMs: Long): List<Long> {

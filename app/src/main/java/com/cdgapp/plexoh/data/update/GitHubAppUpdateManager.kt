@@ -68,18 +68,58 @@ class GitHubAppUpdateManager internal constructor(
             val request = Request.Builder()
                 .url(latestReleaseUrl)
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "PlexohAppUpdater/1.0")
+                .header("User-Agent", "Plexoh-Android-App")
                 .build()
 
-            val release = httpClient.newCall(request).execute().use { response ->
-                if (response.code == 404) return@use null
-                if (!response.isSuccessful) {
+            var release: JSONObject? = null
+            var apiFailedWith403 = false
+
+            httpClient.newCall(request).execute().use { response ->
+                if (response.code == 404) {
+                    // return null
+                } else if (response.code == 403 || response.code == 429) {
+                    apiFailedWith403 = true
+                } else if (!response.isSuccessful) {
                     error("GitHub respondió HTTP ${response.code} al buscar actualizaciones.")
+                } else {
+                    val body = response.body?.string() ?: error("GitHub devolvió una respuesta vacía.")
+                    release = JSONObject(body)
                 }
-                val body = response.body?.string()
-                    ?: error("GitHub devolvió una respuesta vacía.")
-                JSONObject(body)
-            } ?: return@withContext Result.success(null)
+            }
+
+            if (release == null) {
+                val webUrl = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/latest"
+                val fallbackRequest = Request.Builder()
+                    .url(webUrl)
+                    .header("User-Agent", "Plexoh-Android-App")
+                    .build()
+
+                httpClient.newCall(fallbackRequest).execute().use { response ->
+                    val finalUrl = response.request.url.toString()
+                    val tagSegment = finalUrl.substringAfterLast("/releases/tag/", "").trim()
+                    if (tagSegment.isNotBlank()) {
+                        val versionName = tagSegment.removePrefix("v").removePrefix("V")
+                        val comparison = AppReleaseVersion.compare(versionName, BuildConfig.VERSION_NAME)
+                        if (comparison != null && comparison > 0) {
+                            val webPageUrl = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/latest"
+                            return@withContext Result.success(
+                                AppReleaseUpdate(
+                                    versionName = versionName,
+                                    releaseNotes = "Actualización detectada mediante redirección de GitHub (Límite de API REST alcanzado).",
+                                    apkUrl = webPageUrl,
+                                    sha256 = null,
+                                    releasePageUrl = webPageUrl,
+                                    assetSizeBytes = 0L
+                                )
+                            )
+                        }
+                    }
+                }
+                if (apiFailedWith403) {
+                    error("Se alcanzó el límite de peticiones a la API de GitHub (HTTP 403). Intenta más tarde o abre GitHub Releases.")
+                }
+                return@withContext Result.success(null)
+            }
 
             val versionName = release.optString("tag_name").removePrefix("v").removePrefix("V")
             val comparison = AppReleaseVersion.compare(versionName, BuildConfig.VERSION_NAME)
@@ -164,7 +204,7 @@ class GitHubAppUpdateManager internal constructor(
                 val apkFile = File(directory, "Plexoh-update.apk")
                 val request = Request.Builder()
                     .url(update.apkUrl)
-                    .header("User-Agent", "PlexohAppUpdater/1.0")
+                    .header("User-Agent", "Plexoh-Android-App")
                     .build()
 
                 httpClient.newCall(request).execute().use { response ->

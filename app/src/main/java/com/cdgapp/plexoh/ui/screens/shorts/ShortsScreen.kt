@@ -178,19 +178,43 @@ fun ShortsScreen(
         activityCoordinator?.consumePendingYouTubeHubLaunch()
     }
 
-    BackHandler(
-        enabled = drawerState.isOpen ||
-            uiState.showSettings ||
-            uiState.selectedVideo != null ||
-            optionsTarget != null ||
-            (uiState.drawerSection != YouTubeHubDrawerSection.VIDEOS && uiState.drawerSection != YouTubeHubDrawerSection.SHORTS)
-    ) {
+    var showBackgroundPlayExitDialog by remember { mutableStateOf(false) }
+
+    fun executeExit(keepPlaying: Boolean) {
+        if (!keepPlaying) {
+            viewModel.youtubeHubPlaybackManager.clearNowPlaying()
+        }
+        viewModel.setBackgroundPlayPreference(keepPlaying, true)
+        showBackgroundPlayExitDialog = false
+        onBack()
+    }
+
+    val tryExitHub = {
+        val playing = hubPlaybackState.nowPlaying != null
+        if (playing) {
+            val settings = uiState.hubSettings
+            if (!settings.backgroundPlayPromptAnswered) {
+                showBackgroundPlayExitDialog = true
+            } else {
+                executeExit(settings.backgroundPlayEnabled)
+            }
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(enabled = true) {
         when {
             drawerState.isOpen -> screenScope.launch { drawerState.close() }
             optionsTarget != null -> optionsTarget = null
             uiState.showSettings -> viewModel.toggleSettings()
             uiState.selectedVideo != null -> viewModel.closeSelectedVideo()
-            else -> viewModel.selectDrawerSection(YouTubeHubDrawerSection.VIDEOS)
+            uiState.drawerSection != YouTubeHubDrawerSection.VIDEOS && uiState.drawerSection != YouTubeHubDrawerSection.SHORTS -> {
+                viewModel.selectDrawerSection(YouTubeHubDrawerSection.VIDEOS)
+            }
+            else -> {
+                tryExitHub()
+            }
         }
     }
 
@@ -499,7 +523,7 @@ fun ShortsScreen(
                 },
                 onExitHub = {
                     screenScope.launch { drawerState.close() }
-                    onBack()
+                    tryExitHub()
                 }
             )
         }
@@ -1216,6 +1240,28 @@ fun ShortsScreen(
             onSetShowCommentsInShorts = viewModel::setShowCommentsInShorts,
             onSetShowShareInShorts = viewModel::setShowShareInShorts,
             onEnrichSources = { viewModel.enrichAudioTracksAndVariants(target.sourceUrl) }
+        )
+    }
+
+    if (showBackgroundPlayExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackgroundPlayExitDialog = false },
+            containerColor = Color(0xFF1C1C1C),
+            title = { Text("Reproducción en segundo plano", color = Color.White) },
+            text = { Text("¿Deseas mantener la reproducción en segundo plano al salir de YouTube Hub?", color = Color(0xFFDDDDDD)) },
+            confirmButton = {
+                Button(
+                    onClick = { executeExit(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = PlexohColors.ElectricCyan)
+                ) {
+                    Text("Sí, mantener", color = PlexohColors.OnCyan)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { executeExit(false) }) {
+                    Text("No, detener", color = PlexohColors.ElectricCyan)
+                }
+            }
         )
     }
 }

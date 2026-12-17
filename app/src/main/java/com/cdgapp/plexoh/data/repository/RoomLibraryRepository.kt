@@ -622,7 +622,7 @@ class RoomLibraryRepository @Inject constructor(
                 )
             }
 
-            val thumbsDir = File(context.filesDir, "thumbnails").apply { mkdirs() }
+            val thumbsDir = File(context.cacheDir, "thumbnails").apply { mkdirs() }
             val toUpsert = mutableListOf<DownloadItemEntity>()
             var newlyImportedCount = 0
 
@@ -741,7 +741,7 @@ class RoomLibraryRepository @Inject constructor(
     override suspend fun regenerateThumbnails(onlyMissingOrBlack: Boolean): ThumbnailRegenerationResult =
         withContext(Dispatchers.IO) {
             val completed = downloadDao.getCompletedDownloadsSnapshot()
-            val thumbsDir = File(context.filesDir, "thumbnails").apply { mkdirs() }
+            val thumbsDir = File(context.cacheDir, "thumbnails").apply { mkdirs() }
             val imageLoader = context.imageLoader
 
             var scannedCount = 0
@@ -858,7 +858,7 @@ class RoomLibraryRepository @Inject constructor(
                 UUID.randomUUID().toString()
             }
 
-            val thumbsDir = File(context.filesDir, "thumbnails").apply { mkdirs() }
+            val thumbsDir = File(context.cacheDir, "thumbnails").apply { mkdirs() }
             val newThumbPath = if (targetCategory == "VIDEO") {
                 val (_, extractedThumb) = VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                     context = context,

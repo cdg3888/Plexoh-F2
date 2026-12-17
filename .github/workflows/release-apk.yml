@@ -49,7 +49,9 @@ jobs:
         id: version
         env:
           RUN_NUMBER: ${{ github.run_number }}
-        run: echo "name=1.0.${RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+        run: |
+          PATCH=$((RUN_NUMBER + 10))
+          echo "name=1.0.${PATCH}" >> "$GITHUB_OUTPUT"
 
       - name: Require release signing secrets
         env:
@@ -86,17 +88,29 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
-        run: ./gradlew assembleMobileRelease assembleTvRelease --no-configuration-cache --max-workers=1 --stacktrace "-PplexohVersionName=${{ steps.version.outputs.name }}"
+        run: >-
+          ./gradlew assembleMobileRelease assembleTvRelease
+          --no-configuration-cache
+          --max-workers=1
+          --stacktrace
+          "-PplexohVersionName=${{ steps.version.outputs.name }}"
+          "-PplexohGithubRepo=${{ github.repository }}"
 
-      - name: Name ABI APK assets
-        env:
-          RELEASE_VERSION: ${{ steps.version.outputs.name }}
+      - name: Collect and verify ABI APK assets
         run: |
           mkdir -p release-assets
-          find app/build/outputs/apk/ -name "*.apk" | while read -r apk; do
+          find app/build/outputs/apk/ -name "*.apk" ! -name "*-unsigned.apk" | while read -r apk; do
             cp "$apk" release-assets/
           done
-          ls -la release-assets/
+          ls -lh release-assets/
+          test -n "$(ls -A release-assets/*.apk 2>/dev/null)" || { echo "::error::No se generaron APKs firmados en app/build/outputs/apk/"; exit 1; }
+
+          apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$apksigner" ]; then
+            for apk in release-assets/*.apk; do
+              "$apksigner" verify "$apk"
+            done
+          fi
 
       - name: Generate SHA-256 checksum
         run: |
@@ -106,6 +120,13 @@ jobs:
               sha256sum "$apk" > "${apk}.sha256"
             done
           )
+
+      - name: Upload Release APKs as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plexoh-Release-APKs-v${{ steps.version.outputs.name }}
+          path: release-assets/*
+          if-no-files-found: error
 
       - name: Publish GitHub release
         env:

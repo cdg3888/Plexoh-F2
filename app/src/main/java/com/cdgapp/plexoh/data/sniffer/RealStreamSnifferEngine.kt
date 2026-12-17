@@ -151,15 +151,15 @@ class RealStreamSnifferEngine @Inject constructor(
             )
 
         val seed = dedupeKey.hashCode().absoluteValue
-        val cleanFileName = streamUrl
-            .substringBefore('?')
-            .substringBefore('#')
-            .substringAfterLast('/')
-            .takeIf { it.isNotBlank() && it.length <= 64 }
-
-        val displayTitle = sourceTitle?.takeIf { it.isNotBlank() }
-            ?: cleanFileName
-            ?: "Flujo ${protocol.displayBadge}"
+        val contentDisp = cleanHeaders["Content-Disposition"] ?: cleanHeaders["content-disposition"]
+        val referer = cleanHeaders["Referer"] ?: cleanHeaders["referer"]
+        val displayTitle = resolveVideoDisplayName(
+            url = streamUrl,
+            contentDisposition = contentDisp,
+            pageTitle = sourceTitle,
+            referer = referer,
+            defaultFallback = "Flujo ${protocol.displayBadge}"
+        )
 
         val refererThumb = findCachedPageThumbnail(cleanHeaders)
         val stream = DetectedStream(
@@ -294,12 +294,17 @@ class RealStreamSnifferEngine @Inject constructor(
         val isAudio = protocol != StreamProtocol.IMAGE && (
             kindUpper == "AUDIO" || isAudioStream(streamUrl, protocol, mimeType)
             )
+        val contentDisp = cleanHeaders["Content-Disposition"] ?: cleanHeaders["content-disposition"]
+        val referer = headers["Referer"] ?: headers["referer"] ?: cleanHeaders["Referer"]
+        val cleanTitle = resolveVideoDisplayName(
+            url = streamUrl,
+            contentDisposition = contentDisp,
+            pageTitle = title,
+            referer = referer,
+            defaultFallback = "Flujo ${protocol.displayBadge}"
+        )
         val cleanFileName = streamUrl.substringBefore('?').substringAfterLast('/')
             .takeIf { it.isNotBlank() && it.length <= 64 }
-        val cleanTitle = title?.trim()?.replace(WHITESPACE_REGEX, " ")?.take(180)
-            ?.takeIf { it.isNotBlank() }
-            ?: cleanFileName
-            ?: "Flujo ${protocol.displayBadge}"
         val seed = dedupeKey.hashCode().absoluteValue
 
         var added = false
@@ -1435,6 +1440,73 @@ class RealStreamSnifferEngine @Inject constructor(
             val pMatch = HEIGHT_P_REGEX.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
             if (pMatch != null) return pMatch
             return HEIGHT_DIM_REGEX.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        }
+
+        internal fun resolveVideoDisplayName(
+            url: String,
+            contentDisposition: String? = null,
+            pageTitle: String? = null,
+            referer: String? = null,
+            defaultFallback: String = "Video"
+        ): String {
+            if (!contentDisposition.isNullOrBlank()) {
+                val filenameMatch = Regex("""filename\*?=(["']?)([^"']+)\1""", RegexOption.IGNORE_CASE).find(contentDisposition)
+                val extracted = filenameMatch?.groupValues?.getOrNull(2)?.trim()
+                if (!extracted.isNullOrBlank()) {
+                    return sanitizeFileName(extracted)
+                }
+            }
+
+            val cleanUrl = url.substringBefore('?').substringBefore('#')
+            val lastSegment = cleanUrl.substringAfterLast('/').trim()
+            val isGenericFilename = lastSegment.isBlank() ||
+                lastSegment.equals("master.m3u8", ignoreCase = true) ||
+                lastSegment.equals("index.m3u8", ignoreCase = true) ||
+                lastSegment.equals("playlist.m3u8", ignoreCase = true) ||
+                lastSegment.equals("video.mp4", ignoreCase = true) ||
+                lastSegment.equals("index.mp4", ignoreCase = true) ||
+                Regex("""^[a-fA-F0-9]{8,}(\.\w+)?$""").matches(lastSegment)
+
+            val isGenericTitle = pageTitle.isNullOrBlank() ||
+                pageTitle.equals("YouTube Hub Sniffer", ignoreCase = true) ||
+                pageTitle.startsWith("Flujo ", ignoreCase = true)
+
+            if (!isGenericTitle) {
+                val cleanTitle = pageTitle!!.trim().replace(Regex("""[\s\n\r]+"""), " ")
+                if (cleanTitle.isNotBlank()) {
+                    return sanitizeFileName(cleanTitle)
+                }
+            }
+
+            if (!isGenericFilename) {
+                val decoded = runCatching { java.net.URLDecoder.decode(lastSegment, "UTF-8") }.getOrDefault(lastSegment)
+                if (decoded.isNotBlank()) {
+                    return sanitizeFileName(decoded)
+                }
+            }
+
+            val hostRef = referer?.let { DomainUtils.extractHost(it) } ?: DomainUtils.extractHost(url)
+            if (!hostRef.isNullOrBlank()) {
+                val siteName = hostRef.removePrefix("www.").substringBefore('.')
+                val capitalized = siteName.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                return sanitizeFileName("Video de $capitalized")
+            }
+
+            return sanitizeFileName(defaultFallback)
+        }
+
+        internal fun sanitizeFileName(raw: String): String {
+            val sanitized = raw.replace(Regex("""[\\/:*?"<>|]"""), "_")
+                .replace(Regex("""[\s\n\r]+"""), " ")
+                .trim()
+            return if (sanitized.isBlank()) "Stream" else sanitized.take(160)
+        }
+
+        private fun cleanFileName(rawName: String): String {
+            val sanitized = rawName.replace(Regex("""[\\/:*?"<>|]"""), "_")
+                .replace(Regex("""[\s\n\r]+"""), " ")
+                .trim()
+            return if (sanitized.isBlank()) "Stream" else sanitized.take(160)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.cdgapp.plexoh.ui.screens.home
 
+import android.content.Context
 import androidx.annotation.OptIn
 import android.os.Environment
 import android.os.StatFs
@@ -23,15 +24,18 @@ import com.cdgapp.plexoh.domain.contracts.MediaExtractorEngine
 import com.cdgapp.plexoh.domain.contracts.ScreencastProvider
 import com.cdgapp.plexoh.domain.contracts.ShieldFilterProvider
 import com.cdgapp.plexoh.domain.model.*
+import com.cdgapp.plexoh.ui.components.findPlexohActivity
 import com.cdgapp.plexoh.ui.screens.library.LibraryFilterHelpers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
 
 data class SystemStatusInfo(
@@ -678,6 +682,54 @@ class HomeViewModel @Inject constructor(
     private fun extractHttpUrl(rawText: String?): String? {
         if (rawText.isNullOrBlank()) return null
         return com.cdgapp.plexoh.data.url.SocialUrlNormalizer.extractAllHttpUrls(rawText).firstOrNull()
+    }
+
+    fun clearSystemCache(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var freedBytes = 0L
+            runCatching {
+                freedBytes += deleteDirRecursive(context.cacheDir)
+                context.externalCacheDir?.let { freedBytes += deleteDirRecursive(it) }
+                val coilCacheDir = File(context.cacheDir, "image_cache")
+                if (coilCacheDir.exists()) freedBytes += deleteDirRecursive(coilCacheDir)
+                runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+                runCatching { context.deleteDatabase("webview.db") }
+                runCatching { context.deleteDatabase("webviewCache.db") }
+            }
+            val freedMb = freedBytes / (1024.0 * 1024.0)
+            val msg = String.format(Locale.US, "Caché limpiada: liberados %.1f MB", freedMb)
+            _uiState.update { it.copy(feedbackMessage = msg) }
+        }
+    }
+
+    private fun deleteDirRecursive(dir: File): Long {
+        var size = 0L
+        dir.listFiles()?.forEach { file ->
+            if (file.isDirectory) {
+                size += deleteDirRecursive(file)
+            } else {
+                size += file.length()
+                runCatching { file.delete() }
+            }
+        }
+        return size
+    }
+
+    fun shutdownApp(context: Context) {
+        viewModelScope.launch {
+            runCatching { musicPlaybackController.release() }
+            runCatching { youtubeHubPlaybackManager.clearNowPlaying() }
+            delay(200L)
+            runCatching {
+                val activity = context.findPlexohActivity()
+                if (activity != null) {
+                    activity.finishAffinity()
+                } else {
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                    kotlin.system.exitProcess(0)
+                }
+            }
+        }
     }
 
     private companion object {

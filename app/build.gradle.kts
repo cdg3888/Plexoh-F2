@@ -14,10 +14,24 @@ val appVersionName = providers.gradleProperty("plexohVersionName")
     .orElse("1.0.0")
     .get()
     .removePrefix("v")
-val githubRepo = providers.gradleProperty("plexohGithubRepo")
-    .orElse("cdg3888/Plexoh-Update")
-    .get()
-    .trim()
+val detectedGithubRepo = runCatching {
+    providers.exec {
+        commandLine("git", "config", "--get", "remote.origin.url")
+    }.standardOutput.asText.get().trim().takeIf { it.isNotBlank() }?.let { output ->
+        val normalized = output
+            .removeSuffix(".git")
+            .substringAfterLast("github.com/")
+            .substringAfterLast("github.com:")
+            .trim()
+        if (normalized.contains('/')) normalized else null
+    }
+}.getOrNull()
+
+val githubRepo = detectedGithubRepo
+    ?: providers.gradleProperty("plexohGithubRepo")
+        .orElse("cdg3888/Plexoh-Update")
+        .get()
+        .trim()
 val appVersionParts = Regex("""^(\d+)\.(\d+)\.(\d+)$""")
     .matchEntire(appVersionName)
     ?.groupValues
@@ -42,8 +56,14 @@ android {
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = false
         }
     }
 
@@ -222,6 +242,7 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+    debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")
 }
 
 tasks.register("testDebugUnitTest") {
