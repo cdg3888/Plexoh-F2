@@ -1,6 +1,18 @@
 package com.cdgapp.plexoh.ui.navigation
 
 import android.Manifest
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.cdgapp.plexoh.domain.model.LibraryItem
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.OptIn
@@ -208,9 +220,9 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
     var showFullMusicPlayer by remember { mutableStateOf(false) }
     var showQuickThemePicker by remember { mutableStateOf(false) }
     var isBrowserFullscreen by remember { mutableStateOf(false) }
-    var activeKaraokeItem by remember { mutableStateOf<LibraryItem?>(null) }
+    var activeKaraokeItem: LibraryItem? by remember { mutableStateOf<LibraryItem?>(null) }
     var showKaraokeStudioSheet by remember { mutableStateOf(false) }
-    var selectedUriForKaraoke by remember { mutableStateOf<android.net.Uri?>(null) }
+    var selectedUriForKaraoke: Uri? by remember { mutableStateOf<Uri?>(null) }
     var showKaraokeFormatDialog by remember { mutableStateOf(false) }
 
     val karaokeDocLauncher = rememberLauncherForActivityResult(
@@ -835,7 +847,7 @@ private fun PlexohNavHost(
                     karaokeViewModel.searchLyrics(item.title, "")
                 }
                 com.cdgapp.plexoh.karaoke.ui.screens.KaraokePlayerScreen(
-                    mediaUri = android.net.Uri.parse(item.filePath.ifBlank { item.streamUrl }),
+                    mediaUri = Uri.parse(item.filePath.ifBlank { item.sourceUrl }),
                     title = item.title,
                     lyrics = karaokeState.lyrics,
                     onBack = { navController.popBackStack() }

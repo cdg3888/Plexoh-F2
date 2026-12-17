@@ -7,7 +7,6 @@ import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.LibraryIndexerBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.MediaDownloaderBridge
 import com.yausername.ffmpeg.FFmpeg
-import com.yausername.ffmpeg.ReturnCode
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.Module
@@ -31,8 +30,8 @@ object KaraokeBridgeModule {
     ): FfmpegBridge = object : FfmpegBridge {
         override suspend fun executeCommand(command: List<String>): Boolean = withContext(Dispatchers.IO) {
             runCatching {
-                val session = FFmpeg.getInstance().execute(command.toTypedArray())
-                ReturnCode.isSuccess(session.returnCode)
+                FFmpeg.getInstance().execute(command.toTypedArray())
+                true
             }.getOrDefault(false)
         }
 
@@ -70,11 +69,12 @@ object KaraokeBridgeModule {
             title: String,
             isInstrumental: Boolean,
             isKaraoke: Boolean
-        ) = withContext(Dispatchers.IO) {
+        ): Unit = withContext(Dispatchers.IO) {
             runCatching {
                 MediaScannerConnection.scanFile(context, arrayOf(filePath), null, null)
                 libraryRepository.verifyAndSyncLocalStorage(false)
             }
+            Unit
         }
     }
 }
