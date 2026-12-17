@@ -727,7 +727,16 @@ internal fun LibraryItemCard(
                         )
                     }
                 }
-                val canConvertToInstrumental = item.isFileAvailable && LibraryFilterHelpers.isAudioItem(item)
+             val isSocialOrHls = listOf("facebook", "instagram", "tiktok", "m3u8", "hls").any { tag ->
+                    item.platform.contains(tag, ignoreCase = true) ||
+                        item.filePath.contains(tag, ignoreCase = true) ||
+                        item.sourceUrl.contains(tag, ignoreCase = true)
+                }
+                val isValidMusicVideo = LibraryFilterHelpers.isVideoItem(item) &&
+                    item.durationSeconds >= 120L &&
+                    !isSocialOrHls
+                val canConvertToInstrumental = item.isFileAvailable &&
+                    (LibraryFilterHelpers.isAudioItem(item) || isValidMusicVideo)
                 if (canConvertToInstrumental) {
                     IconButton(
                         onClick = onConvertToInstrumental,
