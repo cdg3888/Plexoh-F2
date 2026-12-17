@@ -1,0 +1,23 @@
+Actúa como un Arquitecto de Software Senior y Technical Writer. Tu objetivo es auditar este proyecto y actualizar completamente el archivo `README.md` para que refleje el estado real y actual del código.
+
+### REGLAS ESTRICTAS (OBLIGATORIAS):
+1. **NO modifiques, crees ni elimines ningún archivo de código fuente** ni de configuración (`.json`, `.env`, `.yml`, etc.). Tu única edición permitida es sobre el archivo `README.md`.
+2. **NO ejecutes comandos de compilación, build, tests ni instalación de dependencias** en la terminal. Realiza todo el análisis mediante lectura estática de los archivos.
+3. No inventes funcionalidades que no estén implementadas en el código actual. Si algo está a medias o comentado, repórtalo como pendiente o en desarrollo.
+
+### TAREAS A REALIZAR:
+1. **Auditoría del proyecto:** Explora la estructura de carpetas, el archivo de dependencias (ej. `package.json`, `requirements.txt`, `pom.xml`, etc.), los endpoints, componentes principales, modelos de datos y variables de entorno requeridas.
+2. **Revisión del README actual:** Compara lo que dice el `README.md` existente con lo que realmente hace el código hoy. Detecta información desactualizada, rutas rotas o comandos obsoletos.
+3. **Actualización del `README.md`:** Reescribe o actualiza el documento asegurando que incluya de forma clara, profesional y bien estructurada (usando Markdown):
+   - **Título y Descripción:** Qué es el proyecto y qué problema resuelve.
+   - **Características Principales:** Lista detallada de todas las funcionalidades actuales detectadas en el código.
+   - **Stack Tecnológico:** Lenguajes, frameworks, librerías clave y bases de datos utilizadas (con sus versiones si están disponibles).
+   - **Estructura del Proyecto:** Un árbol resumido explicando qué hace cada carpeta principal.
+   - **Requisitos e Instalación:** Pasos exactos para levantar el proyecto en local y lista de variables de entorno necesarias (basado en `.env.example` o en el uso en el código, sin exponer secretos reales).
+   - **Uso / Endpoints / Comandos:** Cómo interactuar con la aplicación una vez iniciada.
+   - **Roadmap / Mejoras a Futuro:** Basándote en tu auditoría del código actual (deuda técnica, falta de tests, optimizaciones, escalabilidad o funcionalidades lógicas siguientes), propón una sección de mejoras futuras recomendadas.
+
+### ENTREGABLE:
+Aplica los cambios directamente en el `README.md` y, al finalizar, dame un breve resumen en el chat de:
+1. Qué estaba desactualizado en el README anterior.
+2. Qué áreas críticas o mejoras detectaste durante la auditoría.
