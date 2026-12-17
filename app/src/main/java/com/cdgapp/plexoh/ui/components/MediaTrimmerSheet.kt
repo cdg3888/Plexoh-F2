@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
@@ -71,10 +72,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -444,22 +447,22 @@ fun MediaTrimmerSheet(
                                 .background(PlexohColors.SurfaceElevated),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (!item.thumbnailUrl.isNullOrBlank()) {
-                                coil.compose.AsyncImage(
-                                    model = item.thumbnailUrl,
+                            if (!item.thumbnailPath.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = item.thumbnailPath,
                                     contentDescription = null,
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                                        .background(Color.Black.copy(alpha = 0.55f))
                                 )
                             }
                             Column(
                                 modifier = Modifier.padding(16.dp),
-                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
@@ -472,7 +475,7 @@ fun MediaTrimmerSheet(
                                     text = previewError.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = PlexohColors.TextPrimary,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
