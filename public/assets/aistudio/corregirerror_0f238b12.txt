@@ -1,0 +1,17 @@
+Actúa como un Ingeniero Senior de Android y Gradle (Kotlin DSL). Resuelve el error `Unresolved reference: library` en `:karaoke-studio/build.gradle.kts` siguiendo estrictamente estas dos fases y **sin ejecutar ningún comando de compilación, Gradle ni terminal**:
+
+### Fase 1: Análisis de la estructura actual del proyecto (Solo lectura)
+Antes de editar cualquier archivo, inspecciona y analiza la configuración existente del repositorio:
+1. Lee `settings.gradle.kts` y el `build.gradle.kts` raíz para entender cómo se declaran los módulos y plugins globales.
+2. Lee completo `gradle/libs.versions.toml` (especialmente `[versions]`, `[libraries]`, `[bundles]` y `[plugins]`) para conocer las convenciones exactas de nombres, versiones de AGP, Kotlin, Compose y Hilt que usa este proyecto.
+3. Lee `app/build.gradle.kts` para comparar cómo se configuran `compileSdk`, `minSdk`, opciones de compilación de Java/Kotlin y Compose en el módulo principal.
+4. Lee completo `karaoke-studio/build.gradle.kts` y su estructura de carpetas (`src/main/...`) para detectar cualquier otro alias, versión o dependencia incompatible con `libs.versions.toml`.
+
+### Fase 2: Corrección estática
+Con base en el análisis de la Fase 1:
+1. Registra los alias faltantes en `gradle/libs.versions.toml` (como `android-library = { id = "com.android.library", version.ref = "..." }` usando la misma versión de AGP del proyecto) y alinea cualquier otro plugin o librería que falte.
+2. Ajusta `karaoke-studio/build.gradle.kts` para que utilice exactamente los alias del catálogo de versiones y coincida con los SDKs y estándares de `app/build.gradle.kts` (respetando `ktlint` y `detekt` si aplican).
+
+### Restricciones:
+- **No ejecutes** `./gradlew`, syncs de Gradle ni comandos de compilación.
+- Entrega primero un resumen breve de lo encontrado en la Fase 1 y luego detalla los cambios aplicados en la Fase 2.

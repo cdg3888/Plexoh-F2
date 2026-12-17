@@ -39,6 +39,11 @@
 7. **Recorte Híbrido Local de Audio y Video**
    - Motor dual de recorte (`MediaTrimmerEngine`): FFmpeg (`-c copy`) para cortes rápidos sin pérdida de audio y **Media3 Transformer** para video con vista previa en bucle, ajuste fino y actualización automática de almacenamiento y base de datos.
 
+8. **Estudio Karaoke e IA Stems (`:karaoke-studio`)**
+   - Módulo independiente (`:karaoke-studio`) para separación de pistas mediante Inteligencia Artificial (`OnnxStemSeparatorEngine` con ONNX Runtime Android y modelos UVR-MDX-NET descargados bajo demanda).
+   - Exportación flexible de pistas instrumentales (`WAV`, `FLAC`, `MP3`) y generación de videos karaoke en MP4.
+   - Buscador y sincronizador de letras en formato `.lrc` mediante la API de **LRCLIB**, con reproductor dedicado (`KaraokePlayerScreen`), teleprompter sincronizado, control de tono (Pitch) y ajuste fino de offset temporal.
+
 ---
 
 ## Stack Tecnológico
@@ -51,6 +56,7 @@
 | **Persistencia** | Room `2.6.1` (v8 con migraciones explícitas), DataStore Preferences `1.1.3`, WorkManager `2.10.0` |
 | **Reproducción y Multimedia** | Media3 (ExoPlayer / Session / Transformer) `1.5.1`, LibVLC (`libvlc-all`) `3.6.5`, OkHttp `4.12.0` |
 | **Extracción y Web** | `youtubedl-android` `0.18.1` + FFmpeg, NewPipeExtractor `v0.27.1`, Coil `2.7.0`, AndroidX WebKit |
+| **IA & Stems Processing** | ONNX Runtime Android `1.19.2`, LRCLIB API |
 | **Conectividad / Cast** | Google Cast Framework `21.5.0`, MediaRouter `1.7.0`, SSDP/DLNA UPnP custom discovery |
 | **Análisis de Código** | Detekt `1.23.8`, ktlint `12.1.2`, Kover `0.9.1`, Dependency Analysis `2.19.0` |
 | **Pruebas (Testing)** | JUnit `4.13.2`, Robolectric `4.14.1`, Coroutines Test `1.9.0`, MockWebServer `4.12.0` |
