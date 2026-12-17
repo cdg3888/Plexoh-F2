@@ -12,7 +12,6 @@ android {
 
     defaultConfig {
         minSdk = 24
-        targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -53,4 +52,5 @@ dependencies {
     implementation(libs.androidx.media3.session)
 
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 }
