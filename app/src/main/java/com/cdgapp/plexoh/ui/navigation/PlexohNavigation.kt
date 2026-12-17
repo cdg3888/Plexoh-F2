@@ -644,7 +644,7 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                     val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
                                         .setInputData(
                                             androidx.work.workDataOf(
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.streamUrl.takeIf { it.isNotBlank() } ?: track.sourceUrl),
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl),
                                                 com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to "instrumental",
                                                 com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to format,
                                                 com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to track.title
@@ -660,7 +660,7 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                     val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
                                         .setInputData(
                                             androidx.work.workDataOf(
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.streamUrl.takeIf { it.isNotBlank() } ?: track.sourceUrl),
+                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl),
                                                 com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to "karaoke_video",
                                                 com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to "mp4",
                                                 com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to track.title
