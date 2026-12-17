@@ -1,5 +1,6 @@
 package com.cdgapp.plexoh.ui.screens.home
 
+import android.content.Context
 import androidx.annotation.OptIn
 import android.os.Environment
 import android.os.StatFs
@@ -23,15 +24,18 @@ import com.cdgapp.plexoh.domain.contracts.MediaExtractorEngine
 import com.cdgapp.plexoh.domain.contracts.ScreencastProvider
 import com.cdgapp.plexoh.domain.contracts.ShieldFilterProvider
 import com.cdgapp.plexoh.domain.model.*
+import com.cdgapp.plexoh.ui.components.findPlexohActivity
 import com.cdgapp.plexoh.ui.screens.library.LibraryFilterHelpers
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
 
 data class SystemStatusInfo(
