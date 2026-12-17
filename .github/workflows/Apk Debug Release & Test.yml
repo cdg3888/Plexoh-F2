@@ -401,7 +401,8 @@ jobs:
             printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/cdg.jks
             test -s app/cdg.jks || { echo "::error::Decoded keystore is empty"; exit 1; }
             echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "version=1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+            PATCH=$((${{ github.run_number }} + 10))
+            echo "version=1.0.${PATCH}" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "::error::Secretos del .jks incompletos o ausentes."

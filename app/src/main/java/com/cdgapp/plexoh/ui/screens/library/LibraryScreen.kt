@@ -31,6 +31,8 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SelectAll
@@ -387,7 +389,8 @@ fun LibraryScreen(
                             color = PlexohColors.ElectricCyan,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.padding(end = 4.dp)
                         )
                         if (selectedItemIds.size == 1) {
                             OutlinedButton(
@@ -396,39 +399,59 @@ fun LibraryScreen(
                                     val item = completedItems.find { it.id == singleId }
                                     if (item != null) renamingItem = item
                                 },
-                                modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 40.dp, minWidth = 48.dp),
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text("Renombrar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(14.dp))
+                                    Text("Renombrar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                                }
                             }
                         }
                         OutlinedButton(
                             onClick = { showDeleteConfirmation = true },
-                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp, minWidth = 48.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Eliminar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(14.dp))
+                                Text("Eliminar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            }
                         }
                         OutlinedButton(
                             onClick = {
                                 playlistNameInput = "Ver Después"
                                 showAddToPlaylistDialog = true
                             },
-                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp, minWidth = 48.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Lista", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null, modifier = Modifier.size(14.dp))
+                                Text("Lista", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            }
                         }
                         OutlinedButton(
                             onClick = { showExportDialog = true },
-                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp, minWidth = 48.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text("Exportar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.Share, null, modifier = Modifier.size(14.dp))
+                                Text("Exportar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            }
                         }
                     } else if (showDownloadingBottomBar) {
                         Text(
@@ -436,34 +459,47 @@ fun LibraryScreen(
                             color = PlexohColors.ElectricCyan,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.padding(end = 4.dp)
                         )
                         OutlinedButton(
                             onClick = { viewModel.pauseSelectedDownloads() },
-                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp, minWidth = 48.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Rounded.Pause, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Pausar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.Pause, null, modifier = Modifier.size(14.dp))
+                                Text("Pausar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            }
                         }
                         OutlinedButton(
                             onClick = { viewModel.resumeSelectedDownloads() },
-                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp, minWidth = 48.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Reanudar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(14.dp))
+                                Text("Reanudar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            }
                         }
                         OutlinedButton(
                             onClick = { viewModel.cancelSelectedDownloads() },
-                            modifier = Modifier.defaultMinSize(minHeight = 36.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 40.dp, minWidth = 48.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Cancelar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Rounded.Delete, null, modifier = Modifier.size(14.dp))
+                                Text("Cancelar", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, fontSize = 11.sp)
+                            }
                         }
                     }
                 }

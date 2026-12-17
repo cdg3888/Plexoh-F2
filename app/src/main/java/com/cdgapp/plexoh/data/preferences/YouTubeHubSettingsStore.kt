@@ -56,7 +56,9 @@ data class YouTubeHubSettings(
     val preferredSubtitleLanguage: String = "",
     val followedChannels: List<FollowedYouTubeChannel> = emptyList(),
     val startupCategory: String = "#trending",
-    val customSuggestions: List<String> = emptyList()
+    val customSuggestions: List<String> = emptyList(),
+    val backgroundPlayEnabled: Boolean = false,
+    val backgroundPlayPromptAnswered: Boolean = false
 )
 
 private val Context.youTubeHubDataStore by preferencesDataStore(name = "youtube_hub_settings")
@@ -92,7 +94,9 @@ class YouTubeHubSettingsStore @Inject constructor(
             preferredSubtitleLanguage = prefs[PREFERRED_SUBTITLE_LANGUAGE] ?: "",
             followedChannels = decodeChannels(prefs[FOLLOWED_CHANNELS_JSON]),
             startupCategory = prefs[STARTUP_CATEGORY]?.takeIf { it.isNotBlank() } ?: "#trending",
-            customSuggestions = decodeStringList(prefs[CUSTOM_SUGGESTIONS_JSON])
+            customSuggestions = decodeStringList(prefs[CUSTOM_SUGGESTIONS_JSON]),
+            backgroundPlayEnabled = prefs[BACKGROUND_PLAY_ENABLED] ?: false,
+            backgroundPlayPromptAnswered = prefs[BACKGROUND_PLAY_PROMPT_ANSWERED] ?: false
         )
     }
 
@@ -124,6 +128,9 @@ class YouTubeHubSettingsStore @Inject constructor(
 
     suspend fun setStartupCategory(categoryQuery: String) =
         setString(STARTUP_CATEGORY, categoryQuery.trim().ifBlank { "#trending" })
+
+    suspend fun setBackgroundPlayEnabled(enabled: Boolean) = setBoolean(BACKGROUND_PLAY_ENABLED, enabled)
+    suspend fun setBackgroundPlayPromptAnswered(answered: Boolean) = setBoolean(BACKGROUND_PLAY_PROMPT_ANSWERED, answered)
 
     suspend fun addCustomSuggestion(query: String) {
         val clean = query.trim()
@@ -257,5 +264,7 @@ class YouTubeHubSettingsStore @Inject constructor(
         val FOLLOWED_CHANNELS_JSON = stringPreferencesKey("followed_channels_json")
         val STARTUP_CATEGORY = stringPreferencesKey("startup_category")
         val CUSTOM_SUGGESTIONS_JSON = stringPreferencesKey("custom_suggestions_json")
+        val BACKGROUND_PLAY_ENABLED = booleanPreferencesKey("background_play_enabled")
+        val BACKGROUND_PLAY_PROMPT_ANSWERED = booleanPreferencesKey("background_play_prompt_answered")
     }
 }

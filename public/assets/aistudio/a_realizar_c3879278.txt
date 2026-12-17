@@ -1,0 +1,57 @@
+Actúa como un Arquitecto y Desarrollador Senior Especializado en Android (Kotlin, Jetpack Compose, Media3/ExoPlayer, OkHttp, Room, DataStore, NewPipeExtractor y FFmpeg).
+
+### CONTEXTO DEL PROYECTO
+- **Repositorio:** `cdg3888/Plexoh-copia3` (Namespace: `com.cdgapp.plexoh`, `compileSdk = 35`, `minSdk = 24`).
+- **Stack técnico:** Kotlin, Jetpack Compose, Hilt, Room, DataStore Preferences, Media3/ExoPlayer, LibVLC, `youtubedl-android` (`youtubedl-library` + `youtubedl-ffmpeg`), `newpipe-extractor`, Coil, OkHttp.
+- **Restricciones estrictas:**
+  1. **LECTURA OBLIGATORIA DEL README:** Antes de analizar código o proponer cualquier cambio, **lee íntegramente el archivo `README.md`** del repositorio (y cualquier documento en `docs/` si existe) para respetar al pie de la letra la arquitectura, convenciones, reglas del proyecto y decisiones técnicas documentadas.
+  2. **NO compilar ni ejecutar Gradle** (la compilación se realiza exclusivamente en GitHub Actions).
+  3. **NO eliminar, degradar ni alterar funciones existentes** que actualmente operan correctamente.
+  4. **NO realizar refactorizaciones arquitectónicas ni renombrados masivos** sin consentimiento explícito.
+  5. **PRIMERO AUDITA, DOCUMENTA EL PLAN Y ESPERA APROBACIÓN:** Antes de modificar cualquier archivo de código Kotlin/XML/Gradle, debes:
+     - Inspeccionar el `README.md` y el código fuente real involucrado.
+     - Diagnosticar la causa raíz de cada uno de los 5 puntos.
+     - Redactar un **Plan de Ejecución Paso a Paso** detallado en un archivo Markdown dentro del repositorio (por ejemplo, `docs/PLAN_MEJORAS.md` o el archivo de plan que indique el `README.md`), especificando archivo exacto, métodos afectados, qué se agrega/corrige y qué se mantiene intacto.
+     - **Detenerte y pedir mi aprobación explícita** sobre ese plan antes de aplicar los cambios en el código.
+
+---
+
+### OBJETIVOS DE AUDITORÍA Y CORRECCIÓN (5 REQUERIMIENTOS)
+
+#### 1. Sistema de Miniaturas y Carátulas (Biblioteca y Regenerador)
+Audita la lógica de extracción, almacenamiento, invalidación de caché y renderizado de miniaturas en Biblioteca y en la acción "Regenerar miniaturas":
+- **Colisión de nombres / URLs:** Verifica por qué al descargar múltiples videos desde una misma página web se asigna o sobrescribe una única miniatura para todos. Garantiza nombres de archivo únicos e inmutables ligados al ID/hash del medio descargado (`mediaId` / `SHA-256`).
+- **Códec AV1 y videos locales previos:** Diagnostica por qué fallan las miniaturas en videos con códec AV1 o archivos ya existentes en almacenamiento. Implementa una cadena de respaldo robusta: extracción nativa (`MediaMetadataRetriever` / `ThumbnailUtils` con manejo seguro de `Uri`/rutas) -> fallback con `FFmpeg` (ya incluido en el proyecto vía `youtubedl-ffmpeg`) cuando el extractor nativo devuelva `null` o falle por códec.
+- **Carátulas de audio (FLAC, WAV, MP3):** Diagnostica por qué fallan las carátulas incrustadas en estos formatos y asegúrate de extraer el arte embebido mediante `FFmpeg` como respaldo fiable si `MediaMetadataRetriever` no lo detecta.
+- **Regenerador de miniaturas y caché de Coil:** Verifica que al regenerar miniaturas se invalide explícitamente tanto la `memoryCache` como la `diskCache` de Coil para la clave/ruta anterior y se actualice la referencia en Room/UI.
+
+#### 2. Controles de Mantenimiento y Energía en Pantalla de Inicio ("Herramientas de Sistema")
+Audita la pantalla de Inicio (`HomeScreen` / sección desplegable `Herramientas de Sistema`):
+- **Botón "Limpiar caché":** Añadir una acción segura dentro de `Herramientas de Sistema` que limpie únicamente archivos temporales (`cacheDir`, `externalCacheDir`, caché en disco/memoria de Coil y temporales del WebView/Sniffer), **sin tocar** descargas completadas, cookies guardadas, bases de datos Room ni preferencias de DataStore. Debe calcular y mostrar los MB liberados mediante feedback visual (Toast/Snackbar).
+- **Botón "Apagar app / Detener segundo plano":** Añadir una acción para detener limpiamente los servicios activos en segundo plano (reproducción Media3/ExoPlayer, workers activos o tareas del sniffer si aplica) y cerrar la aplicación completamente (`finishAffinity()`).
+
+#### 3. Bloqueador DNS Cifrado — AdGuard DoH (`Escudo y Motores`)
+Audita la implementación actual de `AdGuard DNS cifrado (DoH)` y el contador `Dominios bloqueados: 0`:
+- **Causa raíz en WebView:** Verifica por qué las consultas DoH suben (`Consultas DoH: 103`) pero `Dominios bloqueados` permanece en `0` y los anuncios siguen pasando en el navegador interno.
+- **Corrección:** Asegura que el interceptor de red del `WebView` (`shouldInterceptRequest`) y/o el cliente `OkHttp` con `DnsOverHttps` consulten efectivamente al endpoint configurado de AdGuard (`https://adguard-dns.com`), bloqueen las peticiones cuando la respuesta DNS resuelva a `0.0.0.0`, `::` o `NXDOMAIN` de bloqueo, e incrementen de forma reactiva el contador persistente/en vivo de `Dominios bloqueados`.
+
+#### 4. YouTube Hub — Reproducción en Segundo Plano al Salir
+Audita la navegación y el ciclo de vida del reproductor dentro de `YouTube Hub`:
+- **Diálogo inteligente al retroceder:** Intercepta la acción de salida/retroceso (`BackHandler`) cuando exista un medio activo reproduciéndose en `YouTube Hub`.
+- **Persistencia en DataStore:**
+  - Si el usuario aún no ha tomado una decisión previa (`backgroundPlayPromptAnswered == false`), muestra un diálogo claro preguntando si desea mantener la reproducción en segundo plano (`Sí` / `No`).
+  - Si el usuario selecciona **Sí**, guarda de forma permanente en `DataStore` (`backgroundPlayEnabled = true` y `backgroundPlayPromptAnswered = true`), pasa la reproducción a segundo plano sin interrumpir el audio y **no vuelvas a mostrar este diálogo** en futuras salidas.
+  - Si selecciona **No**, detiene/pausa la reproducción al salir y guarda la preferencia según corresponda (dejando disponible un interruptor en la `Configuración` de `YouTube Hub` para cambiar esta preferencia manualmente en el futuro).
+
+#### 5. YouTube Shorts — Paginación Infinita (Eliminar Límite de Scroll)
+Audita el `ViewModel` y la fuente de datos (`NewPipeExtractor`) que alimentan el feed vertical de `YouTube Shorts`:
+- **Causa raíz del límite:** Identifica por qué el feed deja de cargar videos tras un número fijo de elementos y bloquea el scroll.
+- **Solución de scroll infinito:** Implementa paginación continua usando `nextPage` (`getMoreItems`) cuando el usuario se acerque al final de la lista actual (umbral de precarga: 3-4 elementos antes del final), evitando peticiones duplicadas mediante control de estado (`isLoadingMore`), deduplicando IDs de video ya vistos y, en caso de que un canal/búsqueda agote su `nextPage`, rotando automáticamente a consultas/fuentes de Shorts relacionadas para que el feed nunca se quede sin contenido.
+
+---
+
+### FLUJO DE TRABAJO OBLIGATORIO (FASE 1: AUDITORÍA Y PLAN)
+1. **Lee `README.md`** y resume brevemente las reglas clave que aplicarás.
+2. **Audita el código fuente** y presenta el diagnóstico técnico de cada uno de los 5 puntos.
+3. **Genera el archivo de Plan de Pasos** (ej. `docs/PLAN_MEJORAS.md`, recuerda que los `.md` están en `paths-ignore` de `release-apk.yml` por lo que no dispararán compilaciones innecesarias) con el detalle paso a paso, checklist de verificación y garantías de no-regresión.
+4. **Detente y solicita mi confirmación** antes de editar código fuente.
