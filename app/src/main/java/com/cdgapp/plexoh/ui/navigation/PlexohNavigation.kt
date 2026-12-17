@@ -822,6 +822,7 @@ private fun PlexohNavHost(
     onOpenCastPicker: () -> Unit,
     onOpenFullMusicPlayer: () -> Unit,
     onBrowserFullscreenChanged: (Boolean) -> Unit,
+    activeKaraokeItem: LibraryItem?,
     onOpenKaraokeStudio: () -> Unit,
     onOpenKaraokePlayer: (LibraryItem) -> Unit,
     onConvertToInstrumental: (LibraryItem) -> Unit,
