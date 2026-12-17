@@ -663,10 +663,12 @@ private fun ColumnScope.ResultsListView(
     LaunchedEffect(listState, isLoadingMore, hasMoreResults) {
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
-            val totalItems = layoutInfo.totalItemCount
-            val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val totalItems: Int = layoutInfo.totalItemsCount
+            val lastVisibleItem: Int = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             Pair(totalItems, lastVisibleItem)
-        }.collect { (totalItems, lastVisibleItem) ->
+        }.collect { pair: Pair<Int, Int> ->
+            val totalItems = pair.first
+            val lastVisibleItem = pair.second
             if (hasMoreResults && !isLoadingMore && totalItems > 0 && lastVisibleItem >= totalItems - 3) {
                 onLoadMore()
             }
