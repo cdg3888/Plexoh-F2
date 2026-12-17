@@ -14,10 +14,24 @@ val appVersionName = providers.gradleProperty("plexohVersionName")
     .orElse("1.0.0")
     .get()
     .removePrefix("v")
-val githubRepo = providers.gradleProperty("plexohGithubRepo")
-    .orElse("cdg3888/Plexoh-Update")
-    .get()
-    .trim()
+val detectedGithubRepo = runCatching {
+    providers.exec {
+        commandLine("git", "config", "--get", "remote.origin.url")
+    }.standardOutput.asText.get().trim().takeIf { it.isNotBlank() }?.let { output ->
+        val normalized = output
+            .removeSuffix(".git")
+            .substringAfterLast("github.com/")
+            .substringAfterLast("github.com:")
+            .trim()
+        if (normalized.contains('/')) normalized else null
+    }
+}.getOrNull()
+
+val githubRepo = detectedGithubRepo
+    ?: providers.gradleProperty("plexohGithubRepo")
+        .orElse("cdg3888/Plexoh-Update")
+        .get()
+        .trim()
 val appVersionParts = Regex("""^(\d+)\.(\d+)\.(\d+)$""")
     .matchEntire(appVersionName)
     ?.groupValues
