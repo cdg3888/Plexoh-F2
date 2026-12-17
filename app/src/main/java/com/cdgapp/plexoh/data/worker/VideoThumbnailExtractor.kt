@@ -78,6 +78,13 @@ object VideoThumbnailExtractor {
         }
     }
 
+    fun sha256(input: String): String {
+        return runCatching {
+            val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+            bytes.joinToString("") { "%02x".format(it) }
+        }.getOrDefault(input.hashCode().toString())
+    }
+
     fun extractBestThumbnailFromVideo(
         context: Context,
         videoPathOrUri: String,
@@ -92,6 +99,7 @@ object VideoThumbnailExtractor {
         var thumbPath: String? = null
         var bestFallbackBitmap: Bitmap? = null
         var bestFallbackLuma = -1.0
+        val hashKey = sha256(outputBaseName.ifBlank { videoPathOrUri })
 
         try {
             val dataSourceUri = resolveContentUriForFile(context, cleanPath)
@@ -141,8 +149,7 @@ object VideoThumbnailExtractor {
                     if (!thumbsDir.isDirectory) {
                         thumbsDir.mkdirs()
                     }
-                    val safeName = outputBaseName.replace(Regex("""[\\/:*?"<>|]"""), "_")
-                    val thumbFile = File(thumbsDir, "thumb_${safeName}${versionSuffix}.jpg")
+                    val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
                     FileOutputStream(thumbFile).use { out ->
                         finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
                     }
@@ -176,8 +183,7 @@ object VideoThumbnailExtractor {
                     if (!thumbsDir.isDirectory) {
                         thumbsDir.mkdirs()
                     }
-                    val safeName = outputBaseName.replace(Regex("""[\\/:*?"<>|]"""), "_")
-                    val thumbFile = File(thumbsDir, "thumb_${safeName}${versionSuffix}.jpg")
+                    val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
                     FileOutputStream(thumbFile).use { out ->
                         fallbackBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
                     }
@@ -191,7 +197,86 @@ object VideoThumbnailExtractor {
             }
         }
 
+        // FFmpeg Fallback for AV1 / unsupported codecs or audio cover art
+        if (thumbPath.isNullOrBlank() || isImageFileMostlyBlack(thumbPath)) {
+            val ffmpegThumb = extractThumbnailWithFfmpeg(context, videoPathOrUri, thumbsDir, hashKey, versionSuffix)
+            if (!ffmpegThumb.isNullOrBlank()) {
+                thumbPath = ffmpegThumb
+                if (durationSeconds == 0L) durationSeconds = 1L
+            }
+        }
+
         return durationSeconds to thumbPath
+    }
+
+    private fun extractThumbnailWithFfmpeg(
+        context: Context,
+        mediaPathOrUri: String,
+        thumbsDir: File,
+        hashKey: String,
+        versionSuffix: String
+    ): String? {
+        val cleanPath = mediaPathOrUri.removePrefix("file://")
+        val file = File(cleanPath)
+        if (!file.exists() && !mediaPathOrUri.startsWith("content://")) return null
+
+        val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
+        val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
+        if (!ffmpegBin.isFile) return null
+
+        val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
+        if (thumbFile.exists() && thumbFile.length() > 0L) return thumbFile.absolutePath
+
+        val inputArg = if (mediaPathOrUri.startsWith("content://")) mediaPathOrUri else file.absolutePath
+        val videoCommand = listOf(
+            ffmpegBin.absolutePath,
+            "-y",
+            "-ss", "00:00:01",
+            "-i", inputArg,
+            "-vframes", "1",
+            "-q:v", "2",
+            thumbFile.absolutePath
+        )
+
+        val pb = ProcessBuilder(videoCommand).redirectErrorStream(true)
+        pb.environment().apply {
+            put(
+                "LD_LIBRARY_PATH",
+                com.cdgapp.plexoh.data.engines.ytdlp.YtDlpDownloadPolicy.buildProcessLibraryPath(nativeLibraryDir, context.noBackupFilesDir)
+                    .joinToString(":")
+            )
+            put("TMPDIR", context.cacheDir.absolutePath)
+        }
+
+        return try {
+            val process = pb.start()
+            val exitCode = process.waitFor()
+            if (exitCode == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
+                thumbFile.absolutePath
+            } else {
+                // Audio cover art extraction fallback (FLAC, WAV, MP3 embedded artwork)
+                val audioCommand = listOf(
+                    ffmpegBin.absolutePath,
+                    "-y",
+                    "-i", inputArg,
+                    "-an",
+                    "-vcodec", "copy",
+                    thumbFile.absolutePath
+                )
+                val audioPb = ProcessBuilder(audioCommand).redirectErrorStream(true)
+                audioPb.environment().put("LD_LIBRARY_PATH", pb.environment()["LD_LIBRARY_PATH"].orEmpty())
+                val audioProcess = audioPb.start()
+                val audioExit = audioProcess.waitFor()
+                if (audioExit == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
+                    thumbFile.absolutePath
+                } else {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "FFmpeg fallback thumbnail extraction failed", e)
+            null
+        }
     }
 
     private fun resolveContentUriForFile(context: Context, pathOrUri: String): Uri? {

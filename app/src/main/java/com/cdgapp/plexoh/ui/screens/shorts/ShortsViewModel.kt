@@ -433,6 +433,13 @@ class ShortsViewModel @Inject constructor(
             hubSettingsStore.setBackgroundPlayback(enabled)
         }
 
+    fun setBackgroundPlayPreference(enabled: Boolean, answered: Boolean) =
+        persistSetting("No se pudo guardar la preferencia de reproducción en segundo plano") {
+            hubSettingsStore.setBackgroundPlayEnabled(enabled)
+            hubSettingsStore.setBackgroundPlayPromptAnswered(answered)
+            youtubeHubPlaybackManager.setBackgroundPlaybackEnabled(enabled)
+        }
+
     fun setPictureInPicture(enabled: Boolean) =
         persistSetting("No se pudo guardar Picture-in-Picture") {
             hubSettingsStore.setPictureInPicture(enabled)

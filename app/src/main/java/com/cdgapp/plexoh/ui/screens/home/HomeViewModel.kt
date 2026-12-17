@@ -680,6 +680,54 @@ class HomeViewModel @Inject constructor(
         return com.cdgapp.plexoh.data.url.SocialUrlNormalizer.extractAllHttpUrls(rawText).firstOrNull()
     }
 
+    fun clearSystemCache(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var freedBytes = 0L
+            runCatching {
+                freedBytes += deleteDirRecursive(context.cacheDir)
+                context.externalCacheDir?.let { freedBytes += deleteDirRecursive(it) }
+                val coilCacheDir = File(context.cacheDir, "image_cache")
+                if (coilCacheDir.exists()) freedBytes += deleteDirRecursive(coilCacheDir)
+                runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+                runCatching { context.deleteDatabase("webview.db") }
+                runCatching { context.deleteDatabase("webviewCache.db") }
+            }
+            val freedMb = freedBytes / (1024.0 * 1024.0)
+            val msg = String.format(Locale.US, "Caché limpiada: liberados %.1f MB", freedMb)
+            _uiState.update { it.copy(feedbackMessage = msg) }
+        }
+    }
+
+    private fun deleteDirRecursive(dir: File): Long {
+        var size = 0L
+        dir.listFiles()?.forEach { file ->
+            if (file.isDirectory) {
+                size += deleteDirRecursive(file)
+            } else {
+                size += file.length()
+                runCatching { file.delete() }
+            }
+        }
+        return size
+    }
+
+    fun shutdownApp(context: Context) {
+        viewModelScope.launch {
+            runCatching { musicPlaybackController.release() }
+            runCatching { youtubeHubPlaybackManager.clearNowPlaying() }
+            delay(200L)
+            runCatching {
+                val activity = context.findPlexohActivity()
+                if (activity != null) {
+                    activity.finishAffinity()
+                } else {
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                    kotlin.system.exitProcess(0)
+                }
+            }
+        }
+    }
+
     private companion object {
         val DIGITS_REGEX = Regex("""\d+""")
     }
