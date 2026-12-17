@@ -585,8 +585,23 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                         )
                                     },
                                     onOpenFullMusicPlayer = { showFullMusicPlayer = true },
-                                    onBrowserFullscreenChanged = { isBrowserFullscreen = it },
-                                    modifier = Modifier.padding(innerPadding)
+                                        onBrowserFullscreenChanged = { isBrowserFullscreen = it },
+                                        activeKaraokeItem = activeKaraokeItem,
+                                        onOpenKaraokeStudio = { showKaraokeStudioSheet = true },
+                                        onOpenKaraokePlayer = { item ->
+                                            activeKaraokeItem = item
+                                            navController.navigate(ROUTE_KARAOKE_PLAYER) {
+                                                launchSingleTop = true
+                                            }
+                                        },
+                                        onConvertToInstrumental = { item ->
+                                            val path = item.filePath.ifBlank { item.sourceUrl }
+                                            if (path.isNotBlank()) {
+                                                selectedUriForKaraoke = Uri.parse(path)
+                                                showKaraokeFormatDialog = true
+                                            }
+                                        },
+                                        modifier = Modifier.padding(innerPadding)
                                 )
                             }
                         }
