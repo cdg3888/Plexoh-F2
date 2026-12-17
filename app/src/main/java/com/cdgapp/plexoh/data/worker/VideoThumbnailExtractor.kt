@@ -218,16 +218,45 @@ object VideoThumbnailExtractor {
     ): String? {
         val cleanPath = mediaPathOrUri.removePrefix("file://")
         val file = File(cleanPath)
-        if (!file.exists() && !mediaPathOrUri.startsWith("content://")) return null
+
+        val pfd = if (mediaPathOrUri.startsWith("content://")) {
+            runCatching { context.contentResolver.openFileDescriptor(Uri.parse(mediaPathOrUri), "r") }.getOrNull()
+        } else null
+
+        val inputArg = if (pfd != null) {
+            "/proc/self/fd/${pfd.fd}"
+        } else if (mediaPathOrUri.startsWith("content://")) {
+            val tempFile = File(context.cacheDir, "ffmpeg_thumb_src_${System.currentTimeMillis()}.tmp")
+            val copied = runCatching {
+                context.contentResolver.openInputStream(Uri.parse(mediaPathOrUri))?.use { input ->
+                    tempFile.outputStream().use { output -> input.copyTo(output) }
+                }
+            }.isSuccess
+            if (copied && tempFile.isFile) tempFile.absolutePath else {
+                pfd?.close()
+                return null
+            }
+        } else {
+            if (!file.exists()) {
+                pfd?.close()
+                return null
+            }
+            file.absolutePath
+        }
 
         val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
         val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
-        if (!ffmpegBin.isFile) return null
+        if (!ffmpegBin.isFile) {
+            pfd?.close()
+            return null
+        }
 
         val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
-        if (thumbFile.exists() && thumbFile.length() > 0L) return thumbFile.absolutePath
+        if (thumbFile.exists() && thumbFile.length() > 0L) {
+            pfd?.close()
+            return thumbFile.absolutePath
+        }
 
-        val inputArg = if (mediaPathOrUri.startsWith("content://")) mediaPathOrUri else file.absolutePath
         val videoCommand = listOf(
             ffmpegBin.absolutePath,
             "-y",
@@ -254,7 +283,6 @@ object VideoThumbnailExtractor {
             if (exitCode == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
                 thumbFile.absolutePath
             } else {
-                // Audio cover art extraction fallback (FLAC, WAV, MP3 embedded artwork)
                 val audioCommand = listOf(
                     ffmpegBin.absolutePath,
                     "-y",
@@ -276,6 +304,8 @@ object VideoThumbnailExtractor {
         } catch (e: Exception) {
             Log.w(TAG, "FFmpeg fallback thumbnail extraction failed", e)
             null
+        } finally {
+            pfd?.close()
         }
     }
 

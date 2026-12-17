@@ -438,12 +438,44 @@ fun MediaTrimmerSheet(
                             )
                         }
                     } else {
-                        Text(
-                            text = previewError.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PlexohColors.TextSecondary,
-                            modifier = Modifier.padding(16.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(PlexohColors.SurfaceElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (!item.thumbnailUrl.isNullOrBlank()) {
+                                coil.compose.AsyncImage(
+                                    model = item.thumbnailUrl,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = PlexohColors.ElectricCyan,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Text(
+                                    text = previewError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PlexohColors.TextPrimary,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 }
             } else {
