@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,11 +90,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -655,7 +658,23 @@ private fun ColumnScope.ResultsListView(
     onAddToPlaylist: (MediaMetadata) -> Unit,
     onLoadMore: () -> Unit
 ) {
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(listState, isLoadingMore, hasMoreResults) {
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val totalItems = layoutInfo.totalItemCount
+            val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            Pair(totalItems, lastVisibleItem)
+        }.collect { (totalItems, lastVisibleItem) ->
+            if (hasMoreResults && !isLoadingMore && totalItems > 0 && lastVisibleItem >= totalItems - 3) {
+                onLoadMore()
+            }
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier.weight(1f),
         contentPadding = PaddingValues(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -811,20 +830,27 @@ private fun ColumnScope.ResultsListView(
         }
         if (hasMoreResults) {
             item {
-                TextButton(
-                    onClick = onLoadMore,
-                    enabled = !isLoadingMore,
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (isLoadingMore) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             color = PlexohColors.ElectricCyan,
                             strokeWidth = 2.dp
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Cargando más canciones...",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PlexohColors.TextSecondary
+                        )
                     }
-                    Text(if (isLoadingMore) "Cargando..." else "Mostrar más")
                 }
             }
         }
