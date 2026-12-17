@@ -6,7 +6,6 @@ import com.cdgapp.plexoh.domain.contracts.LibraryRepository
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.LibraryIndexerBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.MediaDownloaderBridge
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.Module
@@ -30,8 +29,15 @@ object KaraokeBridgeModule {
     ): FfmpegBridge = object : FfmpegBridge {
         override suspend fun executeCommand(command: List<String>): Boolean = withContext(Dispatchers.IO) {
             runCatching {
-                FFmpeg.getInstance().execute(command.toTypedArray())
-                true
+                val nativeDir = context.applicationInfo.nativeLibraryDir
+                val ffmpegBin = File(nativeDir, "libffmpeg.so").absolutePath
+                val fullCommand = listOf(ffmpegBin) + command
+                val process = ProcessBuilder(fullCommand).apply {
+                    environment()["LD_LIBRARY_PATH"] = nativeDir
+                    redirectErrorStream(true)
+                }.start()
+                process.inputStream.bufferedReader().use { it.readText() }
+                process.waitFor() == 0
             }.getOrDefault(false)
         }
 
