@@ -430,21 +430,22 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             dlnaHeaderProxy?.close()
             dlnaHeaderProxy = null
             val effectiveMimeType = resolveEffectiveMimeType(streamUrl, mimeType)
+            val preparedStreamUrl = DlnaCompatibilityTranscoder.prepareCompatibleFile(context, streamUrl)
             val url = when {
-                streamUrl.startsWith("http://", true) || streamUrl.startsWith("https://", true) -> {
-                    if (isDashStream(streamUrl, effectiveMimeType) && headers.isEmpty()) {
-                        streamUrl
+                preparedStreamUrl.startsWith("http://", true) || preparedStreamUrl.startsWith("https://", true) -> {
+                    if (isDashStream(preparedStreamUrl, effectiveMimeType) && headers.isEmpty()) {
+                        preparedStreamUrl
                     } else {
-                        val effectiveHeaders = buildEffectiveHeaders(streamUrl, headers)
+                        val effectiveHeaders = buildEffectiveHeaders(preparedStreamUrl, headers)
                         LocalStreamHeaderProxy.forLanCast(effectiveHeaders, defaultMimeType = effectiveMimeType)
                             .also { dlnaHeaderProxy = it }
-                            .registerUrl(streamUrl, effectiveHeaders)
+                            .registerUrl(preparedStreamUrl, effectiveHeaders)
                     }
                 }
-                streamUrl.startsWith("file://", true) ||
-                    streamUrl.startsWith("content://", true) ||
-                    streamUrl.startsWith("/") -> {
-                    LanMediaServer.start(context, streamUrl, effectiveMimeType)
+                preparedStreamUrl.startsWith("file://", true) ||
+                    preparedStreamUrl.startsWith("content://", true) ||
+                    preparedStreamUrl.startsWith("/") -> {
+                    LanMediaServer.start(context, preparedStreamUrl, effectiveMimeType)
                         .also { dlnaLocalServer = it }
                         .url
                 }

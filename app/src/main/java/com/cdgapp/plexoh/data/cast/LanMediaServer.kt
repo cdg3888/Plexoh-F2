@@ -250,7 +250,10 @@ internal class LanMediaServer private constructor(
             val ownedRoots = listOfNotNull(
                 context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
                 context.filesDir,
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                context.cacheDir,
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
             ).map { it.canonicalFile.path.trimEnd(File.separatorChar) + File.separator }
             require(ownedRoots.any { file.path.startsWith(it) }) {
                 "Solo se pueden transmitir archivos locales administrados por Plexoh"
