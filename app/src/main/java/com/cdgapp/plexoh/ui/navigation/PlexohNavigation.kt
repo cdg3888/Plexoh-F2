@@ -882,7 +882,8 @@ private fun PlexohNavHost(
                 onOpenCastPicker = onOpenCastPicker,
                 onOpenShieldSettings = { navController.navigate(ROUTE_SHIELD_ENGINES) },
                 onOpenSettings = { navController.navigate(ROUTE_SETTINGS) },
-                onOpenKaraokeStudio = onOpenKaraokeStudio
+                onOpenKaraokeStudio = onOpenKaraokeStudio,
+                onConvertToInstrumental = onConvertToInstrumental
             )
         }
         composable(TopLevelTab.Browser.route) {
