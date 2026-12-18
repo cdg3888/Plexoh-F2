@@ -133,11 +133,11 @@ class KaraokeStudioWorker(
                 Result.success(workDataOf(KEY_OUTPUT_PATH to publishedFile.absolutePath))
             } else {
                 tempOutputFile.delete()
-                val errorLines = lastErrorOutput.lineSequence().filter { it.isNotBlank() }.takeLast(2).joinToString("\n").ifBlank { "Error desconocido de FFmpeg" }
+                val errorDetail = lastErrorOutput.trim().lines().filter { it.isNotBlank() }.takeLast(2).joinToString(" | ").ifBlank { "Verifique FFmpeg/códec." }
                 showProgressNotification(
                     notifId = notifId,
                     title = "Falló el proceso de Karaoke",
-                    text = errorLines,
+                    text = errorDetail,
                     indeterminate = false,
                     ongoing = false
                 )
