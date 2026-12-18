@@ -19,14 +19,14 @@ import kotlinx.coroutines.withContext
 @Singleton
 class OnnxStemSeparatorEngine @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val ffmpegBridge: FfmpegBridge,
-    private val baseOkHttpClient: OkHttpClient
+    private val ffmpegBridge: FfmpegBridge
 ) {
-    private val httpClient = baseOkHttpClient.newBuilder()
+    private val httpClient = OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(180, TimeUnit.SECONDS)
+        .callTimeout(300, TimeUnit.SECONDS)
         .build()
 
     private val modelUrls = listOf(
@@ -35,38 +35,45 @@ class OnnxStemSeparatorEngine @Inject constructor(
         "https://huggingface.co/k2-fsa/sherpa-onnx-models/resolve/main/source-separation-models/UVR-MDX-NET-Inst_HQ_3.onnx?download=true"
     )
 
+    private var lastDownloadError = "Model not downloaded"
+
     suspend fun ensureModelDownloaded(): File? = withContext(Dispatchers.IO) {
         val modelsDir = File(context.filesDir, "onnx_models").apply { mkdirs() }
         val modelFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx")
-        if (modelFile.exists() && modelFile.length() > 50_000_000L) {
+        if (modelFile.exists() && modelFile.length() > 20_000_000L) {
             return@withContext modelFile
         }
         if (modelFile.exists()) modelFile.delete()
 
         for (url in modelUrls) {
-            val downloaded = runCatching {
+            val resOrError = runCatching {
                 val request = Request.Builder()
                     .url(url)
                     .header("User-Agent", "Mozilla/5.0 (Android) Plexoh/1.0")
                     .build()
                 httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use false
-                    val body = response.body ?: return@use false
+                    if (!response.isSuccessful) {
+                        return@runCatching "HTTP ${response.code}"
+                    }
+                    val body = response.body ?: return@runCatching "Empty body"
                     val tempFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx.tmp")
                     body.byteStream().use { input ->
                         FileOutputStream(tempFile).use { output -> input.copyTo(output) }
                     }
-                    if (tempFile.exists() && tempFile.length() > 50_000_000L) {
+                    if (tempFile.exists() && tempFile.length() > 20_000_000L) {
                         tempFile.renameTo(modelFile)
-                        true
+                        "OK"
                     } else {
+                        val len = tempFile.length()
                         tempFile.delete()
-                        false
+                        "size=$len"
                     }
                 }
-            }.getOrDefault(false)
-            if (downloaded && modelFile.exists()) {
+            }
+            if (resOrError.isSuccess && resOrError.getOrNull() == "OK" && modelFile.exists()) {
                 return@withContext modelFile
+            } else {
+                lastDownloadError = resOrError.getOrNull() ?: resOrError.exceptionOrNull()?.message ?: "Unknown error"
             }
         }
         null
@@ -116,7 +123,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
                 fallbackReason = e.message ?: e.javaClass.simpleName
             }
         } else {
-            fallbackReason = "Model file download failed or missing"
+            fallbackReason = lastDownloadError
         }
 
         val finalExecutionResult = if (aiSuccess) {
