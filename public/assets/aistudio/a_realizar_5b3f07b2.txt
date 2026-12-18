@@ -1,0 +1,25 @@
+Corregí estos 3 puntos exactos (SIN ejecutar `./gradlew`, tests ni compilar):
+
+1. **En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt`:**
+   - Corregí el error `Math result not representable` en `stereotools`: el valor mínimo permitido por FFmpeg para `mlev` es `0.015625` (no `0.001`). Reemplazá `vocalRemovalFilter` por:
+     ```kotlin
+     val vocalRemovalFilter =
+         "[0:a]asplit=2[low][high];" +
+         "[low]lowpass=f=140,volume=1.2[bass];" +
+         "[high]highpass=f=140,stereotools=mlev=0.015625:slev=1.45,equalizer=f=1500:t=q:w=1.2:g=-6,equalizer=f=3200:t=q:w=1.5:g=-5[side];" +
+         "[bass][side]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]"
+     ```
+
+2. **En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/MdxNetAudioProcessor.kt`:**
+   - **Corregí `UnsupportedOperationException` al leer `outputTensor.floatBuffer`:** Como es un `DirectFloatBuffer`, no soporta `.array()`. Reemplazá `val outArray = outputBuffer.array()` por:
+     ```kotlin
+     outputBuffer.rewind()
+     val outArray = FloatArray(outputBuffer.remaining())
+     outputBuffer.get(outArray)
+     ```
+   - **FFT exacta de 6144 puntos (sin zero-padding a 8192):** Reemplazá `FFT_SIZE = 8192` por una FFT exacta de `N_FFT = 6144` usando descomposición Cooley-Tukey mixta Radix-3 + Radix-2 (3 sub-FFTs Radix-2 de 2048 puntos), para que los 3072 bins coincidan exactamente con `UVR-MDX-NET-Inst_HQ_3.onnx`.
+
+3. **En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/worker/KaraokeStudioWorker.kt`:**
+   - En la notificación de éxito final (`setContentText(...)`), incluí el motor utilizado desde `separateRes.output` (por ejemplo `"Listo (${separateRes.output.take(60)}): $title"`) para ver en pantalla si procesó con `ONNX-AI` o `FFmpeg-Fallback`.
+
+No modifiques ningún otro archivo y no ejecutes ningún comando de compilación.

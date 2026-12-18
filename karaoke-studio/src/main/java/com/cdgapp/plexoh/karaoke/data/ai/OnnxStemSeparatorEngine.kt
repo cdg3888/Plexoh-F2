@@ -125,7 +125,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
             val vocalRemovalFilter =
                 "[0:a]asplit=2[low][high];" +
                 "[low]lowpass=f=140,volume=1.2[bass];" +
-                "[high]highpass=f=140,stereotools=mlev=0.001:slev=1.45,equalizer=f=1500:t=q:w=1.2:g=-6,equalizer=f=3200:t=q:w=1.5:g=-5[side];" +
+                "[high]highpass=f=140,stereotools=mlev=0.015625:slev=1.45,equalizer=f=1500:t=q:w=1.2:g=-6,equalizer=f=3200:t=q:w=1.5:g=-5[side];" +
                 "[bass][side]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]"
 
             val separateCmd = listOf(

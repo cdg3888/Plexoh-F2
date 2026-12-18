@@ -126,7 +126,7 @@ class KaraokeStudioWorker(
                 showProgressNotification(
                     notifId = notifId,
                     title = if (outputType == "karaoke_video") "Video Karaoke listo" else "Instrumental listo",
-                    text = "Guardado en Download/$subfolderName/$finalFileName",
+                    text = "Listo (${lastErrorOutput.take(60)}): $title",
                     indeterminate = false,
                     ongoing = false
                 )

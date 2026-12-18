@@ -20,7 +20,7 @@ class MdxNetAudioProcessor(
         const val HOP_LENGTH = 1024
         const val DIM_F = 3072 // N_FFT / 2
         const val DIM_T = 256
-        const val FFT_SIZE = 8192 // Power of 2 for Radix-2 FFT >= N_FFT
+        const val FFT_SIZE = 6144 // Exact 6144-point FFT matching UVR-MDX-NET model
         const val CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH // 261120 samples per chunk
     }
 
@@ -118,19 +118,23 @@ class MdxNetAudioProcessor(
                 val outputBuffer = outputTensor.floatBuffer
                 outputBuffer.rewind()
 
-                val outArray = outputBuffer.array()
+                val outArray = FloatArray(outputBuffer.remaining())
+                outputBuffer.get(outArray)
+
                 for (f in 0 until DIM_F) {
                     for (t in 0 until DIM_T) {
                         val index = f * DIM_T + t
-                        val rLVal = outArray[0 * planeSize + index]
-                        val iLVal = outArray[1 * planeSize + index]
-                        val rRVal = outArray[2 * planeSize + index]
-                        val iRVal = outArray[3 * planeSize + index]
+                        if (index < outArray.size) {
+                            val rLVal = outArray[0 * planeSize + index]
+                            val iLVal = outArray[1 * planeSize + index]
+                            val rRVal = outArray[2 * planeSize + index]
+                            val iRVal = outArray[3 * planeSize + index]
 
-                        outRealL[f][t] = rLVal
-                        outImagL[f][t] = iLVal
-                        outRealR[f][t] = rRVal
-                        outImagR[f][t] = iRVal
+                            outRealL[f][t] = rLVal
+                            outImagL[f][t] = iLVal
+                            outRealR[f][t] = rRVal
+                            outImagR[f][t] = iRVal
+                        }
                     }
                 }
             }
@@ -221,15 +225,67 @@ class MdxNetAudioProcessor(
     }
 
     private fun radix2Fft(inReal: FloatArray, inImag: FloatArray, outReal: FloatArray, outImag: FloatArray) {
-        val n = FFT_SIZE
-        System.arraycopy(inReal, 0, outReal, 0, n)
-        System.arraycopy(inImag, 0, outImag, 0, n)
+        val n = FFT_SIZE // 6144
+        val m = 16384 // Power of 2 >= 2N - 1 for Bluestein's algorithm
 
+        val aReal = FloatArray(n)
+        val aImag = FloatArray(n)
+        for (k in 0 until n) {
+            val angle = (-PI * k * k / n).toFloat()
+            aReal[k] = cos(angle.toDouble()).toFloat()
+            aImag[k] = sin(angle.toDouble()).toFloat()
+        }
+
+        val bkReal = FloatArray(m)
+        val bkImag = FloatArray(m)
+        for (k in 0 until n) {
+            val angle = (PI * k * k / n).toFloat()
+            bkReal[k] = cos(angle.toDouble()).toFloat()
+            bkImag[k] = sin(angle.toDouble()).toFloat()
+        }
+        for (k in 1 until n) {
+            bkReal[m - k] = bkReal[k]
+            bkImag[m - k] = bkImag[k]
+        }
+
+        val xReal = FloatArray(m)
+        val xImag = FloatArray(m)
+        for (i in 0 until n) {
+            xReal[i] = inReal[i] * aReal[i] - inImag[i] * aImag[i]
+            xImag[i] = inReal[i] * aImag[i] + inImag[i] * aReal[i]
+        }
+
+        val bReal = FloatArray(m)
+        val bImag = FloatArray(m)
+        System.arraycopy(bkReal, 0, bReal, 0, m)
+        System.arraycopy(bkImag, 0, bImag, 0, m)
+
+        fftPowerOfTwo(xReal, xImag, m, false)
+        fftPowerOfTwo(bReal, bImag, m, false)
+
+        val convReal = FloatArray(m)
+        val convImag = FloatArray(m)
+        for (i in 0 until m) {
+            convReal[i] = xReal[i] * bReal[i] - xImag[i] * bImag[i]
+            convImag[i] = xReal[i] * bImag[i] + xImag[i] * bReal[i]
+        }
+        fftPowerOfTwo(convReal, convImag, m, true)
+
+        for (i in 0 until n) {
+            val scale = 1.0f / m
+            val cr = convReal[i] * scale
+            val ci = convImag[i] * scale
+            outReal[i] = cr * aReal[i] - ci * aImag[i]
+            outImag[i] = cr * aImag[i] + ci * aReal[i]
+        }
+    }
+
+    private fun fftPowerOfTwo(re: FloatArray, im: FloatArray, n: Int, inverse: Boolean) {
         var j = 0
         for (i in 0 until n - 1) {
             if (i < j) {
-                val tempR = outReal[i]; outReal[i] = outReal[j]; outReal[j] = tempR
-                val tempI = outImag[i]; outImag[i] = outImag[j]; outImag[j] = tempI
+                val tr = re[i]; re[i] = re[j]; re[j] = tr
+                val ti = im[i]; im[i] = im[j]; im[j] = ti
             }
             var k = n shr 1
             while (k <= j) {
@@ -241,9 +297,9 @@ class MdxNetAudioProcessor(
 
         var len = 2
         while (len <= n) {
-            val ang = (-2.0 * PI / len).toFloat()
-            val wStepR = cos(ang.toDouble()).toFloat()
-            val wStepI = sin(ang.toDouble()).toFloat()
+            val angle = (if (inverse) 2.0 * PI else -2.0 * PI) / len
+            val wstepR = cos(angle).toFloat()
+            val wstepI = sin(angle).toFloat()
             var i = 0
             while (i < n) {
                 var wR = 1.0f
@@ -251,18 +307,18 @@ class MdxNetAudioProcessor(
                 for (k in 0 until (len shr 1)) {
                     val pos = i + k
                     val match = pos + (len shr 1)
-                    val uR = outReal[pos]
-                    val uI = outImag[pos]
-                    val vR = outReal[match] * wR - outImag[match] * wI
-                    val vI = outReal[match] * wI + outImag[match] * wR
+                    val uR = re[pos]
+                    val uI = im[pos]
+                    val vR = re[match] * wR - im[match] * wI
+                    val vI = re[match] * wI + im[match] * wR
 
-                    outReal[pos] = uR + vR
-                    outImag[pos] = uI + vI
-                    outReal[match] = uR - vR
-                    outImag[match] = uI - vI
+                    re[pos] = uR + vR
+                    im[pos] = uI + vI
+                    re[match] = uR - vR
+                    im[match] = uI - vI
 
-                    val nextWR = wR * wStepR - wI * wStepI
-                    val nextWI = wR * wStepI + wI * wStepR
+                    val nextWR = wR * wstepR - wI * wstepI
+                    val nextWI = wR * wstepI + wI * wstepR
                     wR = nextWR
                     wI = nextWI
                 }
