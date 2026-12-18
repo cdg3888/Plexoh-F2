@@ -1,0 +1,23 @@
+Implementá separación neuronal real de stems (IA con ONNX Runtime + STFT/ISTFT) en el módulo `:karaoke-studio`, con fallback automático al filtro vocal mejorado de FFmpeg si no hay conexión o falla la descarga del modelo. PROHIBIDO ejecutar `./gradlew`, tests o compilar.
+
+1. Creá el archivo `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/MdxNetAudioProcessor.kt`:
+   - Implementá procesamiento STFT / ISTFT en Kotlin puro (FFT Radix-2 sobre potencia de 2 usando zero-padding a 8192 para ventanas de `n_fft = 6144`, `hop_length = 1024`, ventana Hann periódica).
+   - Configurá los parámetros exactos de `UVR-MDX-NET-Inst_HQ_3.onnx`:
+     - `dimF = 3072` (primeras 3072 bins de frecuencia)
+     - `dimT = 256` (frames temporales por ventana, `chunkSamples = (dimT - 1) * hopLength`)
+     - Procesamiento por bloques con 50% de solapamiento y crossfade lineal (overlap-add) para evitar clics entre segmentos.
+     - Entrada `OnnxTensor` `FloatBuffer` de forma `[1, 4, 3072, 256]` (`[Real_L, Imag_L, Real_R, Imag_R]`) y lectura de la salida `[1, 4, 3072, 256]` reconstruyendo PCM 16-bit estéreo 44.1 kHz en un archivo WAV.
+   - Asegurate de cerrar cada `OnnxTensor` y `OrtSession.Result` en bloques `use { }` para evitar fugas de memoria nativa en Android.
+
+2. Actualizá `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt`:
+   - Descargá y cacheá bajo demanda el modelo `UVR-MDX-NET-Inst_HQ_3.onnx` en `File(context.filesDir, "onnx_models/UVR-MDX-NET-Inst_HQ_3.onnx")` usando `OkHttpClient` (verificando tamaño > 10 MB y escritura atómica `.tmp` -> `.onnx`), probando espejos de HuggingFace:
+     - `"https://huggingface.co/seanghay/uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx"`
+     - `"https://huggingface.co/Blane187/all_public_uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx"`
+   - En `separateStems(...)`:
+     - Paso 1: Convertí `inputFilePath` a `tempWav` (PCM 16-bit, 44100 Hz, 2 canales) con `ffmpegBridge`.
+     - Paso 2: Intentá ejecutar inferencia real con `OrtEnvironment.getEnvironment()` (`setIntraOpNumThreads(4)`, `setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)`) y `MdxNetAudioProcessor` generando `tempInstrumentalWav`. Cerrá la `OrtSession` al finalizar para liberar RAM.
+     - Paso 3 (Fallback): Si no se pudo descargar el modelo o falló la sesión ONNX, ejecutá `ffmpegBridge` con el filtro vocal mejorado:
+       `"[0:a]asplit=2[low][high];[low]lowpass=f=160,volume=1.15[bass];[high]highpass=f=160,stereotools=mlev=0.015625:slev=1.25,bandreject=f=1800:width_type=h:w=1600[side];[bass][side]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]"`
+     - Paso 4: Exportá `tempInstrumentalWav` al `outputInstrumentalFile` (`flac`, `mp3` o `wav`) con `ffmpegBridge`.
+
+No modifiques ningún otro archivo y no ejecutes ningún comando de compilación.
