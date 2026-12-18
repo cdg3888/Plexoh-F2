@@ -1,0 +1,40 @@
+Corregí este único error de compilación en `app/src/main/java/com/cdgapp/plexoh/di/KaraokeBridgeModule.kt` (líneas 34–35), SIN ejecutar `./gradlew`, tests ni compilar:
+
+El compilador reportó `Unresolved reference 'FFmpegExecuteRequest'` y `Unresolved reference 'execute'` porque `com.yausername.ffmpeg.FFmpeg` en `youtubedl-android:0.18.1` solo expone `FFmpeg.getInstance().init(context)` para extraer las librerías nativas, y el binario `libffmpeg.so` se ejecuta mediante `ProcessBuilder` con `LD_LIBRARY_PATH` configurado.
+
+Reemplazá el método `executeCommand` dentro de `KaraokeBridgeModule.kt` exactamente por este código:
+
+override suspend fun executeCommand(command: List<String>): FfmpegExecResult = withContext(Dispatchers.IO) {
+    runCatching {
+        com.yausername.youtubedl_android.YoutubeDL.getInstance().init(context)
+        com.yausername.ffmpeg.FFmpeg.getInstance().init(context)
+
+        val nativeDir = context.applicationInfo.nativeLibraryDir
+        val ffmpegPkgLib = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath
+        val pythonPkgLib = File(context.noBackupFilesDir, "youtubedl-android/packages/python/usr/lib").absolutePath
+        val ffmpegBin = File(nativeDir, "libffmpeg.so")
+
+        val fullArgs = listOf(ffmpegBin.absolutePath) + command
+        val pb = ProcessBuilder(fullArgs).apply {
+            redirectErrorStream(true)
+            val env = environment()
+            val existingLd = env["LD_LIBRARY_PATH"].orEmpty()
+            env["LD_LIBRARY_PATH"] = listOf(nativeDir, ffmpegPkgLib, pythonPkgLib, existingLd)
+                .filter { it.isNotBlank() }
+                .joinToString(":")
+        }
+        val process = pb.start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        val exitCode = process.waitFor()
+        val ok = exitCode == 0
+        if (!ok) {
+            android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit $exitCode: $output")
+        }
+        FfmpegExecResult(success = ok, output = output)
+    }.getOrElse { e ->
+        android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", e)
+        FfmpegExecResult(success = false, output = e.message ?: e.javaClass.simpleName)
+    }
+}
+
+No modifiques ningún otro archivo y no ejecutes ningún comando de compilación.

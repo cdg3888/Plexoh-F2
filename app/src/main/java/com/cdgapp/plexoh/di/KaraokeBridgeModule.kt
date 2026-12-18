@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import com.cdgapp.plexoh.domain.contracts.LibraryRepository
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
+import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult
 import com.cdgapp.plexoh.karaoke.domain.contracts.LibraryIndexerBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.MediaDownloaderBridge
 import com.yausername.youtubedl_android.YoutubeDL
@@ -27,20 +28,36 @@ object KaraokeBridgeModule {
     fun provideFfmpegBridge(
         @ApplicationContext context: Context
     ): FfmpegBridge = object : FfmpegBridge {
-        override suspend fun executeCommand(command: List<String>): com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult = withContext(Dispatchers.IO) {
+        override suspend fun executeCommand(command: List<String>): FfmpegExecResult = withContext(Dispatchers.IO) {
             runCatching {
                 com.yausername.youtubedl_android.YoutubeDL.getInstance().init(context)
                 com.yausername.ffmpeg.FFmpeg.getInstance().init(context)
-                val request = com.yausername.ffmpeg.FFmpegExecuteRequest(command.toTypedArray())
-                val response = com.yausername.ffmpeg.FFmpeg.getInstance().execute(request)
-                val ok = response.exitCode == 0
-                if (!ok) {
-                    android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit ${response.exitCode}: ${response.out}")
+
+                val nativeDir = context.applicationInfo.nativeLibraryDir
+                val ffmpegPkgLib = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").absolutePath
+                val pythonPkgLib = File(context.noBackupFilesDir, "youtubedl-android/packages/python/usr/lib").absolutePath
+                val ffmpegBin = File(nativeDir, "libffmpeg.so")
+
+                val fullArgs = listOf(ffmpegBin.absolutePath) + command
+                val pb = ProcessBuilder(fullArgs).apply {
+                    redirectErrorStream(true)
+                    val env = environment()
+                    val existingLd = env["LD_LIBRARY_PATH"].orEmpty()
+                    env["LD_LIBRARY_PATH"] = listOf(nativeDir, ffmpegPkgLib, pythonPkgLib, existingLd)
+                        .filter { it.isNotBlank() }
+                        .joinToString(":")
                 }
-                com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult(success = ok, output = response.out.orEmpty())
+                val process = pb.start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                val exitCode = process.waitFor()
+                val ok = exitCode == 0
+                if (!ok) {
+                    android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit $exitCode: $output")
+                }
+                FfmpegExecResult(success = ok, output = output)
             }.getOrElse { e ->
                 android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", e)
-                com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult(success = false, output = e.message ?: e.javaClass.simpleName)
+                FfmpegExecResult(success = false, output = e.message ?: e.javaClass.simpleName)
             }
         }
 
