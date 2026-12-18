@@ -862,7 +862,7 @@ private fun ColumnScope.ResultsListView(
     }
 }
 
-Composable
+@Composable
 private fun ColumnScope.LocalMusicLibraryTab(
     items: List<LibraryItem>,
     filterQuery: String,
