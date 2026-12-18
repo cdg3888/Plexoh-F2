@@ -1,0 +1,19 @@
+Reemplazá el archivo `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/MdxNetAudioProcessor.kt` para corregir el error de compilación en `RandomAccessFile.order` y los 3 bugs de procesamiento estéreo/WAV/IFFT, SIN ejecutar `./gradlew`, tests ni compilar:
+
+1. **Lectura y escritura WAV Little-Endian válida (`readWavPcm16` y `writeWavPcm16`):**
+   - Eliminá `RandomAccessFile` y `raf.order(...)` (que no existe en Java/Kotlin).
+   - Usá `inputFile.readBytes()` envuelto en `ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)` para buscar el chunk `"data"` (`0x61746164` en little-endian) y extraer el `ShortArray` PCM 16-bit.
+   - Para escribir el WAV de salida, construí la cabecera RIFF de 44 bytes y las muestras `ShortArray` usando `ByteBuffer.allocate(44 + pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)` y escribí con `outputFile.writeBytes(...)`.
+
+2. **Inferencia estéreo en una sola pasada y lectura correcta del tensor `[1, 4, DIM_F, DIM_T]`:**
+   - Procesá `chunkLeft` y `chunkRight` **juntos** en un único tensor `[1, 4, DIM_F, DIM_T]`:
+     - Plano 0 (`offset = 0`): `Real_L[f][t]`
+     - Plano 1 (`offset = DIM_F * DIM_T`): `Imag_L[f][t]`
+     - Plano 2 (`offset = 2 * DIM_F * DIM_T`): `Real_R[f][t]`
+     - Plano 3 (`offset = 3 * DIM_F * DIM_T`): `Imag_R[f][t]`
+   - Al leer `outputBuffer`, indexá cada plano con ese mismo desplazamiento (`plane * DIM_F * DIM_T + f * DIM_T + t`) en lugar de llamar 4 veces seguidas a `outputBuffer.get()`, y reconstruí ambos canales (`computeIstft` para L y `computeIstft` para R).
+
+3. **IFFT inversa correcta en `computeIstft`:**
+   - Antes de llamar a `radix2Fft(fftInReal, fftInImag, ifftOutReal, ifftOutImag)`, negá `fftInImag[k] = -fftInImag[k]` en todo el arreglo para calcular la transformada inversa real (IFFT) en lugar de la directa.
+
+No modifiques ningún otro archivo y no ejecutes ningún comando de compilación.

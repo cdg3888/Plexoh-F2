@@ -4,7 +4,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import java.io.File
-import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.cos
@@ -21,7 +21,7 @@ class MdxNetAudioProcessor(
         const val DIM_F = 3072 // N_FFT / 2
         const val DIM_T = 256
         const val FFT_SIZE = 8192 // Power of 2 for Radix-2 FFT >= N_FFT
-        const val CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH // 255 * 1024 = 261120 samples per chunk
+        const val CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH // 261120 samples per chunk
     }
 
     private val hannWindow = FloatArray(N_FFT) { i ->
@@ -48,11 +48,14 @@ class MdxNetAudioProcessor(
         while (startSample < totalSamples) {
             val endSample = minOf(startSample + CHUNK_SAMPLES, totalSamples)
             val chunkLen = endSample - startSample
-            val chunkLeft = left.copyOfRange(startSample, endSample)
-            val chunkRight = right.copyOfRange(startSample, endSample)
+            val chunkLeft = FloatArray(CHUNK_SAMPLES)
+            val chunkRight = FloatArray(CHUNK_SAMPLES)
+            for (i in 0 until chunkLen) {
+                chunkLeft[i] = left[startSample + i]
+                chunkRight[i] = right[startSample + i]
+            }
 
-            val processedLeft = processChunkChannel(chunkLeft, true)
-            val processedRight = processChunkChannel(chunkRight, false)
+            val (processedLeft, processedRight) = processChunkStereo(chunkLeft, chunkRight)
 
             for (i in 0 until minOf(chunkLen, processedLeft.size)) {
                 val idx = startSample + i
@@ -78,29 +81,35 @@ class MdxNetAudioProcessor(
         writeWavPcm16(outputFile, 44100, 2, finalPcm)
     }
 
-    private fun processChunkChannel(channelSamples: FloatArray, isLeftChannel: Boolean): FloatArray {
-        val stftResult = computeStft(channelSamples)
-        val realLeft = stftResult.first
-        val imagLeft = stftResult.second
+    private fun processChunkStereo(chunkLeft: FloatArray, chunkRight: FloatArray): Pair<FloatArray, FloatArray> {
+        val (realL, imagL) = computeStft(chunkLeft)
+        val (realR, imagR) = computeStft(chunkRight)
 
-        val tensorData = FloatArray(1 * 4 * DIM_F * DIM_T)
+        val planeSize = DIM_F * DIM_T
+        val tensorData = FloatArray(1 * 4 * planeSize)
+
         for (f in 0 until DIM_F) {
             for (t in 0 until DIM_T) {
-                val rVal = if (f < realLeft.size && t < realLeft[f].size) realLeft[f][t] else 0.0f
-                val iVal = if (f < imagLeft.size && t < imagLeft[f].size) imagLeft[f][t] else 0.0f
+                val rL = if (f < realL.size && t < realL[f].size) realL[f][t] else 0.0f
+                val iL = if (f < imagL.size && t < imagL[f].size) imagL[f][t] else 0.0f
+                val rR = if (f < realR.size && t < realR[f].size) realR[f][t] else 0.0f
+                val iR = if (f < imagR.size && t < imagR[f].size) imagR[f][t] else 0.0f
 
-                tensorData[0 * (4 * DIM_F * DIM_T) + 0 * (DIM_F * DIM_T) + f * DIM_T + t] = rVal
-                tensorData[0 * (4 * DIM_F * DIM_T) + 1 * (DIM_F * DIM_T) + f * DIM_T + t] = iVal
-                tensorData[0 * (4 * DIM_F * DIM_T) + 2 * (DIM_F * DIM_T) + f * DIM_T + t] = rVal
-                tensorData[0 * (4 * DIM_F * DIM_T) + 3 * (DIM_F * DIM_T) + f * DIM_T + t] = iVal
+                val index = f * DIM_T + t
+                tensorData[0 * planeSize + index] = rL
+                tensorData[1 * planeSize + index] = iL
+                tensorData[2 * planeSize + index] = rR
+                tensorData[3 * planeSize + index] = iR
             }
         }
 
         val shape = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
         val floatBuffer = FloatBuffer.wrap(tensorData)
 
-        val outReal = Array(DIM_F) { FloatArray(DIM_T) }
-        val outImag = Array(DIM_F) { FloatArray(DIM_T) }
+        val outRealL = Array(DIM_F) { FloatArray(DIM_T) }
+        val outImagL = Array(DIM_F) { FloatArray(DIM_T) }
+        val outRealR = Array(DIM_F) { FloatArray(DIM_T) }
+        val outImagR = Array(DIM_F) { FloatArray(DIM_T) }
 
         OnnxTensor.createTensor(env, floatBuffer, shape).use { inputTensor ->
             val inputs = mapOf(session.inputNames.iterator().next() to inputTensor)
@@ -109,21 +118,27 @@ class MdxNetAudioProcessor(
                 val outputBuffer = outputTensor.floatBuffer
                 outputBuffer.rewind()
 
+                val outArray = outputBuffer.array()
                 for (f in 0 until DIM_F) {
                     for (t in 0 until DIM_T) {
-                        val rOut = outputBuffer.get()
-                        val iOut = outputBuffer.get()
-                        outputBuffer.get()
-                        outputBuffer.get()
+                        val index = f * DIM_T + t
+                        val rLVal = outArray[0 * planeSize + index]
+                        val iLVal = outArray[1 * planeSize + index]
+                        val rRVal = outArray[2 * planeSize + index]
+                        val iRVal = outArray[3 * planeSize + index]
 
-                        outReal[f][t] = rOut
-                        outImag[f][t] = iOut
+                        outRealL[f][t] = rLVal
+                        outImagL[f][t] = iLVal
+                        outRealR[f][t] = rRVal
+                        outImagR[f][t] = iRVal
                     }
                 }
             }
         }
 
-        return computeIstft(outReal, outImag, channelSamples.size)
+        val resL = computeIstft(outRealL, outImagL, chunkLeft.size)
+        val resR = computeIstft(outRealR, outImagR, chunkRight.size)
+        return resL to resR
     }
 
     private fun computeStft(samples: FloatArray): Pair<Array<FloatArray>, Array<FloatArray>> {
@@ -178,6 +193,10 @@ class MdxNetAudioProcessor(
                         fftInImag[FFT_SIZE - f] = -imag[f][t]
                     }
                 }
+            }
+
+            for (k in 0 until FFT_SIZE) {
+                fftInImag[k] = -fftInImag[k]
             }
 
             radix2Fft(fftInReal, fftInImag, ifftOutReal, ifftOutImag)
@@ -254,68 +273,68 @@ class MdxNetAudioProcessor(
     }
 
     private fun readWavPcm16(file: File): Triple<Int, Int, ShortArray> {
-        RandomAccessFile(file, "r").use { raf ->
-            raf.order(ByteOrder.LITTLE_ENDIAN)
-            raf.seek(24)
-            val sampleRate = raf.readInt()
-            raf.seek(34)
-            val bitsPerSample = raf.readShort().toInt()
-            raf.seek(22)
-            val channels = raf.readShort().toInt()
+        val bytes = file.readBytes()
+        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
 
-            raf.seek(12)
-            var dataSize = 0L
-            var dataOffset = 0L
-            while (raf.filePointer < raf.length()) {
-                val chunkId = raf.readInt()
-                val chunkSize = raf.readInt().toLong() and 0xFFFFFFFFL
-                if (chunkId == 0x64617461) { // "data"
+        var sampleRate = 44100
+        var channels = 2
+        var dataOffset = 44
+        var dataSize = bytes.size - 44
+
+        if (bytes.size > 12) {
+            var pos = 12
+            while (pos < bytes.size - 8) {
+                val chunkId = bb.getInt(pos)
+                val chunkSize = bb.getInt(pos + 4)
+                if (chunkId == 0x61746164) { // "data"
+                    dataOffset = pos + 8
                     dataSize = chunkSize
-                    dataOffset = raf.filePointer
                     break
                 }
-                raf.seek(raf.filePointer + chunkSize)
+                pos += 8 + chunkSize
             }
-
-            if (dataOffset == 0L) {
-                dataOffset = 44L
-                dataSize = raf.length() - 44L
-            }
-
-            raf.seek(dataOffset)
-            val numShorts = (dataSize / 2).toInt()
-            val pcm = ShortArray(numShorts)
-            for (i in 0 until numShorts) {
-                pcm[i] = raf.readShort()
-            }
-            return Triple(sampleRate, channels, pcm)
         }
+
+        if (bytes.size >= 38) {
+            channels = bb.getShort(22).toInt()
+            sampleRate = bb.getInt(24)
+        }
+
+        val numShorts = dataSize / 2
+        val pcm = ShortArray(numShorts)
+        bb.position(dataOffset)
+        for (i in 0 until numShorts) {
+            if (bb.remaining() >= 2) {
+                pcm[i] = bb.short
+            }
+        }
+        return Triple(sampleRate, channels, pcm)
     }
 
     private fun writeWavPcm16(file: File, sampleRate: Int, channels: Int, pcm: ShortArray) {
         val byteRate = sampleRate * channels * 2
         val dataSize = pcm.size * 2
         val totalSize = 36 + dataSize
+        val bb = ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN)
 
-        RandomAccessFile(file, "rw").use { raf ->
-            raf.setLength(0)
-            raf.order(ByteOrder.LITTLE_ENDIAN)
-            raf.writeBytes("RIFF")
-            raf.writeInt(totalSize)
-            raf.writeBytes("WAVE")
-            raf.writeBytes("fmt ")
-            raf.writeInt(16)
-            raf.writeShort(1)
-            raf.writeShort(channels.toShort().toInt())
-            raf.writeInt(sampleRate)
-            raf.writeInt(byteRate)
-            raf.writeShort((channels * 2).toShort().toInt())
-            raf.writeShort(16)
-            raf.writeBytes("data")
-            raf.writeInt(dataSize)
-            for (s in pcm) {
-                raf.writeShort(s.toInt())
-            }
+        bb.put("RIFF".toByteArray())
+        bb.putInt(totalSize)
+        bb.put("WAVE".toByteArray())
+        bb.put("fmt ".toByteArray())
+        bb.putInt(16)
+        bb.putShort(1.toShort())
+        bb.putShort(channels.toShort())
+        bb.putInt(sampleRate)
+        bb.putInt(byteRate)
+        bb.putShort((channels * 2).toShort())
+        bb.putShort(16.toShort())
+        bb.put("data".toByteArray())
+        bb.putInt(dataSize)
+
+        for (s in pcm) {
+            bb.putShort(s)
         }
+
+        file.writeBytes(bb.array())
     }
 }
