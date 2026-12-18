@@ -75,7 +75,7 @@ class KaraokeStudioWorker(
                 rawInputPath
             }
 
-            val baseDownloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val baseDownloads = applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: applicationContext.cacheDir
             val outputDir = if (outputType == "karaoke_video") {
                 File(baseDownloads, "Plexoh/Karaoke").apply { mkdirs() }
             } else {

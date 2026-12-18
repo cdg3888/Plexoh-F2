@@ -29,15 +29,25 @@ object KaraokeBridgeModule {
     ): FfmpegBridge = object : FfmpegBridge {
         override suspend fun executeCommand(command: List<String>): Boolean = withContext(Dispatchers.IO) {
             runCatching {
-                val nativeDir = context.applicationInfo.nativeLibraryDir
-                val ffmpegBin = File(nativeDir, "libffmpeg.so").absolutePath
-                val fullCommand = listOf(ffmpegBin) + command
-                val process = ProcessBuilder(fullCommand).apply {
-                    environment()["LD_LIBRARY_PATH"] = nativeDir
-                    redirectErrorStream(true)
-                }.start()
-                process.inputStream.bufferedReader().use { it.readText() }
-                process.waitFor() == 0
+                val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
+                val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
+                if (!ffmpegBin.isFile) return@withContext false
+                val pb = ProcessBuilder(listOf(ffmpegBin.absolutePath) + command).redirectErrorStream(true)
+                pb.environment().apply {
+                    put(
+                        "LD_LIBRARY_PATH",
+                        listOf(nativeLibraryDir, context.noBackupFilesDir.absolutePath).joinToString(":")
+                    )
+                    put("TMPDIR", context.cacheDir.absolutePath)
+                    put("HOME", context.noBackupFilesDir.absolutePath)
+                }
+                val process = pb.start()
+                val logs = process.inputStream.bufferedReader().use { it.readText() }
+                val exitCode = process.waitFor()
+                if (exitCode != 0) {
+                    android.util.Log.e("KaraokeFFmpeg", "FFmpeg failed with exit $exitCode: $logs")
+                }
+                exitCode == 0
             }.getOrDefault(false)
         }
 

@@ -89,11 +89,11 @@ class OnnxStemSeparatorEngine @Inject constructor(
         }
 
         val tempInstrumentalWav = File(ffmpegBridge.getCacheDir(), "stem_inst_${System.currentTimeMillis()}.wav")
-        // Filtro de supresión vocal central preservando graves (sub-200Hz) e instrumentos estéreo
+        // Filtro de supresión vocal central robusto basado en pan estándar compatible con Android FFmpeg
         val vocalRemovalFilter =
             "[0:a]asplit=2[low][high];" +
             "[low]lowpass=f=220,pan=stereo|c0=0.8*c0|c1=0.8*c1[bass];" +
-            "[high]highpass=f=220,stereotools=mlev=0.02:slev=1.15[side];" +
+            "[high]highpass=f=220,pan=stereo|c0=0.5*c0-0.5*c1|c1=0.5*c1-0.5*c0[side];" +
             "[bass][side]amix=inputs=2:duration=first:normalize=0[out]"
 
         val separateCmd = listOf(
