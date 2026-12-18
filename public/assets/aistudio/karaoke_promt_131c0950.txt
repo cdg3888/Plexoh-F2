@@ -1,0 +1,16 @@
+Actualizá `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt` (SIN ejecutar `./gradlew`, tests ni compilar):
+
+1. **Cliente OkHttp configurado para redirecciones CDN/Xet de Hugging Face:**
+   - Configurá `OkHttpClient.Builder()` con `followRedirects(true)`, `followSslRedirects(true)`, `connectTimeout(30, TimeUnit.SECONDS)`, `readTimeout(180, TimeUnit.SECONDS)` y un `User-Agent` estándar (`"Mozilla/5.0 (Android) Plexoh/1.0"`).
+   - Usá estas 3 URLs verificadas del modelo `UVR-MDX-NET-Inst_HQ_3.onnx` (66.8 MB):
+     - `"https://huggingface.co/seanghay/uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx?download=true"`
+     - `"https://huggingface.co/Blane187/all_public_uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx?download=true"`
+     - `"https://huggingface.co/k2-fsa/sherpa-onnx-models/resolve/main/source-separation-models/UVR-MDX-NET-Inst_HQ_3.onnx?download=true"`
+   - Validá que `response.isSuccessful` y que el tamaño descargado sea mayor a `50_000_000L` bytes (50 MB), guardando primero en `.tmp` y renombrando atómicamente a `UVR-MDX-NET-Inst_HQ_3.onnx`.
+
+2. **Trazabilidad clara y filtro vocal de respaldo agresivo en FFmpeg:**
+   - Si ONNX falla (por red o memoria), capturá el mensaje exacto del error (`e.message`) y ejecutá el fallback de FFmpeg con cancelación central profunda (`stereotools=mlev=0.001:slev=1.45`):
+     `"[0:a]asplit=2[low][high];[low]lowpass=f=140,volume=1.2[bass];[high]highpass=f=140,stereotools=mlev=0.001:slev=1.45,equalizer=f=1500:t=q:w=1.2:g=-6,equalizer=f=3200:t=q:w=1.5:g=-5[side];[bass][side]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]"`
+   - Devolvé en `FfmpegExecResult.output` si se procesó con `"ONNX-AI"` o `"FFmpeg-Fallback: <motivo>"` para poder verificarlo.
+
+No modifiques ningún otro archivo y no ejecutes ningún comando de compilación.

@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -19,17 +20,25 @@ import kotlinx.coroutines.withContext
 class OnnxStemSeparatorEngine @Inject constructor(
     @ApplicationContext private val context: Context,
     private val ffmpegBridge: FfmpegBridge,
-    private val okHttpClient: OkHttpClient
+    private val baseOkHttpClient: OkHttpClient
 ) {
+    private val httpClient = baseOkHttpClient.newBuilder()
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .build()
+
     private val modelUrls = listOf(
-        "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx",
-        "https://huggingface.co/Blane187/all_public_uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx"
+        "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx?download=true",
+        "https://huggingface.co/Blane187/all_public_uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx?download=true",
+        "https://huggingface.co/k2-fsa/sherpa-onnx-models/resolve/main/source-separation-models/UVR-MDX-NET-Inst_HQ_3.onnx?download=true"
     )
 
     suspend fun ensureModelDownloaded(): File? = withContext(Dispatchers.IO) {
         val modelsDir = File(context.filesDir, "onnx_models").apply { mkdirs() }
         val modelFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx")
-        if (modelFile.exists() && modelFile.length() > 10_000_000L) {
+        if (modelFile.exists() && modelFile.length() > 50_000_000L) {
             return@withContext modelFile
         }
         if (modelFile.exists()) modelFile.delete()
@@ -38,16 +47,16 @@ class OnnxStemSeparatorEngine @Inject constructor(
             val downloaded = runCatching {
                 val request = Request.Builder()
                     .url(url)
-                    .header("User-Agent", "Plexoh-Android/1.0")
+                    .header("User-Agent", "Mozilla/5.0 (Android) Plexoh/1.0")
                     .build()
-                okHttpClient.newCall(request).execute().use { response ->
+                httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use false
                     val body = response.body ?: return@use false
                     val tempFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx.tmp")
                     body.byteStream().use { input ->
                         FileOutputStream(tempFile).use { output -> input.copyTo(output) }
                     }
-                    if (tempFile.exists() && tempFile.length() > 10_000_000L) {
+                    if (tempFile.exists() && tempFile.length() > 50_000_000L) {
                         tempFile.renameTo(modelFile)
                         true
                     } else {
@@ -81,7 +90,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
 
         val tempInstrumentalWav = File(ffmpegBridge.getCacheDir(), "stem_inst_${System.currentTimeMillis()}.wav")
         var aiSuccess = false
-        var aiOutput = ""
+        var fallbackReason = "Model not downloaded"
 
         val modelFile = ensureModelDownloaded()
         if (modelFile != null && modelFile.exists()) {
@@ -97,22 +106,26 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     processor.processWav(tempWav, tempInstrumentalWav)
                     if (tempInstrumentalWav.exists() && tempInstrumentalWav.length() > 0L) {
                         aiSuccess = true
+                    } else {
+                        fallbackReason = "Processed wav empty"
                     }
                 } finally {
                     runCatching { session.close() }
                 }
             }.onFailure { e ->
-                aiOutput = e.message ?: e.javaClass.simpleName
+                fallbackReason = e.message ?: e.javaClass.simpleName
             }
+        } else {
+            fallbackReason = "Model file download failed or missing"
         }
 
-        val separateRes = if (aiSuccess) {
-            FfmpegExecResult(success = true, output = "ONNX Neural Stem Separation successful")
+        val finalExecutionResult = if (aiSuccess) {
+            FfmpegExecResult(success = true, output = "ONNX-AI")
         } else {
             val vocalRemovalFilter =
                 "[0:a]asplit=2[low][high];" +
-                "[low]lowpass=f=160,volume=1.15[bass];" +
-                "[high]highpass=f=160,stereotools=mlev=0.015625:slev=1.25,bandreject=f=1800:width_type=h:w=1600[side];" +
+                "[low]lowpass=f=140,volume=1.2[bass];" +
+                "[high]highpass=f=140,stereotools=mlev=0.001:slev=1.45,equalizer=f=1500:t=q:w=1.2:g=-6,equalizer=f=3200:t=q:w=1.5:g=-5[side];" +
                 "[bass][side]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]"
 
             val separateCmd = listOf(
@@ -127,12 +140,12 @@ class OnnxStemSeparatorEngine @Inject constructor(
                 runCatching { tempWav.delete() }
                 return@withContext res
             }
-            res
+            FfmpegExecResult(success = true, output = "FFmpeg-Fallback: $fallbackReason")
         }
 
         if (!tempInstrumentalWav.exists() || tempInstrumentalWav.length() == 0L) {
             runCatching { tempWav.delete() }
-            return@withContext FfmpegExecResult(success = false, output = "Instrumental wav creation failed: $aiOutput")
+            return@withContext FfmpegExecResult(success = false, output = "Instrumental wav creation failed")
         }
 
         val exportCmd = when (exportFormat.lowercase()) {
@@ -155,7 +168,11 @@ class OnnxStemSeparatorEngine @Inject constructor(
             tempWav.delete()
             tempInstrumentalWav.delete()
         }
-        exportRes
+        if (exportRes.success) {
+            FfmpegExecResult(success = true, output = finalExecutionResult.output)
+        } else {
+            exportRes
+        }
     }
 
     suspend fun createKaraokeVideo(
