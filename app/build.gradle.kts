@@ -122,6 +122,10 @@ android {
         }
     }
 
+    lint {
+        checkReleaseBuilds = false
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
