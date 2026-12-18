@@ -76,11 +76,11 @@ jobs:
         run: |
           FLAVOR="${{ github.event.inputs.flavor }}"
           if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew testTvDebugUnitTest --continue --warning-mode all --no-configuration-cache --max-workers=1 --stacktrace
+            ./gradlew testTvDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
           elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew testMobileDebugUnitTest --continue --warning-mode all --no-configuration-cache --max-workers=1 --stacktrace
+            ./gradlew testMobileDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
           else
-            ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --warning-mode all --no-configuration-cache --max-workers=1 --stacktrace
+            ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
           fi
 
       - name: Publicar reporte de pruebas fallidas
@@ -201,11 +201,11 @@ jobs:
         run: |
           FLAVOR="${{ github.event.inputs.flavor }}"
           if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew lintTvDebug --continue --warning-mode all --no-configuration-cache --max-workers=2
+            ./gradlew lintTvDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
           elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew lintMobileDebug --continue --warning-mode all --no-configuration-cache --max-workers=2
+            ./gradlew lintMobileDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
           else
-            ./gradlew lintMobileDebug lintTvDebug --continue --warning-mode all --no-configuration-cache --max-workers=2
+            ./gradlew lintMobileDebug lintTvDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
           fi
 
       - name: Emitir anotaciones inline de Android Lint
@@ -258,7 +258,7 @@ jobs:
           done
           if [ -n "$selected" ]; then
             echo "Ejecutando tareas opcionales:${selected}"
-            ./gradlew ${selected} --continue --warning-mode all --no-configuration-cache --max-workers=1
+            ./gradlew ${selected} --continue --warning-mode none --no-configuration-cache --max-workers=1
           else
             echo "::notice::No se detectaron tareas detekt, ktlintCheck ni koverXmlReport configuradas."
           fi
@@ -332,11 +332,11 @@ jobs:
         run: |
           FLAVOR="${{ github.event.inputs.flavor }}"
           if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew assembleTvDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
+            ./gradlew assembleTvDebug --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
           elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew assembleMobileDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
+            ./gradlew assembleMobileDebug --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
           else
-            ./gradlew assembleMobileDebug assembleTvDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
+            ./gradlew assembleMobileDebug assembleTvDebug --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
           fi
 
       - name: Preparar artefacto Debug
@@ -418,11 +418,11 @@ jobs:
         run: |
           FLAVOR="${{ github.event.inputs.flavor }}"
           if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew assembleTvRelease --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+            ./gradlew assembleTvRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
           elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew assembleMobileRelease --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+            ./gradlew assembleMobileRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
           else
-            ./gradlew assembleMobileRelease assembleTvRelease --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+            ./gradlew assembleMobileRelease assembleTvRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
           fi
 
       - name: Preparar y verificar firma del APK Release
