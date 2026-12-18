@@ -331,12 +331,13 @@ jobs:
       - name: Compilar APKs Debug
         run: |
           FLAVOR="${{ github.event.inputs.flavor }}"
+          ABI_FLAG="-Pandroid.injected.build.abi=arm64-v8a"
           if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew assembleTvDebug --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
+            ./gradlew assembleTvDebug $ABI_FLAG --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
           elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew assembleMobileDebug --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
+            ./gradlew assembleMobileDebug $ABI_FLAG --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
           else
-            ./gradlew assembleMobileDebug assembleTvDebug --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
+            ./gradlew assembleMobileDebug assembleTvDebug $ABI_FLAG --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
           fi
 
       - name: Preparar artefacto Debug
