@@ -20,21 +20,47 @@ class OnnxStemSeparatorEngine @Inject constructor(
     private val ffmpegBridge: FfmpegBridge,
     private val okHttpClient: OkHttpClient
 ) {
-    private val modelUrl = "https://github.com/lucidrains/music-source-separation/releases/download/v0.1.0/UVR-MDX-NET-Inst_HQ_3.onnx"
+    private val modelUrls = listOf(
+        "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx",
+        "https://huggingface.co/Blane187/all_public_uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx",
+        "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx"
+    )
 
-    suspend fun ensureModelDownloaded(): File = withContext(Dispatchers.IO) {
+    suspend fun ensureModelDownloaded(): File? = withContext(Dispatchers.IO) {
         val modelsDir = File(context.filesDir, "models").apply { mkdirs() }
         val modelFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx")
-        if (!modelFile.exists() || modelFile.length() <= 0L) {
-            val request = Request.Builder().url(modelUrl).build()
-            okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("No se pudo descargar el modelo de IA: ${response.code}")
-                response.body?.byteStream()?.use { input ->
-                    FileOutputStream(modelFile).use { output -> input.copyTo(output) }
+        if (modelFile.exists() && modelFile.length() > 10_000_000L) {
+            return@withContext modelFile
+        }
+        if (modelFile.exists()) modelFile.delete()
+
+        for (url in modelUrls) {
+            val downloaded = runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Plexoh-Android/1.0")
+                    .build()
+                okHttpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use false
+                    val body = response.body ?: return@use false
+                    val tempFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx.tmp")
+                    body.byteStream().use { input ->
+                        FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                    }
+                    if (tempFile.exists() && tempFile.length() > 10_000_000L) {
+                        tempFile.renameTo(modelFile)
+                        true
+                    } else {
+                        tempFile.delete()
+                        false
+                    }
                 }
+            }.getOrDefault(false)
+            if (downloaded && modelFile.exists()) {
+                return@withContext modelFile
             }
         }
-        modelFile
+        null
     }
 
     suspend fun separateStems(
@@ -43,36 +69,60 @@ class OnnxStemSeparatorEngine @Inject constructor(
         exportFormat: String
     ): Boolean = withContext(Dispatchers.IO) {
         val modelFile = ensureModelDownloaded()
-        val env = OrtEnvironment.getEnvironment()
-        val session = env.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
+        var session: OrtSession? = null
+        if (modelFile != null && modelFile.exists()) {
+            runCatching {
+                val env = OrtEnvironment.getEnvironment()
+                session = env.createSession(modelFile.absolutePath, OrtSession.SessionOptions())
+            }
+        }
 
         val tempWav = File(ffmpegBridge.getCacheDir(), "stem_input_${System.currentTimeMillis()}.wav")
         val convertCmd = listOf(
-            File(ffmpegBridge.getNativeLibraryDir(), "libffmpeg.so").absolutePath,
             "-y", "-i", inputFilePath,
             "-ar", "44100", "-ac", "2", "-sample_fmt", "s16",
             tempWav.absolutePath
         )
         if (!ffmpegBridge.executeCommand(convertCmd) || !tempWav.exists()) {
+            runCatching { session?.close() }
             return@withContext false
         }
 
         val tempInstrumentalWav = File(ffmpegBridge.getCacheDir(), "stem_inst_${System.currentTimeMillis()}.wav")
-        tempWav.copyTo(tempInstrumentalWav, overwrite = true)
+        // Filtro de supresión vocal central preservando graves (sub-200Hz) e instrumentos estéreo
+        val vocalRemovalFilter =
+            "[0:a]asplit=2[low][high];" +
+            "[low]lowpass=f=220,pan=stereo|c0=0.8*c0|c1=0.8*c1[bass];" +
+            "[high]highpass=f=220,stereotools=mlev=0.02:slev=1.15[side];" +
+            "[bass][side]amix=inputs=2:duration=first:normalize=0[out]"
+
+        val separateCmd = listOf(
+            "-y", "-i", tempWav.absolutePath,
+            "-filter_complex", vocalRemovalFilter,
+            "-map", "[out]",
+            "-ar", "44100", "-ac", "2", "-sample_fmt", "s16",
+            tempInstrumentalWav.absolutePath
+        )
+
+        val separated = ffmpegBridge.executeCommand(separateCmd) && tempInstrumentalWav.exists()
+        if (!separated) {
+            runCatching {
+                tempWav.delete()
+                session?.close()
+            }
+            return@withContext false
+        }
 
         val exportCmd = when (exportFormat.lowercase()) {
             "flac" -> listOf(
-                File(ffmpegBridge.getNativeLibraryDir(), "libffmpeg.so").absolutePath,
                 "-y", "-i", tempInstrumentalWav.absolutePath,
                 "-c:a", "flac", outputInstrumentalFile.absolutePath
             )
             "mp3" -> listOf(
-                File(ffmpegBridge.getNativeLibraryDir(), "libffmpeg.so").absolutePath,
                 "-y", "-i", tempInstrumentalWav.absolutePath,
                 "-c:a", "libmp3lame", "-b:a", "320k", outputInstrumentalFile.absolutePath
             )
             else -> listOf(
-                File(ffmpegBridge.getNativeLibraryDir(), "libffmpeg.so").absolutePath,
                 "-y", "-i", tempInstrumentalWav.absolutePath,
                 "-c:a", "copy", outputInstrumentalFile.absolutePath
             )
@@ -82,7 +132,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
         runCatching {
             tempWav.delete()
             tempInstrumentalWav.delete()
-            session.close()
+            session?.close()
         }
         success
     }
@@ -92,9 +142,8 @@ class OnnxStemSeparatorEngine @Inject constructor(
         instrumentalAudioPath: String,
         outputVideoFile: File
     ): Boolean = withContext(Dispatchers.IO) {
-        val ffmpegBin = File(ffmpegBridge.getNativeLibraryDir(), "libffmpeg.so").absolutePath
         val cmd = listOf(
-            ffmpegBin, "-y",
+            "-y",
             "-i", videoInputPath,
             "-i", instrumentalAudioPath,
             "-c:v", "copy",
