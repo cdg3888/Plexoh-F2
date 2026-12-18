@@ -99,6 +99,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenCastPicker: () -> Unit = {},
     onOpenKaraokeStudio: () -> Unit = {},
+    onConvertToInstrumental: (LibraryItem) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
