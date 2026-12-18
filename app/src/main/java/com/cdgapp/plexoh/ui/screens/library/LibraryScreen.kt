@@ -247,7 +247,7 @@ fun LibraryScreen(
                 LibraryFilterTab.OTHERS -> LibraryFilterHelpers.isOtherItem(item)
                 LibraryFilterTab.BATCHES -> item.isBatchItem || item.category == MediaCategory.BATCH
                 LibraryFilterTab.WATCH_LATER -> false
-                LibraryFilterTab.KARAOKE -> item.filePath.contains("/Plexoh/Karaoke", ignoreCase = true) || item.filePath.contains("/Plexoh/Instrumentals", ignoreCase = true)
+                LibraryFilterTab.KARAOKE -> item.filePath.contains("/Plexoh/Karaoke", ignoreCase = true) || item.filePath.contains("/Plexoh/Instrumental", ignoreCase = true)
             }
             val matchesPlatform = selectedPlatform.key == null ||
                 item.platform.equals(selectedPlatform.key, ignoreCase = true)
@@ -960,8 +960,10 @@ fun LibraryScreen(
                                         onCast = { requestCast(item) },
                                         onTrim = { trimmingItem = item },
                                         onRename = { renamingItem = item },
+                                        onConvertToInstrumental = { onConvertToInstrumental(item) },
                                         selectionMode = isSelectionMode,
                                         selected = item.id in selectedItemIds
+
                                     )
                                 }
                             }
