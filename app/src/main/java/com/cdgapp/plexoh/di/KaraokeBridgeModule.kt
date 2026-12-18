@@ -31,7 +31,10 @@ object KaraokeBridgeModule {
             runCatching {
                 val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
                 val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
-                if (!ffmpegBin.isFile) return@withContext false
+                if (!ffmpegBin.isFile) {
+                    android.util.Log.e("KaraokeFFmpeg", "libffmpeg.so not found at ${ffmpegBin.absolutePath}")
+                    return@withContext false
+                }
                 val pb = ProcessBuilder(listOf(ffmpegBin.absolutePath) + command).redirectErrorStream(true)
                 pb.environment().apply {
                     put(
@@ -46,9 +49,14 @@ object KaraokeBridgeModule {
                 val exitCode = process.waitFor()
                 if (exitCode != 0) {
                     android.util.Log.e("KaraokeFFmpeg", "FFmpeg failed with exit $exitCode: $logs")
+                } else {
+                    android.util.Log.i("KaraokeFFmpeg", "FFmpeg succeeded: ${logs.take(200)}")
                 }
                 exitCode == 0
-            }.getOrDefault(false)
+            }.getOrElse { e ->
+                android.util.Log.e("KaraokeFFmpeg", "Exception executing FFmpeg command", e)
+                false
+            }
         }
 
         override fun getNativeLibraryDir(): String {
