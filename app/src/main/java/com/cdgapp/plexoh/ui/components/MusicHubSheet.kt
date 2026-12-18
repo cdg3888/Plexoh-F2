@@ -1,5 +1,6 @@
 package com.cdgapp.plexoh.ui.components
 
+import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -185,6 +186,7 @@ fun MusicHubSheet(
     localAudioItems: List<LibraryItem> = emptyList(),
     onPlayLocalAudio: (List<LibraryItem>, Int) -> Unit = { _, _ -> },
     onTrimLocalAudio: (LibraryItem) -> Unit = {},
+    onConvertToInstrumental: (LibraryItem) -> Unit = {},
     onExpandFullPlayer: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -510,7 +512,8 @@ fun MusicHubSheet(
                                     playbackState = playbackState,
                                     onPlayLocalQueue = onPlayLocalAudio,
                                     onTogglePlayback = onTogglePlayback,
-                                    onTrimLocalAudio = onTrimLocalAudio
+                                    onTrimLocalAudio = onTrimLocalAudio,
+                                    onConvertToInstrumental = onConvertToInstrumental
                                 )
                             }
 
@@ -859,7 +862,7 @@ private fun ColumnScope.ResultsListView(
     }
 }
 
-@Composable
+Composable
 private fun ColumnScope.LocalMusicLibraryTab(
     items: List<LibraryItem>,
     filterQuery: String,
@@ -867,7 +870,8 @@ private fun ColumnScope.LocalMusicLibraryTab(
     playbackState: MusicPlaybackState,
     onPlayLocalQueue: (List<LibraryItem>, Int) -> Unit,
     onTogglePlayback: () -> Unit,
-    onTrimLocalAudio: (LibraryItem) -> Unit = {}
+    onTrimLocalAudio: (LibraryItem) -> Unit = {},
+    onConvertToInstrumental: (LibraryItem) -> Unit = {}
 ) {
     val filteredItems = remember(items, filterQuery) {
         val q = filterQuery.trim().lowercase(Locale.US)
@@ -1112,7 +1116,20 @@ private fun ColumnScope.LocalMusicLibraryTab(
                                 )
                             }
                         }
-
+                      if (item.isFileAvailable) {
+                            IconButton(
+                                onClick = { onConvertToInstrumental(item) },
+                                modifier = Modifier.testTag("music_hub_local_karaoke_${item.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MicOff,
+                                    contentDescription = "Convertir a Instrumental",
+                                    tint = PlexohColors.ElectricCyan,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                                                
                         IconButton(
                             onClick = {
                                 if (isCurrent) onTogglePlayback() else onPlayLocalQueue(filteredItems, index)
