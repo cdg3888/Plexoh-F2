@@ -1,0 +1,45 @@
+Aplicá exactamente estas modificaciones en los siguientes 5 archivos (PROHIBIDO ejecutar ./gradlew, tests o compilar):
+1. app/src/main/java/com/cdgapp/plexoh/PlexohApplication.kt (en onCreate()):
+	• Inicializá ambos motores de io.github.junkfood02.youtubedl-android:0.18.1 al arrancar la aplicación:kotlin
+runCatching { com.yausername.youtubedl_android.YoutubeDL.getInstance().init(this) }
+runCatching { com.yausername.ffmpeg.FFmpeg.getInstance().init(this) }
+Usa el código con precaución.
+2. karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/domain/contracts/KaraokeBridges.kt:
+	• Agregá un resultado con el log real de FFmpeg y actualizá FfmpegBridge:kotlin
+data class FfmpegExecResult(val success: Boolean, val output: String = "")
+
+interface FfmpegBridge {
+    suspend fun executeCommand(command: List<String>): FfmpegExecResult
+    fun getNativeLibraryDir(): String
+    fun getCacheDir(): File
+}
+Usa el código con precaución.
+3. app/src/main/java/com/cdgapp/plexoh/di/KaraokeBridgeModule.kt:
+	• Reemplazá el ProcessBuilder manual que intenta ejecutar libffmpeg.so desde nativeLibraryDir por el wrapper oficial com.yausername.ffmpeg.FFmpeg de youtubedl-android:ffmpeg:0.18.1 (con lazy-init seguro):kotlin
+override suspend fun executeCommand(command: List<String>): FfmpegExecResult = withContext(Dispatchers.IO) {
+    runCatching {
+        com.yausername.youtubedl_android.YoutubeDL.getInstance().init(context)
+        com.yausername.ffmpeg.FFmpeg.getInstance().init(context)
+        val request = com.yausername.ffmpeg.FFmpegExecuteRequest(command)
+        val response = com.yausername.ffmpeg.FFmpeg.getInstance().execute(request)
+        val ok = response.exitCode == 0
+        if (!ok) {
+            android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit ${response.exitCode}: ${response.out}")
+        }
+        FfmpegExecResult(success = ok, output = response.out.orEmpty())
+    }.getOrElse { e ->
+        android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", e)
+        FfmpegExecResult(success = false, output = e.message ?: e.javaClass.simpleName)
+    }
+}
+Usa el código con precaución.
+(Nota: verificá el constructor/métodos exactos de FFmpegExecuteRequest en io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1; permite pasar argumentos o addOption(...) / addOptions(...)).
+4. karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt:
+	• Eliminá por completo ensureModelDownloaded(), modelUrls y OrtSession (líneas 23–70), ya que descarga 60 MB sin ejecutar ninguna inferencia ONNX.
+	• Cambiá separateStems(...) y createKaraokeVideo(...) para que devuelvan FfmpegExecResult (o propaguen el .output del paso que falle) hacia KaraokeStudioWorker.
+5. karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/worker/KaraokeStudioWorker.kt:
+	• En las líneas 55–69, copiá siempre el archivo de entrada a cacheDir antes de llamar a engine.separateStems:
+		• Si rawInputPath.startsWith("content://"), leelo con contentResolver.openInputStream(Uri.parse(rawInputPath)).
+		• Si es una ruta de archivo directa (/storage/...), copialo con File(rawInputPath).copyTo(tempIn, overwrite = true).
+		• Conservá siempre la extensión real del archivo de origen (.flac, .mp3, .wav, .mp4) en tempIn en lugar de .tmp.
+	• En la notificación de error (línea 124), mostrá las últimas 2 líneas del error real propagado por OnnxStemSeparatorEngine en lugar del texto estático "No se pudo procesar: $title. Verifique FFmpeg/códec.".

@@ -64,6 +64,8 @@ class PlexohApplication : Application(), Configuration.Provider, ImageLoaderFact
 
     override fun onCreate() {
         super.onCreate()
+        runCatching { com.yausername.youtubedl_android.YoutubeDL.getInstance().init(this) }
+        runCatching { com.yausername.ffmpeg.FFmpeg.getInstance().init(this) }
         // Touch Shield provider early so persisted AdGuard DoH mode applies before network warm-ups.
         shieldFilterProvider.shieldConfig.value
         libraryUpdateManager.ensureScheduledInterval()

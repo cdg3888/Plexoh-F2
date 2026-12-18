@@ -2,8 +2,10 @@ package com.cdgapp.plexoh.karaoke.domain.contracts
 
 import java.io.File
 
+data class FfmpegExecResult(val success: Boolean, val output: String = "")
+
 interface FfmpegBridge {
-    suspend fun executeCommand(command: List<String>): Boolean
+    suspend fun executeCommand(command: List<String>): FfmpegExecResult
     fun getNativeLibraryDir(): String
     fun getCacheDir(): File
 }

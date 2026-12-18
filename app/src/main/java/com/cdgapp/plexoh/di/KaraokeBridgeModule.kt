@@ -27,35 +27,20 @@ object KaraokeBridgeModule {
     fun provideFfmpegBridge(
         @ApplicationContext context: Context
     ): FfmpegBridge = object : FfmpegBridge {
-        override suspend fun executeCommand(command: List<String>): Boolean = withContext(Dispatchers.IO) {
+        override suspend fun executeCommand(command: List<String>): com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult = withContext(Dispatchers.IO) {
             runCatching {
-                val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
-                val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
-                if (!ffmpegBin.isFile) {
-                    android.util.Log.e("KaraokeFFmpeg", "libffmpeg.so not found at ${ffmpegBin.absolutePath}")
-                    return@withContext false
+                com.yausername.youtubedl_android.YoutubeDL.getInstance().init(context)
+                com.yausername.ffmpeg.FFmpeg.getInstance().init(context)
+                val request = com.yausername.ffmpeg.FFmpegExecuteRequest(command.toTypedArray())
+                val response = com.yausername.ffmpeg.FFmpeg.getInstance().execute(request)
+                val ok = response.exitCode == 0
+                if (!ok) {
+                    android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit ${response.exitCode}: ${response.out}")
                 }
-                val pb = ProcessBuilder(listOf(ffmpegBin.absolutePath) + command).redirectErrorStream(true)
-                pb.environment().apply {
-                    put(
-                        "LD_LIBRARY_PATH",
-                        listOf(nativeLibraryDir, context.noBackupFilesDir.absolutePath).joinToString(":")
-                    )
-                    put("TMPDIR", context.cacheDir.absolutePath)
-                    put("HOME", context.noBackupFilesDir.absolutePath)
-                }
-                val process = pb.start()
-                val logs = process.inputStream.bufferedReader().use { it.readText() }
-                val exitCode = process.waitFor()
-                if (exitCode != 0) {
-                    android.util.Log.e("KaraokeFFmpeg", "FFmpeg failed with exit $exitCode: $logs")
-                } else {
-                    android.util.Log.i("KaraokeFFmpeg", "FFmpeg succeeded: ${logs.take(200)}")
-                }
-                exitCode == 0
+                com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult(success = ok, output = response.out.orEmpty())
             }.getOrElse { e ->
-                android.util.Log.e("KaraokeFFmpeg", "Exception executing FFmpeg command", e)
-                false
+                android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", e)
+                com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult(success = false, output = e.message ?: e.javaClass.simpleName)
             }
         }
 

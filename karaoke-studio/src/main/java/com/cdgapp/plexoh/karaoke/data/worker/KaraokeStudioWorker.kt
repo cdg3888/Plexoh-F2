@@ -59,21 +59,25 @@ class KaraokeStudioWorker(
 
         var tempCopiedInput: File? = null
         try {
-            val resolvedInputPath = if (rawInputPath.startsWith("content://")) {
+            val srcExt = rawInputPath.substringAfterLast('.', "").takeIf { it.isNotBlank() && it.length <= 8 } ?: "dat"
+            val tempIn = File(applicationContext.cacheDir, "karaoke_in_${System.currentTimeMillis()}.$srcExt")
+            if (rawInputPath.startsWith("content://")) {
                 val uri = Uri.parse(rawInputPath)
-                val tempIn = File(applicationContext.cacheDir, "karaoke_in_${System.currentTimeMillis()}.tmp")
                 applicationContext.contentResolver.openInputStream(uri)?.use { input ->
                     tempIn.outputStream().use { output -> input.copyTo(output) }
                 }
-                if (!tempIn.exists() || tempIn.length() == 0L) {
-                    showProgressNotification(notifId, "Error en Estudio Karaoke", "No se pudo leer el archivo seleccionado.", false, false)
-                    return@withContext Result.failure()
-                }
-                tempCopiedInput = tempIn
-                tempIn.absolutePath
             } else {
-                rawInputPath
+                val srcFile = File(rawInputPath.removePrefix("file://"))
+                if (srcFile.exists()) {
+                    srcFile.copyTo(tempIn, overwrite = true)
+                }
             }
+            if (!tempIn.exists() || tempIn.length() == 0L) {
+                showProgressNotification(notifId, "Error en Estudio Karaoke", "No se pudo leer el archivo seleccionado.", false, false)
+                return@withContext Result.failure()
+            }
+            tempCopiedInput = tempIn
+            val resolvedInputPath = tempIn.absolutePath
 
             val subfolderName = if (outputType == "karaoke_video") "Plexoh/Karaoke" else "Plexoh/Instrumental"
             val safeTitle = title.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
@@ -85,18 +89,23 @@ class KaraokeStudioWorker(
             }
             val tempOutputFile = File(applicationContext.cacheDir, "karaoke_proc_${System.currentTimeMillis()}.$ext")
 
+            var lastErrorOutput = ""
             val success = if (outputType == "karaoke_video") {
                 val tempInst = File(applicationContext.cacheDir, "temp_inst_${System.currentTimeMillis()}.wav")
-                val sepSuccess = engine.separateStems(resolvedInputPath, tempInst, "wav")
-                if (sepSuccess) {
-                    val vidSuccess = engine.createKaraokeVideo(resolvedInputPath, tempInst.absolutePath, tempOutputFile)
+                val sepRes = engine.separateStems(resolvedInputPath, tempInst, "wav")
+                lastErrorOutput = sepRes.output
+                if (sepRes.success) {
+                    val vidRes = engine.createKaraokeVideo(resolvedInputPath, tempInst.absolutePath, tempOutputFile)
+                    lastErrorOutput = vidRes.output
                     tempInst.delete()
-                    vidSuccess
+                    vidRes.success
                 } else {
                     false
                 }
             } else {
-                engine.separateStems(resolvedInputPath, tempOutputFile, format)
+                val sepRes = engine.separateStems(resolvedInputPath, tempOutputFile, format)
+                lastErrorOutput = sepRes.output
+                sepRes.success
             }
 
             if (success && tempOutputFile.exists() && tempOutputFile.length() > 0L) {
@@ -124,10 +133,11 @@ class KaraokeStudioWorker(
                 Result.success(workDataOf(KEY_OUTPUT_PATH to publishedFile.absolutePath))
             } else {
                 tempOutputFile.delete()
+                val errorLines = lastErrorOutput.lineSequence().filter { it.isNotBlank() }.takeLast(2).joinToString("\n").ifBlank { "Error desconocido de FFmpeg" }
                 showProgressNotification(
                     notifId = notifId,
                     title = "Falló el proceso de Karaoke",
-                    text = "No se pudo procesar: $title. Verifique FFmpeg/códec.",
+                    text = errorLines,
                     indeterminate = false,
                     ongoing = false
                 )
