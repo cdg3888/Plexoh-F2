@@ -1,5 +1,8 @@
 package com.cdgapp.plexoh.ui.screens.home
 
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker
 import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
@@ -147,6 +150,17 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var trimmingMusicItem by remember { mutableStateOf<LibraryItem?>(null) }
     var showThemePicker by remember { mutableStateOf(false) }
+    var showKaraokeTasksSheet by remember { mutableStateOf(false) }
+    val karaokeWorkInfos by remember(context) {
+        WorkManager.getInstance(context)
+            .getWorkInfosByTagFlow(KaraokeStudioWorker.TAG_KARAOKE_WORK)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    
+    val activeKaraokeTasks = remember(karaokeWorkInfos) {
+        karaokeWorkInfos.filter { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+    }
+
+    
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -213,6 +227,8 @@ fun HomeScreen(
                 // 1. Header y Barra de URL
                 HomeHeader(
                     isAdBlockEnabled = isAdBlockEnabled,
+                    activeKaraokeCount = activeKaraokeTasks.size,
+                    onOpenKaraokeTasks = { showKaraokeTasksSheet = true },
                     onOpenShield = onOpenShieldSettings,
                     onOpenThemes = { showThemePicker = true },
                     onOpenSettings = onOpenSettings
@@ -491,11 +507,58 @@ fun HomeScreen(
             )
         }
     }
-    if (showThemePicker) {
+   if (showThemePicker) {
         QuickThemePickerSheet(
             selectedAccent = themeAccent,
             onSelectAccent = viewModel::setThemeAccent,
             onDismiss = { showThemePicker = false }
+        )
+    }
+
+    if (showKaraokeTasksSheet) {
+        AlertDialog(
+            onDismissRequest = { showKaraokeTasksSheet = false },
+            title = { Text("Tareas de Karaoke en curso") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (activeKaraokeTasks.isEmpty()) {
+                        Text("No hay procesos activos en este momento.")
+                    } else {
+                        activeKaraokeTasks.forEach { info ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (info.state == WorkInfo.State.RUNNING) "Procesando pista..." else "En cola...",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }
+                                ) {
+                                    Text("Cancelar")
+                                }
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                    Text(
+                        text = "Destino: Download/Plexoh/Instrumental y Karaoke",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showKaraokeTasksSheet = false; onOpenKaraokeStudio() }) {
+                    Text("Abrir Estudio")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showKaraokeTasksSheet = false }) {
+                    Text("Cerrar")
+                }
+            }
         )
     }
 }
@@ -503,6 +566,8 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(
     isAdBlockEnabled: Boolean,
+    activeKaraokeCount: Int,
+    onOpenKaraokeTasks: () -> Unit,
     onOpenShield: () -> Unit,
     onOpenThemes: () -> Unit,
     onOpenSettings: () -> Unit
@@ -544,6 +609,16 @@ private fun HomeHeader(
                         fontWeight = FontWeight.Bold,
                         color = if (isAdBlockEnabled) PlexohColors.ElectricCyan else PlexohColors.TextSecondary
                     )
+                }
+            }
+            if (activeKaraokeCount > 0) {
+                IconButton(
+                    onClick = onOpenKaraokeTasks,
+                    modifier = Modifier.plexohTvFocusable(shape = CircleShape)
+                ) {
+                    BadgedBox(badge = { Badge { Text(activeKaraokeCount.toString()) } }) {
+                        Icon(Icons.Rounded.GraphicEq, "Tareas de Karaoke", tint = PlexohColors.ElectricCyan)
+                    }
                 }
             }
             IconButton(
