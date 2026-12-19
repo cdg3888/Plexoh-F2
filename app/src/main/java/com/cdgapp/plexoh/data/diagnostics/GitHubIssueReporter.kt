@@ -1,0 +1,70 @@
+package com.cdgapp.plexoh.data.diagnostics
+
+import com.cdgapp.plexoh.BuildConfig
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+
+@Singleton
+class GitHubIssueReporter @Inject constructor(
+    private val okHttpClient: OkHttpClient
+) {
+    suspend fun sendIssueToGitHub(report: DiagnosticIssueReport, githubToken: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = githubToken.trim()
+            require(token.isNotBlank()) { "GitHub token is blank" }
+
+            val repo = BuildConfig.GITHUB_REPO.ifBlank { "cdg3888/Plexoh-Update" }
+            val url = "https://api.github.com/repos/$repo/issues"
+
+            val title = "[Bug][${report.source}] ${report.exceptionClass.substringAfterLast('.')} en ${report.exactLocation}"
+            val body = buildString {
+                appendLine("### Reporte Automático de Diagnóstico Plexoh")
+                appendLine()
+                appendLine("**Dispositivo:** ${report.deviceSummary}")
+                appendLine("**Ubicación:** `${report.exactLocation}`")
+                appendLine("**Módulo/Fuente:** `${report.source}`")
+                appendLine("**Excepción:** `${report.exceptionClass}`: ${report.message}")
+                appendLine()
+                appendLine("#### StackTrace")
+                appendLine("```text")
+                appendLine(report.stackTrace.take(4500))
+                appendLine("```")
+            }
+
+            val json = JSONObject().apply {
+                put("title", title)
+                put("body", body)
+                put("labels", JSONArray().apply {
+                    put("bug")
+                    put("auto-diagnostic")
+                })
+            }
+
+            val requestBody = json.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .post(requestBody)
+                .build()
+
+            okHttpClient.newCall(request).execute().use { response ->
+                val responseBody = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    error("GitHub API error HTTP ${response.code}: $responseBody")
+                }
+                val respJson = JSONObject(responseBody)
+                respJson.optString("html_url").takeIf { it.isNotBlank() } ?: error("Missing html_url in response")
+            }
+        }
+    }
+}

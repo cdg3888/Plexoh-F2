@@ -1,0 +1,71 @@
+Actúa como un Senior Android Developer especializado en Kotlin, Jetpack Compose, Hilt y OkHttp.
+
+**REGLA ESTRICTA:** No ejecutes compilaciones locales ni comandos de Gradle (`./gradlew`), ya que la compilación y los tests se delegan exclusivamente a GitHub Actions. Aplica los cambios directamente sobre los archivos del repositorio `Plexoh-F1` respetando Detekt, Ktlint y la arquitectura MVVM + Hilt actual.
+
+---
+
+### Objetivo:
+Mejorar el sistema de diagnóstico actual (`DiagnosticLogger.kt`) para que capture automáticamente cualquier fallo o crash con su **archivo, método y número de línea exacto**, almacene los incidentes estructurados en disco y permita reportarlos con 1 clic como **GitHub Issues** directamente al repositorio (`BuildConfig.GITHUB_REPO`) para revisarlos y repararlos con IA.
+
+---
+
+### Tareas a ejecutar en el código:
+
+#### 1. Enriquecer `DiagnosticLogger.kt` con extracción forense de línea exacta y cola de incidentes
+En `app/src/main/java/com/cdgapp/plexoh/data/diagnostics/DiagnosticLogger.kt`:
+* Crea el modelo `DiagnosticIssueReport`:
+  ```kotlin
+  data class DiagnosticIssueReport(
+      val id: String,
+      val timestamp: String,
+      val source: String,
+      val exactLocation: String,   // Ej: "OnnxStemSeparatorEngine.kt:142 (separateStems)"
+      val exceptionClass: String,
+      val message: String,
+      val stackTrace: String,
+      val deviceSummary: String
+  )
+  ```
+* Crea una función `extractAppLocation(error: Throwable?): String` que inspeccione `error?.stackTrace`:
+  * Busca el primer `StackTraceElement` cuyo `className` empiece con `"com.cdgapp.plexoh"` (ignorando la propia clase `DiagnosticLogger`).
+  * Si lo encuentra, devuelve `"\${frame.fileName}:frame.lineNumber ({frame.methodName})"`. Si no, usa el primer frame disponible o `"Ubicación nativa / externa"`.
+* Incluye esa ubicación exacta en cada entrada del log textual (`[source] [exactLocation] message`).
+* Cada vez que `log(...)` reciba un `error: Throwable` (no nulo) o `source == "Crash"`, construye un `DiagnosticIssueReport` (incluyendo modelo de dispositivo `Build.MANUFACTURER` + `Build.MODEL`, SDK `Build.VERSION.SDK_INT`, versión de app `BuildConfig.VERSION_NAME` y memoria RAM usada/máxima vía `Runtime.getRuntime()`).
+* Persiste los últimos **25 reportes** en un archivo JSON (`plexoh_pending_issues.json` dentro de `context.filesDir`) y exponlos reactivamente como `val pendingIssues: StateFlow<List<DiagnosticIssueReport>>`.
+* Agrega un método `removeIssue(issueId: String)` y limpia también `plexoh_pending_issues.json` dentro de `clear()`.
+* Actualiza el helper estático `DiagnosticLogger.record(source, message, error)` para que siempre pase `error` y capture el stacktrace completo.
+
+#### 2. Crear `GitHubIssueReporter.kt` usando el `OkHttpClient` inyectado de `EngineModule`
+Crea `app/src/main/java/com/cdgapp/plexoh/data/diagnostics/GitHubIssueReporter.kt` anotado con `@Singleton` e `@Inject constructor(private val okHttpClient: OkHttpClient)`:
+* Agrega el método `suspend fun sendIssueToGitHub(report: DiagnosticIssueReport, githubToken: String): Result<String>` ejecutado en `Dispatchers.IO`:
+  * Valida que `githubToken.isNotBlank()`.
+  * Construye un `POST` a `"https://github.com{BuildConfig.GITHUB_REPO}/issues"` con cabeceras:
+    * `Authorization: Bearer \({githubToken.trim()}` * `Accept: application/vnd.github+json` * `X-GitHub-Api-Version: 2022-11-28` * Título del Issue: `"[Bug][\){report.source}] report.exceptionClass.substringAfterLast('.') en {report.exactLocation}"`
+  * Cuerpo en Markdown con los metadatos del dispositivo, ubicación exacta, mensaje de error y el stacktrace completo dentro de un bloque ```` ```text ... ``` ```` (truncado a 4500 caracteres si excede el límite).
+  * Etiquetas (`labels`): `["bug", "auto-diagnostic"]`.
+  * Si la respuesta HTTP es exitosa, devuelve `Result.success(json.getString("html_url"))`.
+
+#### 3. Conectar errores silenciosos de `:karaoke-studio` y motores al `DiagnosticLogger`
+* En `app/src/main/java/com/cdgapp/plexoh/di/KaraokeBridgeModule.kt`:
+  * En `provideFfmpegBridge` (líneas 46-54), además de `Log.e`, invoca `DiagnosticLogger.record("KaraokeFFmpeg", "FFmpeg falló con código $exitCode: ${output.takeLast(500)}", RuntimeException("FFmpeg exit $exitCode"))` y en el bloque `.getOrElse { e -> ... }` invoca `DiagnosticLogger.record("KaraokeFFmpeg", "Excepción ejecutando FFmpeg", e)`.
+* En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt`:
+  * Como `:karaoke-studio` es un módulo independiente de `:app`, agrega un callback opcional o puente de diagnóstico en `FfmpegBridge` (en `KaraokeBridges.kt` y su implementación en `KaraokeBridgeModule.kt`): `fun reportDiagnosticError(source: String, message: String, error: Throwable?) { DiagnosticLogger.record(source, message, error) }`.
+  * Llama a `ffmpegBridge.reportDiagnosticError("KaraokeONNX", ...)` en `ensureModelDownloaded()` cuando fallen las descargas del modelo `.onnx` y en `separateStems()` dentro del `.onFailure { e -> ... }` de ONNX Runtime.
+
+#### 4. Guardar Token de GitHub en `PlexohPreferences.kt` y exponer acciones en `SettingsViewModel.kt` + `SettingsScreen.kt`
+* **En `PlexohPreferences.kt`:**
+  * Agrega `val githubDiagnosticToken: String = ""` (clave `KEY_GITHUB_DIAGNOSTIC_TOKEN`) a `PlexohSettingsState` y su setter `setGithubDiagnosticToken(token: String)`. (Nota: NO lo exportes en `exportSettingsJson()` por seguridad para no filtrar tokens en respaldos JSON).
+* **En `SettingsViewModel.kt`:**
+  * Inyecta `GitHubIssueReporter`.
+  * Expón `val pendingDiagnosticIssues: StateFlow<List<DiagnosticIssueReport>> = diagnosticLogger.pendingIssues`.
+  * Agrega `isSendingDiagnosticIssue: Boolean = false` a `SettingsUiState`.
+  * Agrega `setGithubDiagnosticToken(token: String)` y `reportDiagnosticIssueToGitHub(issue: DiagnosticIssueReport)`:
+    * Envuelve la llamada en `try / finally` para resetear `isSendingDiagnosticIssue = false`.
+    * Si `settings.value.githubDiagnosticToken.isBlank()`, actualiza `feedbackMessage = "Configura tu Token de GitHub en Diagnóstico para enviar reportes."`.
+    * Si el envío tiene éxito, llama a `diagnosticLogger.removeIssue(issue.id)` y muestra `feedbackMessage = "Issue creado en GitHub: $issueUrl"`.
+* **En `SettingsScreen.kt` (dentro de la sección de Diagnóstico al final de la pantalla):**
+  * Agrega un `OutlinedTextField` (con máscara visual de contraseña / `PasswordVisualTransformation` o texto oculto) para pegar el **Fine-grained Personal Access Token de GitHub** (con permiso `Issues: Read & Write`).
+  * Muestra la lista de `pendingDiagnosticIssues` detectados con su tarjeta indicando:
+    * Módulo (`issue.source`) y ubicación exacta en rojo/cian (`issue.exactLocation`).
+    * Mensaje breve del error (`issue.message`).
+    * Botón `"Reportar a GitHub"` (`enabled = !uiState.isSendingDiagnosticIssue`) que llama a `viewModel.reportDiagnosticIssueToGitHub(issue)`.

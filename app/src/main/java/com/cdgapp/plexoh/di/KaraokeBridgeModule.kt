@@ -2,6 +2,7 @@ package com.cdgapp.plexoh.di
 
 import android.content.Context
 import android.media.MediaScannerConnection
+import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
 import com.cdgapp.plexoh.domain.contracts.LibraryRepository
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult
@@ -53,10 +54,12 @@ object KaraokeBridgeModule {
                 val ok = exitCode == 0
                 if (!ok) {
                     android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit $exitCode: $output")
+                    DiagnosticLogger.record("KaraokeFFmpeg", "FFmpeg falló con código $exitCode: ${output.takeLast(500)}", RuntimeException("FFmpeg exit $exitCode"))
                 }
                 FfmpegExecResult(success = ok, output = output)
             }.getOrElse { e ->
                 android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", e)
+                DiagnosticLogger.record("KaraokeFFmpeg", "Excepción ejecutando FFmpeg", e)
                 FfmpegExecResult(success = false, output = e.message ?: e.javaClass.simpleName)
             }
         }
@@ -67,6 +70,10 @@ object KaraokeBridgeModule {
 
         override fun getCacheDir(): File {
             return context.cacheDir
+        }
+
+        override fun reportDiagnosticError(source: String, message: String, error: Throwable?) {
+            DiagnosticLogger.record(source, message, error)
         }
     }
 

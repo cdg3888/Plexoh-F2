@@ -1,11 +1,14 @@
 package com.cdgapp.plexoh.data.diagnostics
 
 import android.content.Context
+import android.os.Build
+import com.cdgapp.plexoh.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -19,12 +22,26 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class DiagnosticIssueReport(
+    val id: String,
+    val timestamp: String,
+    val source: String,
+    val exactLocation: String,
+    val exceptionClass: String,
+    val message: String,
+    val stackTrace: String,
+    val deviceSummary: String
+)
 
 @Singleton
 class DiagnosticLogger @Inject constructor(
-    @ApplicationContext context: Context
+    @ApplicationContext private val context: Context
 ) {
     private val logFile = File(context.filesDir, FILE_NAME)
+    private val issuesFile = File(context.filesDir, ISSUES_FILE_NAME)
     private val lock = Any()
     private val fileMutex = Mutex()
     private val ioScope = CoroutineScope(
@@ -34,25 +51,59 @@ class DiagnosticLogger @Inject constructor(
     private val _logs = MutableStateFlow("")
     val logs: StateFlow<String> = _logs.asStateFlow()
 
+    private val _pendingIssues = MutableStateFlow<List<DiagnosticIssueReport>>(emptyList())
+    val pendingIssues: StateFlow<List<DiagnosticIssueReport>> = _pendingIssues.asStateFlow()
+
     init {
         instance = this
         ioScope.launch {
-            val initial = fileMutex.withLock {
-                runCatching {
+            val (initialLogs, initialIssues) = fileMutex.withLock {
+                val logsText = runCatching {
                     if (logFile.exists()) logFile.readText().takeLast(MAX_LOG_CHARS) else ""
                 }.getOrDefault("")
+
+                val issuesList = runCatching {
+                    if (issuesFile.exists()) {
+                        val jsonArray = JSONArray(issuesFile.readText())
+                        val list = mutableListOf<DiagnosticIssueReport>()
+                        for (i in 0 until jsonArray.length()) {
+                            val obj = jsonArray.getJSONObject(i)
+                            list.add(
+                                DiagnosticIssueReport(
+                                    id = obj.optString("id", UUID.randomUUID().toString()),
+                                    timestamp = obj.optString("timestamp", ""),
+                                    source = obj.optString("source", ""),
+                                    exactLocation = obj.optString("exactLocation", ""),
+                                    exceptionClass = obj.optString("exceptionClass", ""),
+                                    message = obj.optString("message", ""),
+                                    stackTrace = obj.optString("stackTrace", ""),
+                                    deviceSummary = obj.optString("deviceSummary", "")
+                                )
+                            )
+                        }
+                        list
+                    } else {
+                        emptyList()
+                    }
+                }.getOrDefault(emptyList())
+
+                Pair(logsText, issuesList)
             }
-            if (initial.isNotEmpty()) {
+
+            if (initialLogs.isNotEmpty()) {
                 synchronized(lock) {
                     val runtimeTail = inMemoryBuffer.toString()
                     inMemoryBuffer.setLength(0)
-                    inMemoryBuffer.append(initial)
+                    inMemoryBuffer.append(initialLogs)
                     inMemoryBuffer.append(runtimeTail)
                     if (inMemoryBuffer.length > MAX_LOG_CHARS) {
                         inMemoryBuffer.delete(0, inMemoryBuffer.length - MAX_LOG_CHARS)
                     }
                     _logs.value = inMemoryBuffer.toString()
                 }
+            }
+            if (initialIssues.isNotEmpty()) {
+                _pendingIssues.value = initialIssues
             }
         }
     }
@@ -65,12 +116,38 @@ class DiagnosticLogger @Inject constructor(
         }
     }
 
+    fun extractAppLocation(error: Throwable?): String {
+        val traces = error?.stackTrace ?: Thread.currentThread().stackTrace
+        val frame = traces.firstOrNull { trace ->
+            val cls = trace.className
+            cls.startsWith("com.cdgapp.plexoh") && !cls.contains("DiagnosticLogger")
+        } ?: traces.firstOrNull()
+        return if (frame != null) {
+            val fileName = frame.fileName ?: "Unknown"
+            val line = frame.lineNumber
+            val method = frame.methodName
+            "$fileName:$line ($method)"
+        } else {
+            "Ubicación nativa / externa"
+        }
+    }
+
+    private fun getDeviceSummary(): String {
+        val runtime = Runtime.getRuntime()
+        val usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
+        val maxMb = runtime.maxMemory() / (1024 * 1024)
+        return "Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT}), App v${BuildConfig.VERSION_NAME}, RAM: ${usedMb}MB/${maxMb}MB"
+    }
+
     fun log(source: String, message: String, error: Throwable? = null, flushSynchronously: Boolean = false) {
+        val exactLocation = extractAppLocation(error)
         val stackTrace = error?.stackTraceToString().orEmpty()
         val entry = buildString {
             append(timestamp())
             append(" [")
             append(source)
+            append("] [")
+            append(exactLocation)
             append("] ")
             append(message)
             if (error != null) {
@@ -89,6 +166,25 @@ class DiagnosticLogger @Inject constructor(
             }
             snapshot = inMemoryBuffer.toString()
             _logs.value = snapshot
+        }
+
+        if (error != null || source == "Crash") {
+            val issueReport = DiagnosticIssueReport(
+                id = UUID.randomUUID().toString(),
+                timestamp = timestamp(),
+                source = source,
+                exactLocation = exactLocation,
+                exceptionClass = error?.javaClass?.name ?: "Exception",
+                message = message + if (error != null) ": ${error.message ?: error.javaClass.simpleName}" else "",
+                stackTrace = stackTrace.ifBlank { Thread.currentThread().stackTrace.joinToString("\n") },
+                deviceSummary = getDeviceSummary()
+            )
+            val updatedIssues = synchronized(this) {
+                val current = _pendingIssues.value
+                (listOf(issueReport) + current).take(25)
+            }
+            _pendingIssues.value = updatedIssues
+            saveIssuesToDisk(updatedIssues)
         }
 
         if (flushSynchronously) {
@@ -112,17 +208,48 @@ class DiagnosticLogger @Inject constructor(
         }
     }
 
+    fun removeIssue(issueId: String) {
+        val updated = _pendingIssues.value.filterNot { it.id == issueId }
+        _pendingIssues.value = updated
+        saveIssuesToDisk(updated)
+    }
+
+    private fun saveIssuesToDisk(issues: List<DiagnosticIssueReport>) {
+        ioScope.launch {
+            fileMutex.withLock {
+                runCatching {
+                    issuesFile.parentFile?.mkdirs()
+                    val jsonArray = JSONArray()
+                    issues.forEach { issue ->
+                        val obj = JSONObject().apply {
+                            put("id", issue.id)
+                            put("timestamp", issue.timestamp)
+                            put("source", issue.source)
+                            put("exactLocation", issue.exactLocation)
+                            put("exceptionClass", issue.exceptionClass)
+                            put("message", issue.message)
+                            put("stackTrace", issue.stackTrace)
+                            put("deviceSummary", issue.deviceSummary)
+                        }
+                        jsonArray.put(obj)
+                    }
+                    issuesFile.writeText(jsonArray.toString())
+                }
+            }
+        }
+    }
+
     fun clear() {
         synchronized(lock) {
             inMemoryBuffer.setLength(0)
             _logs.value = ""
         }
+        _pendingIssues.value = emptyList()
         ioScope.launch {
             fileMutex.withLock {
                 runCatching {
-                    if (logFile.exists()) {
-                        logFile.delete()
-                    }
+                    if (logFile.exists()) logFile.delete()
+                    if (issuesFile.exists()) issuesFile.delete()
                 }
             }
         }
@@ -144,6 +271,7 @@ class DiagnosticLogger @Inject constructor(
 
     companion object {
         const val FILE_NAME = "plexoh_diagnostico.txt"
+        const val ISSUES_FILE_NAME = "plexoh_pending_issues.json"
         private const val MAX_LOG_CHARS = 256_000
         private const val MAX_DISK_BYTES = 512_000L
 

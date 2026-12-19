@@ -14,7 +14,9 @@ import androidx.media3.common.util.UnstableApi
 import com.cdgapp.plexoh.data.backup.PlexohBackupManager
 import com.cdgapp.plexoh.data.cookies.CookieSessionSummary
 import com.cdgapp.plexoh.data.cookies.PlexohCookieManager
+import com.cdgapp.plexoh.data.diagnostics.DiagnosticIssueReport
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
+import com.cdgapp.plexoh.data.diagnostics.GitHubIssueReporter
 import com.cdgapp.plexoh.data.engines.LibraryUpdateManager
 import com.cdgapp.plexoh.data.playback.PlexohMediaCache
 import com.cdgapp.plexoh.data.preferences.DefaultSearchEngine
@@ -43,7 +45,8 @@ data class SettingsUiState(
     val isCheckingAppUpdate: Boolean = false,
     val isInstallingAppUpdate: Boolean = false,
     val hasCheckedAppUpdate: Boolean = false,
-    val appUpdateErrorGuidance: String? = null
+    val appUpdateErrorGuidance: String? = null,
+    val isSendingDiagnosticIssue: Boolean = false
 )
 
 @HiltViewModel
@@ -55,13 +58,15 @@ class SettingsViewModel @Inject constructor(
     private val diagnosticLogger: DiagnosticLogger,
     private val backupManager: PlexohBackupManager,
     private val mediaCache: PlexohMediaCache,
-    private val appUpdateManager: GitHubAppUpdateManager
+    private val appUpdateManager: GitHubAppUpdateManager,
+    private val issueReporter: GitHubIssueReporter
 ) : ViewModel() {
 
     val settings: StateFlow<PlexohSettingsState> = preferences.state
     val libraryComponents: StateFlow<List<LibraryComponentInfo>> = libraryUpdateManager.components
     val isCheckingUpdates: StateFlow<Boolean> = libraryUpdateManager.isCheckingAll
     val diagnosticLogs: StateFlow<String> = diagnosticLogger.logs
+    val pendingDiagnosticIssues: StateFlow<List<DiagnosticIssueReport>> = diagnosticLogger.pendingIssues
     val cookieSessions: StateFlow<CookieSessionSummary> = cookieManager.sessionState
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -247,19 +252,27 @@ class SettingsViewModel @Inject constructor(
                     appUpdateErrorGuidance = null
                 )
             }
-            val result = appUpdateManager.checkForUpdate()
-            _uiState.update {
-                it.copy(
-                    isCheckingAppUpdate = false,
-                    availableAppUpdate = result.getOrNull(),
-                    hasCheckedAppUpdate = result.isSuccess,
-                    appUpdateErrorGuidance = result.exceptionOrNull()?.let { error ->
-                        error.message ?: "No se pudo consultar GitHub Releases."
-                    },
-                    feedbackMessage = result.exceptionOrNull()?.let { error ->
-                        error.message ?: "No se pudo comprobar la actualización de Plexoh."
-                    }
-                )
+            try {
+                val result = appUpdateManager.checkForUpdate()
+                val update = result.getOrNull()
+                if (update != null) {
+                    preferences.setLastNotifiedAppVersion(update.versionName)
+                    preferences.setPendingAppUpdateToastVersion("")
+                }
+                _uiState.update {
+                    it.copy(
+                        availableAppUpdate = update,
+                        hasCheckedAppUpdate = result.isSuccess,
+                        appUpdateErrorGuidance = result.exceptionOrNull()?.let { error ->
+                            error.message ?: "No se pudo consultar GitHub Releases."
+                        },
+                        feedbackMessage = result.exceptionOrNull()?.let { error ->
+                            error.message ?: "No se pudo comprobar la actualización de Plexoh."
+                        }
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(isCheckingAppUpdate = false) }
             }
         }
     }
@@ -496,6 +509,34 @@ class SettingsViewModel @Inject constructor(
                     it.copy(feedbackMessage = error.message ?: "No se pudo limpiar el historial")
                 }
             }
+    }
+
+    fun setGithubDiagnosticToken(token: String) = preferences.setGithubDiagnosticToken(token)
+
+    fun reportDiagnosticIssueToGitHub(issue: DiagnosticIssueReport) {
+        if (_uiState.value.isSendingDiagnosticIssue) return
+        val token = preferences.state.value.githubDiagnosticToken
+        if (token.isBlank()) {
+            _uiState.update { it.copy(feedbackMessage = "Configura tu Token de GitHub en Diagnóstico para enviar reportes.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSendingDiagnosticIssue = true, feedbackMessage = null) }
+            try {
+                val result = issueReporter.sendIssueToGitHub(issue, token)
+                result.fold(
+                    onSuccess = { issueUrl ->
+                        diagnosticLogger.removeIssue(issue.id)
+                        _uiState.update { it.copy(feedbackMessage = "Issue creado en GitHub: $issueUrl") }
+                    },
+                    onFailure = { err ->
+                        _uiState.update { it.copy(feedbackMessage = err.message ?: "No se pudo crear el Issue en GitHub.") }
+                    }
+                )
+            } finally {
+                _uiState.update { it.copy(isSendingDiagnosticIssue = false) }
+            }
+        }
     }
 
     fun notifyFeedback(message: String) {

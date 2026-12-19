@@ -76,6 +76,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
                 lastDownloadError = resOrError.getOrNull() ?: resOrError.exceptionOrNull()?.message ?: "Unknown error"
             }
         }
+        ffmpegBridge.reportDiagnosticError("KaraokeONNX", "Falló la descarga del modelo ONNX: $lastDownloadError", RuntimeException(lastDownloadError))
         null
     }
 
@@ -121,6 +122,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
                 }
             }.onFailure { e ->
                 fallbackReason = e.message ?: e.javaClass.simpleName
+                ffmpegBridge.reportDiagnosticError("KaraokeONNX", "Error ejecutando ONNX Runtime", e)
             }
         } else {
             fallbackReason = lastDownloadError

@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.cdgapp.plexoh.data.preferences.PlexohPreferences
 import com.cdgapp.plexoh.ui.navigation.PlexohApp
 import com.cdgapp.plexoh.ui.state.PlexohActivityCoordinator
 import com.cdgapp.plexoh.ui.theme.PlexohTheme
@@ -26,6 +27,9 @@ class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var activityCoordinator: PlexohActivityCoordinator
+
+    @Inject
+    lateinit var preferences: PlexohPreferences
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +77,22 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         activityCoordinator.onAppForegrounded()
+        checkPendingAppUpdateToast()
+    }
+
+    private fun checkPendingAppUpdateToast() {
+        val pendingVersion = preferences.state.value.pendingAppUpdateToastVersion
+        if (pendingVersion.isNotBlank()) {
+            val comparison = com.cdgapp.plexoh.data.update.AppReleaseVersion.compare(pendingVersion, BuildConfig.VERSION_NAME) ?: 0
+            if (comparison > 0) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Nueva versión de Plexoh (v$pendingVersion) disponible en Ajustes",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+            preferences.setPendingAppUpdateToastVersion("")
+        }
     }
 
     override fun onStop() {

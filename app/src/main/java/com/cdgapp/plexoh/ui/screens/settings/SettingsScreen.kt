@@ -442,8 +442,10 @@ fun SettingsScreen(
                                     color = PlexohColors.ElectricCyan
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
+                                Text("Buscando actualizaciones...")
+                            } else {
+                                Text("Buscar actualización de Plexoh")
                             }
-                            Text("Buscar actualización de Plexoh")
                         }
                     }
                 }
@@ -1089,6 +1091,101 @@ fun SettingsScreen(
                             }
                             TextButton(onClick = viewModel::clearDiagnosticLog) {
                                 Text("Limpiar", color = PlexohColors.Error)
+                            }
+                        }
+
+                        HorizontalDivider(color = PlexohColors.BorderSubtle)
+
+                        OutlinedTextField(
+                            value = settings.githubDiagnosticToken,
+                            onValueChange = viewModel::setGithubDiagnosticToken,
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            label = { Text("GitHub Fine-grained PAT (Issues Write)") },
+                            placeholder = { Text("ghp_...") },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PlexohColors.ElectricCyan,
+                                unfocusedBorderColor = PlexohColors.BorderSubtle,
+                                focusedLabelColor = PlexohColors.ElectricCyan,
+                                unfocusedLabelColor = PlexohColors.TextSecondary,
+                                focusedTextColor = PlexohColors.TextPrimary,
+                                unfocusedTextColor = PlexohColors.TextPrimary
+                            )
+                        )
+
+                        val pendingIssues by viewModel.pendingDiagnosticIssues.collectAsStateWithLifecycle()
+                        if (pendingIssues.isNotEmpty()) {
+                            Text(
+                                text = "Incidentes recientes (${pendingIssues.size}):",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PlexohColors.ElectricCyan
+                            )
+                            pendingIssues.take(5).forEach { issue ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = PlexohColors.SurfaceElevated,
+                                    border = BorderStroke(1.dp, PlexohColors.BorderSubtle),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = issue.source,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = PlexohColors.ElectricCyan
+                                            )
+                                            Text(
+                                                text = issue.timestamp,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = PlexohColors.TextSecondary
+                                            )
+                                        }
+                                        Text(
+                                            text = issue.exactLocation,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = PlexohColors.Error
+                                        )
+                                        Text(
+                                            text = issue.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = PlexohColors.TextSecondary,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Button(
+                                            onClick = { viewModel.reportDiagnosticIssueToGitHub(issue) },
+                                            enabled = !uiState.isSendingDiagnosticIssue,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = PlexohColors.ElectricCyan,
+                                                contentColor = PlexohColors.OnCyan
+                                            )
+                                        ) {
+                                            if (uiState.isSendingDiagnosticIssue) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = PlexohColors.OnCyan
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Enviando...")
+                                            } else {
+                                                Text("Reportar a GitHub", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

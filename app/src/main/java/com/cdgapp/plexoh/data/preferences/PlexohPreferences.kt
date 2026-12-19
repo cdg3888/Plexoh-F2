@@ -53,7 +53,11 @@ data class PlexohSettingsState(
     val downloadsTreeUri: String = "",
     val audioTrimEngine: AudioTrimEnginePreference = AudioTrimEnginePreference.AUTO,
     val videoTrimEngine: VideoTrimEnginePreference = VideoTrimEnginePreference.AUTO,
-    val trimAutoFallbackEnabled: Boolean = true
+    val trimAutoFallbackEnabled: Boolean = true,
+    val lastNotifiedAppVersion: String = "",
+    val lastAppUpdateCheckMillis: Long = 0L,
+    val pendingAppUpdateToastVersion: String = "",
+    val githubDiagnosticToken: String = ""
 )
 
 @Singleton
@@ -259,6 +263,29 @@ class PlexohPreferences @Inject constructor(
         it.copy(trimAutoFallbackEnabled = enabled)
     }
 
+    fun setLastNotifiedAppVersion(version: String) = update {
+        val clean = version.trim()
+        prefs.edit().putString(KEY_LAST_NOTIFIED_APP_VERSION, clean).apply()
+        it.copy(lastNotifiedAppVersion = clean)
+    }
+
+    fun recordAppUpdateCheckTimestamp(timestampMillis: Long = System.currentTimeMillis()) = update {
+        prefs.edit().putLong(KEY_LAST_APP_UPDATE_CHECK_MILLIS, timestampMillis).apply()
+        it.copy(lastAppUpdateCheckMillis = timestampMillis)
+    }
+
+    fun setPendingAppUpdateToastVersion(version: String) = update {
+        val clean = version.trim()
+        prefs.edit().putString(KEY_PENDING_APP_UPDATE_TOAST_VERSION, clean).apply()
+        it.copy(pendingAppUpdateToastVersion = clean)
+    }
+
+    fun setGithubDiagnosticToken(token: String) = update {
+        val clean = token.trim()
+        prefs.edit().putString(KEY_GITHUB_DIAGNOSTIC_TOKEN, clean).apply()
+        it.copy(githubDiagnosticToken = clean)
+    }
+
     fun getMusicSearchHistory(): List<String> = runCatching {
         val raw = prefs.getString(KEY_MUSIC_SEARCH_HISTORY, null) ?: return@runCatching emptyList()
         val json = JSONArray(raw)
@@ -443,7 +470,11 @@ class PlexohPreferences @Inject constructor(
             downloadsTreeUri = prefs.getString(KEY_DOWNLOADS_TREE_URI, "") ?: "",
             audioTrimEngine = audioTrimEngine,
             videoTrimEngine = videoTrimEngine,
-            trimAutoFallbackEnabled = prefs.getBoolean(KEY_TRIM_AUTO_FALLBACK, true)
+            trimAutoFallbackEnabled = prefs.getBoolean(KEY_TRIM_AUTO_FALLBACK, true),
+            lastNotifiedAppVersion = prefs.getString(KEY_LAST_NOTIFIED_APP_VERSION, "") ?: "",
+            lastAppUpdateCheckMillis = prefs.getLong(KEY_LAST_APP_UPDATE_CHECK_MILLIS, 0L),
+            pendingAppUpdateToastVersion = prefs.getString(KEY_PENDING_APP_UPDATE_TOAST_VERSION, "") ?: "",
+            githubDiagnosticToken = prefs.getString(KEY_GITHUB_DIAGNOSTIC_TOKEN, "") ?: ""
         )
     }
 
@@ -495,6 +526,10 @@ class PlexohPreferences @Inject constructor(
         private const val KEY_AUDIO_TRIM_ENGINE = "audio_trim_engine"
         private const val KEY_VIDEO_TRIM_ENGINE = "video_trim_engine"
         private const val KEY_TRIM_AUTO_FALLBACK = "trim_auto_fallback"
+        private const val KEY_LAST_NOTIFIED_APP_VERSION = "last_notified_app_version"
+        private const val KEY_LAST_APP_UPDATE_CHECK_MILLIS = "last_app_update_check_millis"
+        private const val KEY_PENDING_APP_UPDATE_TOAST_VERSION = "pending_app_update_toast_version"
+        private const val KEY_GITHUB_DIAGNOSTIC_TOKEN = "github_diagnostic_token"
         private const val KEY_DOMAIN_PREFIX = "domain_direct_download_"
     }
 }

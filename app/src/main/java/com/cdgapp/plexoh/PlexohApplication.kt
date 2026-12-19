@@ -69,6 +69,7 @@ class PlexohApplication : Application(), Configuration.Provider, ImageLoaderFact
         // Touch Shield provider early so persisted AdGuard DoH mode applies before network warm-ups.
         shieldFilterProvider.shieldConfig.value
         libraryUpdateManager.ensureScheduledInterval()
+        com.cdgapp.plexoh.data.worker.AppUpdateCheckWorker.schedulePeriodicCheck(androidx.work.WorkManager.getInstance(this))
         diagnosticLogger.installCrashHandler()
         warmUpYouTubeHubAsync()
     }

@@ -8,6 +8,7 @@ interface FfmpegBridge {
     suspend fun executeCommand(command: List<String>): FfmpegExecResult
     fun getNativeLibraryDir(): String
     fun getCacheDir(): File
+    fun reportDiagnosticError(source: String, message: String, error: Throwable?) {}
 }
 
 interface MediaDownloaderBridge {
