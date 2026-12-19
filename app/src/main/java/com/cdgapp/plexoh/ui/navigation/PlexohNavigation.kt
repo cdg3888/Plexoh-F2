@@ -651,7 +651,11 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                             )
                                         )
                                         .build()
-                                    androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
+                                    androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+                                        "plexoh_karaoke_active_job",
+                                        androidx.work.ExistingWorkPolicy.REPLACE,
+                                        workRequest
+                                    )
                                     scope.launch {
                                         snackbarHostState.showSnackbar("Procesando Instrumental (${format.uppercase()}) en segundo plano...")
                                     }
@@ -667,7 +671,11 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                             )
                                         )
                                         .build()
-                                    androidx.work.WorkManager.getInstance(context).enqueue(workRequest)
+                                    androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
+                                        "plexoh_karaoke_active_job",
+                                        androidx.work.ExistingWorkPolicy.REPLACE,
+                                        workRequest
+                                    )
                                     scope.launch {
                                         snackbarHostState.showSnackbar("Procesando Video Karaoke en segundo plano...")
                                     }

@@ -758,7 +758,7 @@ class RoomLibraryRepository @Inject constructor(
                 val ext = entity.format.trim().lowercase(Locale.US)
                 val isImage = entity.resolution.equals("IMG", ignoreCase = true) ||
                     ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
-                if (category == MediaCategory.AUDIO || isImage) continue
+                if (isImage) continue
 
                 val localPath = entity.localFilePath?.trim().orEmpty()
                 if (!checkLocalFileExists(localPath)) continue

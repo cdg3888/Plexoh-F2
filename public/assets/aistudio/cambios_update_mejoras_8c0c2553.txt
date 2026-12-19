@@ -1,0 +1,158 @@
+================================================================================
+EXPEDIENTE TÉCNICO INTEGRAL Y PROMPT MAESTRO UNIFICADO — PLEXOH-F1 (v6.0)
+Repositorio: https://github.com/gdavcris-a11y/Plexoh-F1 (Rama única: main)
+Fecha de corte: 19 de diciembre de 2026
+================================================================================
+
+--------------------------------------------------------------------------------
+SECCIÓN 1: REGLAS DE ARQUITECTURA E INGENIERÍA (OBLIGATORIAS)
+--------------------------------------------------------------------------------
+1. Compilación exclusivamente en GitHub Actions: Prohibido ejecutar ./gradlew o
+   compilaciones locales. Todo build y test corre en:
+   .github/workflows/Apk Debug Release & Test.yml
+2. Estándares de calidad: Código Kotlin limpio cumpliendo Detekt
+   (config/detekt/detekt.yml), Ktlint y arquitectura MVVM + Hilt DI.
+3. Módulos del proyecto:
+   - :app (compileSdk = 35, minSdk = 24, Java 17): Jetpack Compose, Media3
+     (ExoPlayer + SimpleCache), LibVLC (SmartPlayerStrategy), NewPipeExtractor,
+     youtubedl-android + FFmpeg, Google Cast SDK + servidor DLNA/LAN propio
+     (LanMediaServer + LocalStreamHeaderProxy), Bloqueador de anuncios/rastreadores
+     con DoH (RealShieldFilterProvider + AdGuardDohResolver), Room DB (esquema v8)
+     y WorkManager (HiltWorkerFactory).
+   - :karaoke-studio (compileSdk = 35, minSdk = 24, Java 17): Separación de pistas
+     Vocal/Instrumental mediante ONNX Runtime Android 1.19.2 (MDX-Net), STFT/iSTFT
+     con Bluestein FFT (MdxNetAudioProcessor) y puente FFmpeg (FfmpegBridge).
+4. Restricciones funcionales críticas:
+   - La campana de notificaciones de HomeScreen está reservada EXCLUSIVAMENTE para
+     la cola de descargas compartidas (CaptureQueue).
+   - ConcurrencyAndUpdaterTest.kt valida que SUPPORTED_ABIS rechace armeabi-v7a
+     cuando solo existe asset arm64-v8a.
+   - githubDiagnosticToken nunca debe incluirse en PlexohPreferences.exportSettingsJson().
+
+--------------------------------------------------------------------------------
+SECCIÓN 2: ESTADO CONSOLIDADO DE MÓDULOS YA INTEGRADOS EN MAIN
+--------------------------------------------------------------------------------
+[OK] 1. CI/CD Workflow (.github/workflows/Apk Debug Release & Test.yml):
+        Eliminado ABI_FLAG en "Compilar APKs Debug" para que splits.abi genere
+        y suba correctamente los artefactos debug-assets/*.apk.
+[OK] 2. Actualizaciones Automáticas y Manuales:
+        Botón manual con spinner en Ajustes + AppUpdateCheckWorker cada 3 días +
+        notificación local (.setContentTitle) y Toast al iniciar MainActivity.
+[OK] 3. Diagnóstico Forense + GitHub Issues:
+        DiagnosticLogger captura Archivo.kt:línea (método), RAM/SDK, crash handler
+        síncrono y envío de Issues con 1 clic (GitHubIssueReporter).
+[OK] 4. Chromecast HLS (.m3u8) y Cookies:
+        GoogleDlnaScreencastProvider.kt configura HlsSegmentFormat.TS y
+        HlsVideoSegmentFormat.FMP4, e inyecta cookies de CookieManager.
+
+--------------------------------------------------------------------------------
+SECCIÓN 3: DIAGNÓSTICO DE FALLOS REALES DETECTADOS EN DISPOSITIVO (A CORREGIR)
+--------------------------------------------------------------------------------
+[BUG 1] Crash Nativo en Navegador al abrir <select> (Log 17:48:32 y 17:51:36):
+        Caused by: android.content.res.Resources$NotFoundException: Resource ID #0x7f05000b
+        at leakcanary.RootViewWatcher$listener$1.onRootViewAdded(RootViewWatcher.kt:53)
+        at org.chromium.content.browser.input.SelectPopup.show(...)
+        -> LeakCanary (app/build.gradle.kts:249) intercepta diálogos nativos de
+           SystemWebView y tumba toda la app en el hilo main.
+
+[BUG 2] Bloqueo Anti-Bot YouTube en NewPipe (NewPipeMediaEngine.kt:1191 y 1882):
+        SignInConfirmNotBotException ("Sign in to confirm that you're not a bot")
+        -> extractNewPipePlaybackSources (línea 1191) no verifica isAntiBotCooldownActive()
+           ni llama a markAntiBotBlocked() al fallar.
+        -> downloadMedia (línea 1882) aborta la descarga en lugar de hacer fallback
+           automático a YoutubeDLMediaEngine (yt-dlp) con cookies.
+
+[BUG 3] Doble comprobación de actualización de yt-dlp (YtDlpEngineInitializer.kt:82):
+        -> Ejecuta dos veces consecutivas la verificación en el mismo arranque.
+
+[BUG 4] YouTube Hub y Shorts se agotan y tardan en cargar (NewPipeMediaEngine.kt + ShortsViewModel.kt):
+        -> Tope rígido de 60 ítems en fetchYouTubeHubCategory, uso prematuro del
+           subproceso lento yt-dlp, y falta de encadenamiento automático de
+           ShortPlaybackSources.relatedItems + precarga N+1/N+2.
+
+[BUG 5] Chromecast reproduce solo audio sin video en archivos locales (DlnaCompatibilityTranscoder.kt):
+        -> runTranscode ejecuta libffmpeg.so sin inicializar FFmpeg ni configurar
+           LD_LIBRARY_PATH, fallando silenciosamente y enviando HEVC/MKV sin convertir.
+
+[BUG 6] Karaoke Studio en bucle infinito en segundo plano (KaraokeStudioWorker.kt):
+        -> WorkManager re-encola el trabajo en bucle (5+ instancias) al salir de la app
+           o producirse un error/cancelación.
+
+[BUG 7] Pantalla Completa Horizontal y Audio Fantasma al salir/cambiar video:
+        -> Al rotar a horizontal o salir de fullscreen se recrea el surface o queda un
+           Player previo activo reproduciendo a volumen 1.0f.
+
+[BUG 8] Navegador recarga la página sola al volver del Sniffer (PlexohWebView.kt):
+        -> DisposableEffect destruye el WebView al cambiar de pestaña y recarga la URL.
+
+[BUG 9] AdGuard DoH deja pasar NXDOMAIN y Biblioteca omite carátulas de audio:
+        -> AdGuardDohResolver.parseDnsAResponse no trata RCODE = 3 (NXDOMAIN) como
+           bloqueado; PlexohWebView salta DoH en fetch/XHR de terceros en modo Balanceado;
+           RoomLibraryRepository.regenerateThumbnails omite MediaCategory.AUDIO.
+
+================================================================================
+SECCIÓN 4: PROMPT MAESTRO UNIFICADO (COPIAR Y PEGAR EN EL AGENTE DE CÓDIGO)
+================================================================================
+
+Actúa como un Arquitecto Senior de Android (Kotlin, Jetpack Compose, Media3, LibVLC, NewPipeExtractor, Google Cast, WorkManager, OkHttp DoH, FFmpeg y ONNX Runtime).
+
+**REGLA ESTRICTA:** No ejecutes compilaciones locales ni comandos de Gradle (`./gradlew`), ya que la compilación y los tests se delegan exclusivamente a GitHub Actions. Realiza cambios estructurales limpios y definitivos (sin parches superficiales) sobre `Plexoh-F1` respetando Detekt, Ktlint y MVVM + Hilt.
+
+---
+
+### 1. Eliminar Crash Nativo de `SelectPopup` + `LeakCanary` (`app/build.gradle.kts`)
+- En `app/build.gradle.kts` (línea 249), elimina `debugImplementation("com.squareup.leakcanary:leakcanary-android:2.14")` para evitar que `leakcanary.RootViewWatcher` lance `Resources$NotFoundException` y cierre la app en `main` cada vez que Chromium `WebView` abre un diálogo nativo `<select>` (`SelectPopup.show`).
+
+### 2. Blindar `NewPipeMediaEngine.kt` y `YtDlpEngineInitializer.kt` contra Anti-Bot y Doble Update
+- **En `app/src/main/java/com/cdgapp/plexoh/data/engines/newpipe/NewPipeMediaEngine.kt`:**
+  - En `extractNewPipePlaybackSources(...)` (línea 1191): verifica `if (isAntiBotCooldownActive())` antes de invocar `StreamInfo.getInfo(...)`, y cuando captures `SignInConfirmNotBotException`, llama a `markAntiBotBlocked()` para saltar de inmediato a `YouTubeWebSnifferBridge` / `yt-dlp` sin sufrir timeouts repetidos.
+  - En `downloadMedia(...)` (línea 1882): si NewPipe falla con `SignInConfirmNotBotException` (o bloqueo HTTP 403/429), delega automáticamente la descarga a `mediaProcessorEngine` (`YoutubeDLMediaEngine`) usando las cookies exportadas de `cookieManager` en lugar de abortar la descarga con error.
+- **En `app/src/main/java/com/cdgapp/plexoh/data/engines/ytdlp/YtDlpEngineInitializer.kt` (línea 82):**
+  - Agrega `@Volatile private var updateCheckedInSession = false` dentro del `Mutex` de actualización para que no se ejecute dos veces consecutivas en el mismo arranque.
+
+### 3. Llevar YouTube Hub y Shorts a Nivel Comercial (Estilo Flow / NewPipe)
+- **En `NewPipeMediaEngine.kt`:**
+  - Elimina el tope de 60 ítems en `fetchYouTubeHubCategory` (líneas 441-457) y prioriza `fetchShortsViaInnerTubeSearch` + `fetchShortsViaWebShortsPage()` antes de usar `fetchShortsViaYtDlp` (deja `yt-dlp` solo como último recurso).
+  - Agrega `suspend fun fetchRelatedRecommendations(seedItems: List<ShortVideoItem>, filterShorts: Boolean, excludeUrls: Set<String>): Result<List<ShortVideoItem>>` que extraiga los `relatedItems` cacheados de los últimos videos vistos o consulte InnerTube/NewPipe por autor/palabras clave limpias del título, devolviendo siempre 12–20 ítems nuevos deduplicados.
+- **En `ShortsViewModel.kt`, `ShortsScreen.kt` y `YouTubeHubMiniBar.kt`:**
+  - En `ShortsViewModel.loadNextPage()`: mantén `watchedHistorySeeds` y acumula `sources.relatedItems` al reproducir; si `nextPageToken == null` o devuelve menos de 4 ítems nuevos tras deduplicar, invoca automáticamente `newPipeMediaEngine.fetchRelatedRecommendations(...)` para que el feed de Shorts y YouTube Hub nunca se acabe.
+  - Al reproducir el índice `currentIndex`, pre-resuelve en segundo plano (`Semaphore(2)`) `items.getOrNull(currentIndex + 1)` y `items.getOrNull(currentIndex + 2)` con `resolveShortPlaybackSources(...)` y regístralos en `youTubeHubPlaybackManager.preload(...)` para eliminar pausas entre videos.
+  - Añade chips dinámicos estilo Flow (`"Para ti"`, `"En vivo"`, `"Música"` y `"Más de ${currentAuthor}"` cuando haya autor activo).
+  - En `YouTubeHubMiniBar.kt`: añade una barra de progreso (`LinearProgressIndicator`) conectada a `positionMillis / durationMillis` y un botón de **Siguiente (`Icons.Rounded.SkipNext`)** junto a Play/Pause.
+• En ShortsScreen.kt: asegura que al transmitir a Chromecast desde CastPickerSheet se elija siempre una variante muxed (!it.videoOnly) con pairedAudioUrl = null.
+
+4. Reparar Transcodificación Local de Chromecast (DlnaCompatibilityTranscoder.kt)
+
+• En app/src/main/java/com/cdgapp/plexoh/data/cast/DlnaCompatibilityTranscoder.kt:
+	• En runTranscode(...), inicializa runCatching { com.yausername.youtubedl_android.YoutubeDL.getInstance().init(context) } y runCatching { com.yausername.ffmpeg.FFmpeg.getInstance().init(context) }.
+	• Configura pb.environment()["LD_LIBRARY_PATH"] usando com.cdgapp.plexoh.data.engines.ytdlp.YtDlpDownloadPolicy.buildProcessLibraryPath(nativeLibraryDir, context.noBackupFilesDir).joinToString(":") y pb.environment()["TMPDIR"] = context.cacheDir.absolutePath.
+	• Guarda @Volatile private var activeProcess: Process? = null para destruirlo (activeProcess?.destroyForcibly()) si se cancela el Cast, consume process.inputStream.bufferedReader().use { it.readText() } antes de process.waitFor(), y registra cualquier fallo en DiagnosticLogger.record("CastTranscoder", ...).
+
+5. Eliminar Bucle Infinito en Segundo Plano de Karaoke Studio (KaraokeStudioWorker.kt)
+
+• En karaoke-studio/:
+	• Inspecciona dónde se encola KaraokeStudioWorker y garantiza el uso de enqueueUniqueWork("plexoh_karaoke_active_job", ExistingWorkPolicy.REPLACE, request) (o KEEP si ya está RUNNING para la misma pista), evitando múltiples workers concurrentes.
+	• En KaraokeStudioWorker.doWork():
+		• Activa setForeground(...) con ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC desde el inicio.
+		• Si isStopped es verdadero o se lanza CancellationException, limpia archivos temporales y retorna Result.failure() (nunca Result.retry()).
+		• Limita runAttemptCount: si runAttemptCount >= 1 tras un fallo de ONNX/FFmpeg, registra en reportDiagnosticError(...) y retorna Result.failure() para cortar cualquier bucle infinito de reintentos.
+
+6. Corregir Pantalla Completa Horizontal y Audio Fantasma (AndroidManifest.xml, MainActivity.kt y Reproductor)
+
+• Verifica en AndroidManifest.xml que MainActivity tenga android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" para evitar que Android destruya la Activity al girar a horizontal.
+• Inspecciona el reproductor de video en app/src/main/java/com/cdgapp/plexoh/ui/screens/player/ (y componentes asociados):
+	• Usa ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE + WindowInsetsControllerCompat (hide(WindowInsetsCompat.Type.systemBars())) al entrar en pantalla completa, y restaura ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED + show(systemBars()) al salir (también en DisposableEffect onDispose).
+	• Mantén una única instancia de Player compartida entre modo normal y pantalla completa (usando key(...) estable, sin crear un segundo ExoPlayer/LibVLC), y asegura que al cambiar de video o salir del reproductor se ejecute stop() + clearMediaItems() + release() antes de iniciar otro stream, preservando el volumen/silencio actual.
+
+7. Evitar Recarga Automática del Navegador al Volver del Sniffer (PlexohWebView.kt y BrowserScreen.kt)
+
+• Retén la instancia de WebView dentro de PlexohWebViewController (asociado al ciclo de vida del BrowserViewModel / pestaña activa) en lugar de destruirla cada vez que se navega temporalmente a otra pantalla como el Sniffer.
+• Al salir temporalmente de la pantalla del navegador, llama solo a webView.onPause(), y al volver reanuda con webView.onResume() sin volver a ejecutar loadUrl(targetUrl) si webView.url ya coincide con la página cargada. Destruye el WebView únicamente cuando el usuario cierre la pestaña o se limpie el BrowserViewModel (onCleared()).
+
+8. AdGuard DoH (NXDOMAIN + Deduplicación) y Carátulas de Audio
+
+• En AdGuardDohResolver.kt: marca rcode == 3 (NXDOMAIN) como isBlocked = true en parseDnsAResponse y deduplica consultas concurrentes in-flight con CompletableFuture.
+• En PlexohWebView.kt (shouldInterceptRequest): evalúa isHostBlockedByDoh también en peticiones fetch/XHR de terceros cuando dohMode == ShieldDohMode.ADGUARD_DOH, registrando recordBlockedEvent(BlockReason.TRACKER, reqUrl).
+• En VideoThumbnailExtractor.kt y RoomLibraryRepository.kt: drena process.inputStream antes de waitFor() en FFmpeg, implementa extractBestThumbnailFromAudio (embeddedPicture + fallback FFmpeg) e incluye MediaCategory.AUDIO dentro de regenerateThumbnails.
+
+• 

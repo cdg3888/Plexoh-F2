@@ -279,6 +279,7 @@ object VideoThumbnailExtractor {
 
         return try {
             val process = pb.start()
+            val logOutput = process.inputStream.bufferedReader().use { it.readText() }
             val exitCode = process.waitFor()
             if (exitCode == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
                 thumbFile.absolutePath
@@ -294,6 +295,7 @@ object VideoThumbnailExtractor {
                 val audioPb = ProcessBuilder(audioCommand).redirectErrorStream(true)
                 audioPb.environment().put("LD_LIBRARY_PATH", pb.environment()["LD_LIBRARY_PATH"].orEmpty())
                 val audioProcess = audioPb.start()
+                val audioLog = audioProcess.inputStream.bufferedReader().use { it.readText() }
                 val audioExit = audioProcess.waitFor()
                 if (audioExit == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
                     thumbFile.absolutePath

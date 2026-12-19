@@ -5,14 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+
 import com.cdgapp.plexoh.karaoke.data.ai.OnnxStemSeparatorEngine
 import com.cdgapp.plexoh.karaoke.domain.contracts.LibraryIndexerBridge
 import dagger.hilt.EntryPoint
@@ -20,6 +23,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -42,13 +46,19 @@ class KaraokeStudioWorker(
         val title = inputData.getString(KEY_TITLE)?.trim()?.ifBlank { "Audio Local" } ?: "Audio Local"
 
         val notifId = (System.currentTimeMillis() % 100000).toInt() + 4000
-        showProgressNotification(
-            notifId = notifId,
-            title = if (outputType == "karaoke_video") "Creando Video Karaoke" else "Extrayendo Instrumental (${format.uppercase()})",
-            text = "Procesando: $title",
-            indeterminate = true,
-            ongoing = true
-        )
+        val notificationTitle = if (outputType == "karaoke_video") "Creando Video Karaoke" else "Extrayendo Instrumental (${format.uppercase()})"
+        val notificationText = "Procesando: $title"
+
+        try {
+            val foregroundInfo = createForegroundInfo(notifId, notificationTitle, notificationText)
+            setForeground(foregroundInfo)
+        } catch (_: Exception) {
+            // Ignorar si falla foreground start en ciertas versiones
+        }
+
+        if (isStopped) {
+            return@withContext Result.failure()
+        }
 
         val entryPoint = EntryPointAccessors.fromApplication(
             applicationContext,
@@ -58,6 +68,9 @@ class KaraokeStudioWorker(
         val indexer = entryPoint.libraryIndexerBridge()
 
         var tempCopiedInput: File? = null
+        var tempOutputFile: File? = null
+        var tempInst: File? = null
+
         try {
             val srcExt = rawInputPath.substringAfterLast('.', "").takeIf { it.isNotBlank() && it.length <= 8 } ?: "dat"
             val tempIn = File(applicationContext.cacheDir, "karaoke_in_${System.currentTimeMillis()}.$srcExt")
@@ -72,7 +85,7 @@ class KaraokeStudioWorker(
                     srcFile.copyTo(tempIn, overwrite = true)
                 }
             }
-            if (!tempIn.exists() || tempIn.length() == 0L) {
+            if (!tempIn.exists() || tempIn.length() == 0L || isStopped) {
                 showProgressNotification(notifId, "Error en Estudio Karaoke", "No se pudo leer el archivo seleccionado.", false, false)
                 return@withContext Result.failure()
             }
@@ -87,17 +100,16 @@ class KaraokeStudioWorker(
             } else {
                 "$safeTitle + instr.$ext"
             }
-            val tempOutputFile = File(applicationContext.cacheDir, "karaoke_proc_${System.currentTimeMillis()}.$ext")
+            tempOutputFile = File(applicationContext.cacheDir, "karaoke_proc_${System.currentTimeMillis()}.$ext")
 
             var lastErrorOutput = ""
             val success = if (outputType == "karaoke_video") {
-                val tempInst = File(applicationContext.cacheDir, "temp_inst_${System.currentTimeMillis()}.wav")
+                tempInst = File(applicationContext.cacheDir, "temp_inst_${System.currentTimeMillis()}.wav")
                 val sepRes = engine.separateStems(resolvedInputPath, tempInst, "wav")
                 lastErrorOutput = sepRes.output
-                if (sepRes.success) {
+                if (sepRes.success && !isStopped) {
                     val vidRes = engine.createKaraokeVideo(resolvedInputPath, tempInst.absolutePath, tempOutputFile)
                     lastErrorOutput = vidRes.output
-                    tempInst.delete()
                     vidRes.success
                 } else {
                     false
@@ -108,9 +120,13 @@ class KaraokeStudioWorker(
                 sepRes.success
             }
 
-            if (success && tempOutputFile.exists() && tempOutputFile.length() > 0L) {
-                val publishedFile = publishToPublicDownloads(applicationContext, tempOutputFile, subfolderName, finalFileName)
-                tempOutputFile.delete()
+            if (isStopped) {
+                return@withContext Result.failure()
+            }
+
+            if (success && tempOutputFile != null && tempOutputFile!!.exists() && tempOutputFile!!.length() > 0L) {
+                val publishedFile = publishToPublicDownloads(applicationContext, tempOutputFile!!, subfolderName, finalFileName)
+                tempOutputFile?.delete()
 
                 val displayTitle = if (outputType == "karaoke_video") {
                     "$safeTitle + karaoke"
@@ -132,8 +148,9 @@ class KaraokeStudioWorker(
                 )
                 Result.success(workDataOf(KEY_OUTPUT_PATH to publishedFile.absolutePath))
             } else {
-                tempOutputFile.delete()
+                tempOutputFile?.delete()
                 val errorDetail = lastErrorOutput.trim().lines().filter { it.isNotBlank() }.takeLast(2).joinToString(" | ").ifBlank { "Verifique FFmpeg/códec." }
+                android.util.Log.e("KaraokeWorker", "Falló procesamiento de karaoke/instrumental: $errorDetail (intentos: $runAttemptCount)")
                 showProgressNotification(
                     notifId = notifId,
                     title = "Falló el proceso de Karaoke",
@@ -143,7 +160,13 @@ class KaraokeStudioWorker(
                 )
                 Result.failure()
             }
+        } catch (ce: CancellationException) {
+            tempOutputFile?.delete()
+            tempCopiedInput?.delete()
+            Result.failure()
         } catch (e: Exception) {
+            tempOutputFile?.delete()
+            android.util.Log.e("KaraokeWorker", "Excepción crítica en KaraokeStudioWorker", e)
             showProgressNotification(
                 notifId = notifId,
                 title = "Error en Estudio Karaoke",
@@ -154,6 +177,36 @@ class KaraokeStudioWorker(
             Result.failure()
         } finally {
             tempCopiedInput?.delete()
+            tempInst?.delete()
+        }
+    }
+
+    private fun createForegroundInfo(notifId: Int, title: String, text: String): ForegroundInfo {
+        createChannelIfNeeded()
+        val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOngoing(true)
+            .setProgress(0, 0, true)
+
+        val notification = builder.build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(notifId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(notifId, notification)
+        }
+    }
+
+    private fun createChannelIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Estudio Karaoke e Instrumental",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            manager.createNotificationChannel(channel)
         }
     }
 
@@ -170,14 +223,7 @@ class KaraokeStudioWorker(
             return
         }
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Estudio Karaoke e Instrumental",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            manager.createNotificationChannel(channel)
-        }
+        createChannelIfNeeded()
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(title)
@@ -218,7 +264,6 @@ class KaraokeStudioWorker(
                     values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
                     resolver.update(uri, values, null, null)
                     
-                    // Resolve absolute path or return file representation pointing to the destination
                     val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subfolder)
                     return File(publicDir, targetFileName)
                 }.onFailure {

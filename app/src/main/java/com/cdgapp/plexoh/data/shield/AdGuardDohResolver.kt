@@ -5,6 +5,7 @@ import com.cdgapp.plexoh.domain.model.ShieldDohMode
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -22,7 +23,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Pure-OkHttp RFC 8484 DNS-over-HTTPS (DoH) resolver & domain-level ad blocker
- * targeting AdGuard DNS (https://dns.adguard-dns.com/dns-query) with in-memory TTL cache.
+ * targeting AdGuard DNS (https://dns.adguard-dns.com/dns-query) with in-memory TTL cache
+ * and concurrent in-flight deduplication.
  */
 @Singleton
 class AdGuardDohResolver @Inject constructor() : Dns {
@@ -37,6 +39,7 @@ class AdGuardDohResolver @Inject constructor() : Dns {
     private var dohMode: ShieldDohMode = ShieldDohMode.OFF
 
     private val cache = ConcurrentHashMap<String, CachedDnsResult>(512)
+    private val inFlightQueries = ConcurrentHashMap<String, CompletableFuture<CachedDnsResult?>>()
     private val queriesCount = AtomicInteger(0)
     private val blockedCount = AtomicInteger(0)
     private val _stats = MutableStateFlow(DohStats())
@@ -66,6 +69,7 @@ class AdGuardDohResolver @Inject constructor() : Dns {
         if (dohMode != mode) {
             dohMode = mode
             cache.clear()
+            inFlightQueries.clear()
         }
     }
 
@@ -93,7 +97,7 @@ class AdGuardDohResolver @Inject constructor() : Dns {
     }
 
     /**
-     * Checks via AdGuard DoH whether [host] resolves to a sinkhole IP (0.0.0.0 / ::) or NXDOMAIN.
+     * Checks via AdGuard DoH whether [host] resolves to a sinkhole IP, NXDOMAIN, or block rule.
      * Safe for WebView's background shouldInterceptRequest thread with short timeout + TTL caching.
      */
     fun isDomainBlockedByDoh(host: String?): Boolean {
@@ -115,30 +119,39 @@ class AdGuardDohResolver @Inject constructor() : Dns {
             cache.remove(cleanHost)
         }
 
-        val wireQuery = buildDnsAQuery(cleanHost) ?: return null
-        val request = Request.Builder()
-            .url(endpoint)
-            .post(wireQuery.toRequestBody(DNS_MESSAGE_MEDIA_TYPE))
-            .header("Accept", "application/dns-message")
-            .header("Content-Type", "application/dns-message")
-            .build()
+        val future = inFlightQueries.computeIfAbsent(cleanHost) { hostKey ->
+            CompletableFuture.supplyAsync({
+                val wireQuery = buildDnsAQuery(hostKey) ?: return@supplyAsync null
+                val request = Request.Builder()
+                    .url(endpoint)
+                    .post(wireQuery.toRequestBody(DNS_MESSAGE_MEDIA_TYPE))
+                    .header("Accept", "application/dns-message")
+                    .header("Content-Type", "application/dns-message")
+                    .build()
 
-        val result = runCatching {
-            dohTransportClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                val bytes = response.body?.bytes() ?: return@use null
-                parseDnsAResponse(bytes, now)
-            }
-        }.getOrNull() ?: return null
-
-        if (cache.size >= MAX_CACHE_ENTRIES) {
-            cache.clear()
+                runCatching {
+                    dohTransportClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@use null
+                        val bytes = response.body?.bytes() ?: return@use null
+                        parseDnsAResponse(bytes, System.currentTimeMillis())
+                    }
+                }.getOrNull()
+            }, java.util.concurrent.ForkJoinPool.commonPool())
         }
-        cache[cleanHost] = result
 
-        val q = queriesCount.incrementAndGet()
-        val b = if (result.isBlocked) blockedCount.incrementAndGet() else blockedCount.get()
-        _stats.update { DohStats(queriesResolved = q, domainsBlocked = b) }
+        val result = runCatching { future.get(3, TimeUnit.SECONDS) }.getOrNull()
+        inFlightQueries.remove(cleanHost, future)
+
+        if (result != null) {
+            if (cache.size >= MAX_CACHE_ENTRIES) {
+                cache.clear()
+            }
+            cache[cleanHost] = result
+
+            val q = queriesCount.incrementAndGet()
+            val b = if (result.isBlocked) blockedCount.incrementAndGet() else blockedCount.get()
+            _stats.update { DohStats(queriesResolved = q, domainsBlocked = b) }
+        }
         return result
     }
 
@@ -227,8 +240,8 @@ class AdGuardDohResolver @Inject constructor() : Dns {
             offset += rdLen
         }
 
-        // AdGuard DNS returns 0.0.0.0 / :: for blocked ad/tracker domains
-        val blocked = hasSinkholeIp || (rcode == 0 && anCount > 0 && addresses.isEmpty())
+        // AdGuard DNS returns 0.0.0.0 / :: or NXDOMAIN (rcode == 3) for blocked ad/tracker domains
+        val blocked = hasSinkholeIp || rcode == 3 || (rcode == 0 && anCount > 0 && addresses.isEmpty())
         val ttlMs = (if (blocked) minTtlSec.coerceAtLeast(120L) else minTtlSec) * 1000L
         return CachedDnsResult(
             addresses = addresses,

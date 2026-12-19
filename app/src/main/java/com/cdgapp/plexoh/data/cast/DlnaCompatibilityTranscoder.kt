@@ -5,6 +5,10 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.util.Log
+import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
+import com.cdgapp.plexoh.data.engines.ytdlp.YtDlpDownloadPolicy
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +16,9 @@ import kotlinx.coroutines.withContext
 
 internal object DlnaCompatibilityTranscoder {
     private const val TAG = "DlnaCompatTranscoder"
+
+    @Volatile
+    private var activeProcess: Process? = null
 
     suspend fun prepareCompatibleFile(context: Context, rawPath: String): String = withContext(Dispatchers.IO) {
         val uri = Uri.parse(rawPath)
@@ -57,6 +64,13 @@ internal object DlnaCompatibilityTranscoder {
         }
     }
 
+    fun cancelActiveTranscode() {
+        runCatching {
+            activeProcess?.destroyForcibly()
+            activeProcess = null
+        }
+    }
+
     private fun checkIfNeedsTranscode(file: File): Boolean {
         val extractor = MediaExtractor()
         return try {
@@ -90,9 +104,15 @@ internal object DlnaCompatibilityTranscoder {
     }
 
     private fun runTranscode(context: Context, inputFile: File, outputFile: File): Boolean {
+        runCatching { YoutubeDL.getInstance().init(context) }
+        runCatching { FFmpeg.getInstance().init(context) }
+
         val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
         val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
-        if (!ffmpegBin.isFile) return false
+        if (!ffmpegBin.isFile) {
+            DiagnosticLogger.record("CastTranscoder", "libffmpeg.so no encontrado en $nativeLibraryDir")
+            return false
+        }
 
         val command = listOf(
             ffmpegBin.absolutePath, "-y",
@@ -106,11 +126,27 @@ internal object DlnaCompatibilityTranscoder {
 
         return try {
             val pb = ProcessBuilder(command).redirectErrorStream(true)
+            val env = pb.environment()
+            val libPathList = YtDlpDownloadPolicy.buildProcessLibraryPath(nativeLibraryDir, context.noBackupFilesDir)
+            env["LD_LIBRARY_PATH"] = libPathList.joinToString(":")
+            env["TMPDIR"] = context.cacheDir.absolutePath
+
             val process = pb.start()
+            activeProcess = process
+
+            val outputLog = process.inputStream.bufferedReader().use { it.readText() }
             val exitCode = process.waitFor()
-            exitCode == 0 && outputFile.isFile && outputFile.length() > 0L
+            activeProcess = null
+
+            val success = exitCode == 0 && outputFile.isFile && outputFile.length() > 0L
+            if (!success) {
+                DiagnosticLogger.record("CastTranscoder", "Transcodificación falló exit=$exitCode out=${outputLog.take(300)}")
+            }
+            success
         } catch (e: Exception) {
+            activeProcess = null
             Log.w(TAG, "Transcode command failed: $command", e)
+            DiagnosticLogger.record("CastTranscoder", "Excepción en transcodificación", e)
             false
         }
     }
@@ -118,7 +154,7 @@ internal object DlnaCompatibilityTranscoder {
     private fun cleanOldCacheFiles(cacheDir: File) {
         runCatching {
             cacheDir.listFiles()?.forEach { file ->
-                if (file.name.startsWith("dlna_compat_") || file.name.startsWith("dlna_src_")) {
+                if (file.name.nameMatches("dlna_compat_") || file.name.nameMatches("dlna_src_")) {
                     val ageMs = System.currentTimeMillis() - file.lastModified()
                     if (ageMs > 24 * 3600 * 1000L || file.length() == 0L) {
                         runCatching { file.delete() }
@@ -133,4 +169,6 @@ internal object DlnaCompatibilityTranscoder {
             }
         }
     }
+
+    private fun String.nameMatches(prefix: String) = this.startsWith(prefix)
 }

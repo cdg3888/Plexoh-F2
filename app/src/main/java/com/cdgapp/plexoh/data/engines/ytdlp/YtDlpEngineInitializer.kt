@@ -50,6 +50,9 @@ class YtDlpEngineInitializer @Inject constructor(
     @Volatile
     private var initialized = false
 
+    @Volatile
+    private var updateCheckedInSession = false
+
     private val _versionName = MutableStateFlow<String?>(null)
     val versionName: StateFlow<String?> = _versionName.asStateFlow()
 
@@ -76,6 +79,11 @@ class YtDlpEngineInitializer @Inject constructor(
 
     suspend fun updateNow(): Pair<YoutubeDL.UpdateStatus?, String> = withContext(Dispatchers.IO) {
         updateMutex.withLock {
+            if (updateCheckedInSession) {
+                val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim() ?: "NIGHTLY"
+                return@withLock YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE to currentVersion
+            }
+            updateCheckedInSession = true
             ensureInitialized(triggerBackgroundUpdate = false)
             val channel = resolveUpdateChannel()
             val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim()
