@@ -32,6 +32,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.cdgapp.plexoh.data.playback.YouTubeHubNowPlaying
 
@@ -40,12 +49,20 @@ fun YouTubeHubMiniBar(
     nowPlaying: YouTubeHubNowPlaying,
     isPlaying: Boolean,
     allowPictureInPicture: Boolean,
+    positionMillis: Long = 0L,
+    durationMillis: Long = 0L,
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
+    onNext: (() -> Unit)? = null,
     onEnterPictureInPicture: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val progress = if (durationMillis > 0L) {
+        (positionMillis.toFloat() / durationMillis.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -56,65 +73,86 @@ fun YouTubeHubMiniBar(
         border = BorderStroke(1.dp, Color(0xFF2E2E2E)),
         shadowElevation = 8.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
                 modifier = Modifier
-                    .width(56.dp)
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                AsyncImage(
-                    model = nowPlaying.thumbnailUrl,
-                    contentDescription = nowPlaying.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = nowPlaying.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${nowPlaying.author} · En segundo plano",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFAAAAAA),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = onTogglePlayPause) {
-                Icon(
-                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) "Pausar" else "Reproducir",
-                    tint = Color.White
-                )
-            }
-            if (allowPictureInPicture) {
-                IconButton(onClick = onEnterPictureInPicture) {
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AsyncImage(
+                        model = nowPlaying.thumbnailUrl,
+                        contentDescription = nowPlaying.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = nowPlaying.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${nowPlaying.author} · En segundo plano",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFAAAAAA),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onTogglePlayPause) {
                     Icon(
-                        Icons.Rounded.PictureInPictureAlt,
-                        contentDescription = "Ventana flotante PiP",
+                        if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pausar" else "Reproducir",
                         tint = Color.White
                     )
                 }
+                if (onNext != null) {
+                    IconButton(onClick = onNext) {
+                        Icon(
+                            Icons.Rounded.SkipNext,
+                            contentDescription = "Siguiente",
+                            tint = Color.White
+                        )
+                    }
+                }
+                if (allowPictureInPicture) {
+                    IconButton(onClick = onEnterPictureInPicture) {
+                        Icon(
+                            Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = "Ventana flotante PiP",
+                            tint = Color.White
+                        )
+                    }
+                }
+                IconButton(onClick = onClose) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Cerrar mini-reproductor",
+                        tint = Color(0xFFAAAAAA)
+                    )
+                }
             }
-            IconButton(onClick = onClose) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Cerrar mini-reproductor",
-                    tint = Color(0xFFAAAAAA)
+            if (durationMillis > 0L) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent
                 )
             }
         }
