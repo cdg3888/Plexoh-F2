@@ -87,7 +87,7 @@ class AppUpdateCheckWorker @AssistedInject constructor(
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_upload)
-            .setTitle("Nueva actualización de Plexoh (v$versionName) disponible")
+            .setContentTitle("Nueva actualización de Plexoh (v$versionName) disponible")
             .setContentText("Toca para descargar e instalar desde Ajustes")
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
