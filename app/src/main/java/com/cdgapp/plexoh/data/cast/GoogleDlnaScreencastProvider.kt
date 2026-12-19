@@ -570,7 +570,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             }
     }
 
-    @MainThread
+        @MainThread
     private fun loadPendingCast(session: CastSession): Result<Unit> {
         val request = pendingCast ?: return Result.success(Unit)
         return try {
@@ -579,11 +579,16 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             }
             val isHls = isHlsStream(request.url, request.mimeType)
             val effectiveMime = if (isHls) "application/x-mpegurl" else request.mimeType
-            val mediaInfo = MediaInfo.Builder(request.url)
+            val mediaInfoBuilder = MediaInfo.Builder(request.url)
                 .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
                 .setContentType(effectiveMime)
                 .setMetadata(metadata)
-                .build()
+            if (isHls) {
+                mediaInfoBuilder
+                    .setHlsSegmentFormat(com.google.android.gms.cast.HlsSegmentFormat.TS)
+                    .setHlsVideoSegmentFormat(com.google.android.gms.cast.HlsVideoSegmentFormat.FMP4)
+            }
+            val mediaInfo = mediaInfoBuilder.build()
             val remoteClient = session.remoteMediaClient
                 ?: error("Chromecast no tiene un canal de reproducción disponible")
             remoteClient.load(
@@ -592,10 +597,13 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             ).setResultCallback { result ->
                 if (!result.status.isSuccess) {
                     val code = result.status.statusCode
-                    val detailedCode = result.status.detailedErrorCode
                     val detail = result.status.statusMessage?.takeIf { it.isNotBlank() }
-                        ?: "código $code (detailed $detailedCode)"
-                    DiagnosticLogger.record("Chromecast", "Chromecast rechazó la reproducción: $detail", IllegalStateException("Cast error code $code detailed $detailedCode"))
+                        ?: "código $code"
+                    DiagnosticLogger.record(
+                        "Chromecast",
+                        "Chromecast rechazó la reproducción: $detail",
+                        IllegalStateException("Cast error code $code")
+                    )
                     _castState.value = ScreencastState.Error(
                         "Chromecast rechazó la reproducción ($detail)"
                     )
@@ -656,6 +664,13 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                 rawUrl.substringBefore('?').substringBefore('#')
                     .endsWith(".mpd", ignoreCase = true)
 
+        fun isHlsStream(rawUrl: String, mimeType: String): Boolean =
+            mimeType.contains("mpegurl", ignoreCase = true) ||
+                mimeType.equals("hls", ignoreCase = true) ||
+                mimeType.equals("m3u8", ignoreCase = true) ||
+                rawUrl.substringBefore('?').substringBefore('#')
+                    .endsWith(".m3u8", ignoreCase = true)
+                    
         fun validateCastRequest(
             streamUrl: String,
             mimeType: String,
