@@ -75,7 +75,10 @@ class SettingsViewModel @Inject constructor(
     init {
         libraryUpdateManager.refreshSnapshot()
         refreshCacheUsage()
-        checkForAppUpdate()
+        val elapsed = System.currentTimeMillis() - preferences.state.value.lastAppUpdateCheckMillis
+        if (elapsed > java.util.concurrent.TimeUnit.HOURS.toMillis(12)) {
+            checkForAppUpdate()
+        }
     }
 
     fun refreshCacheUsage() {
@@ -254,6 +257,7 @@ class SettingsViewModel @Inject constructor(
             }
             try {
                 val result = appUpdateManager.checkForUpdate()
+                preferences.recordAppUpdateCheckTimestamp()
                 val update = result.getOrNull()
                 if (update != null) {
                     preferences.setLastNotifiedAppVersion(update.versionName)

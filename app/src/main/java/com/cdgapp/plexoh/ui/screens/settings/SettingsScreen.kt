@@ -345,35 +345,37 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            Button(
-                                onClick = { viewModel.installAppUpdate(context) },
-                                enabled = !uiState.isInstallingAppUpdate,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("settings_install_app_update_btn"),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = PlexohColors.ElectricCyan,
-                                    contentColor = PlexohColors.OnCyan
-                                )
-                            ) {
-                                if (uiState.isInstallingAppUpdate) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = PlexohColors.OnCyan
+                            if (update.apkUrl.endsWith(".apk", ignoreCase = true)) {
+                                Button(
+                                    onClick = { viewModel.installAppUpdate(context) },
+                                    enabled = !uiState.isInstallingAppUpdate,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("settings_install_app_update_btn"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = PlexohColors.ElectricCyan,
+                                        contentColor = PlexohColors.OnCyan
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Download,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                ) {
+                                    if (uiState.isInstallingAppUpdate) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = PlexohColors.OnCyan
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                    }
+                                    Text("Descargar e instalar", fontWeight = FontWeight.Bold)
                                 }
-                                Text("Descargar e instalar", fontWeight = FontWeight.Bold)
                             }
                         }
                         uiState.appUpdateErrorGuidance?.let { guidance ->
