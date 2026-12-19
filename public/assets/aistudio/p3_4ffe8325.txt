@@ -1,0 +1,62 @@
+Actúa como un Senior Android Developer especializado en Kotlin, Google Cast SDK, Media3, FFmpeg y ONNX Runtime Android.
+
+**REGLA ESTRICTA:** No ejecutes compilaciones locales ni comandos de Gradle (`./gradlew`), ya que la compilación y los tests se delegan exclusivamente a GitHub Actions. Aplica los cambios directamente sobre los archivos del repositorio `Plexoh-F1` respetando Detekt, Ktlint, `SmartPlayerStrategy` y la arquitectura MVVM + Hilt actual.
+
+---
+
+### Objetivo:
+Resolver los problemas reales detectados en pruebas de campo en **Chromecast** (videos locales que solo reproducen audio o se ven trabados, enlaces de YouTube/Shorts que no reproducen y streams HLS `.m3u8` que fallan al enviar a TV) y optimizar el consumo de CPU/RAM del motor de separación de pistas en **`:karaoke-studio`**.
+
+---
+
+### Parte A: Corrección de Chromecast (`data/cast/` y `data/playback/`)
+
+Inspecciona primero `GoogleDlnaScreencastProvider.kt`, `LanMediaServer.kt`, `DlnaCompatibilityTranscoder.kt` y `LocalStreamHeaderProxy.kt` en `app/src/main/java/com/cdgapp/plexoh/data/` y aplica estas 3 correcciones:
+
+#### 1. Videos locales sin imagen o trabados (Incompatibilidad de códecs/bitrate en Chromecast)
+* **Causa raíz:** Los receptores Chromecast (Gen 2/3 y Google TV HD) fallan al decodificar contenedores `.mkv`/`.avi`, perfiles `HEVC (H.265)` de 10 bits, `AV1` o pistas de audio `AC3`/`DTS`, reproduciendo solo el audio o mostrando video entrecortado cuando se sirven directamente vía `LanMediaServer`.
+* **Solución en `GoogleDlnaScreencastProvider.kt` y `DlnaCompatibilityTranscoder.kt`:**
+  * Antes de enviar un archivo local al `RemoteMediaClient` de Google Cast, inspecciona sus pistas con `MediaTechnicalInfoExtractor` (o `MediaExtractor`).
+  * Verifica si el video es compatible nativamente con Chromecast: contenedor `.mp4` / `.m4v` con códec de video **`video/avc` (H.264, perfil Baseline/Main/High ≤ Level 4.1, 8-bit)** y audio **`audio/mp4a-latm` (AAC)** o `audio/mpeg` (MP3).
+  * Si el archivo **no cumple** (ej. es MKV, HEVC/H.265, VP9, AV1 o audio AC3/EAC3/DTS), enrútalo automáticamente a través de `DlnaCompatibilityTranscoder` (usando el binario FFmpeg integrado en `youtubedl-ffmpeg`):
+    * Transcodifica a MP4 fragmentado compatible (`-c:v libx264 -profile:v high -level 4.1 -pix_fmt yuv420p -preset ultrafast -crf 23 -c:a aac -b:a 192k -ac 2 -movflags +frag_keyframe+empty_moov+default_base_moof`) hacia un archivo temporal en `cacheDir/cast_transcode/` y sírvelo desde `LanMediaServer` con `contentType = "video/mp4"`.
+  * Asegura que `LanMediaServer` soporte correctamente peticiones HTTP `Range` (`206 Partial Content` y cabecera `Accept-Ranges: bytes`) y cabeceras `Access-Control-Allow-Origin: *`, ya que Chromecast exige respuestas por rangos para hacer buffering fluido sin trabarse.
+
+#### 2. Enlaces de YouTube y Shorts de YouTube Hub que no reproducen en Cast
+* **Causa raíz:** `NewPipeMediaEngine` entrega URLs de `googlevideo.com` vinculadas al `User-Agent` / IP del teléfono o pistas separadas (`videoOnly` sin audio). El `Default Media Receiver` de Chromecast rechaza streams `videoOnly` o URLs que devuelven HTTP 403 por falta de cabeceras.
+* **Solución en `GoogleDlnaScreencastProvider.kt` y `YouTubeHubPlaybackManager.kt`:**
+  * Al enviar un video o Short de YouTube a Chromecast, selecciona **obligatoriamente una variante muxed** (`!variant.videoOnly && !variant.audioOnly`) en formato **MP4 / H.264 (`isAvc == true`)** (ej. 720p o 360p muxed). Si no hay variante muxed disponible, resuelve la URL mediante `NewPipeMediaEngine` / `YoutubeDLMediaEngine` pidiendo formato combinado `best[ext=mp4][vcodec^=avc1]/best[ext=mp4]`.
+  * Si `preferences.state.value.useLanProxyForProtectedCast` está activo (o si la URL contiene `googlevideo.com` o requiere `httpHeaders` personalizados), registra el stream en `LocalStreamHeaderProxy` con sus cabeceras (`User-Agent`, `Referer`, `Cookie`) y envía al Chromecast la URL local del proxy (`http://<ip-lan>:<puerto>/proxy/...`) en lugar de la URL externa directa.
+
+#### 3. Transmisiones HLS (`.m3u8`) que no arrancan en Cast
+* **Causa raíz:** Chromecast exige `contentType` explícito para HLS y falla si el manifiesto maestro `.m3u8` apunta a sub-manifiestos o segmentos `.ts` que requieren `Referer` o `User-Agent` personalizados.
+* **Solución en `GoogleDlnaScreencastProvider.kt` y `LocalStreamHeaderProxy.kt`:**
+  * Cuando la URL sea HLS (`.m3u8` o `MimeTypes.APPLICATION_M3U8`), configura el `MediaInfo.Builder` de Google Cast con:
+    * `setContentType("application/x-mpegurl")` (y `setHlsSegmentFormat(HlsSegmentFormat.TS)` / `setHlsVideoSegmentFormat(HlsVideoSegmentFormat.FMP4)` si aplica).
+    * `setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)` (o `STREAM_TYPE_LIVE` si el manifiesto no tiene `#EXT-X-ENDLIST`).
+  * Pasa siempre las URLs `.m3u8` con cabeceras por `LocalStreamHeaderProxy`, asegurándote de que el proxy **reescriba las URLs relativas y absolutas** dentro del cuerpo `.m3u8` (tanto playlists variantes como segmentos `.ts`/`.m4s` y claves `#EXT-X-KEY`) para que cada petición subsiguiente del Chromecast vuelva a pasar por `LocalStreamHeaderProxy` con los headers originales inyectados.
+  * Registra cualquier fallo de `RemoteMediaClient` (`onMediaError` / `MediaError`) en `DiagnosticLogger.record("Chromecast", ...)` con el código de error detallado de Cast (`detailedErrorCode`).
+
+---
+
+### Parte B: Optimización de CPU y RAM en `:karaoke-studio` (`MdxNetAudioProcessor.kt` y `OnnxStemSeparatorEngine.kt`)
+
+#### 1. Precalcular tablas trigonométricas de Bluestein FFT en `MdxNetAudioProcessor.kt`
+* En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/MdxNetAudioProcessor.kt` (líneas 238-285):
+  * Mueve el cálculo de `aReal`, `aImag`, `bkReal` y `bkImag` (tamaños `N_FFT = 6144` y `M = 16384`) fuera de `radix2Fft(...)` hacia propiedades `private val` inicializadas una única vez en `MdxNetAudioProcessor` (junto con sus FFT precalculadas `bFftReal` y `bFftImag`).
+  * Reutiliza los arrays de trabajo (`xReal`, `xImag`, `convReal`, `convImag`) como campos de instancia en lugar de alocar nuevos `FloatArray(16384)` en cada frame de STFT/iSTFT. Esto reduce drásticamente las recolecciones de basura (GC) y baja más de un 60 % la carga de CPU.
+
+#### 2. Delegación NPU/GPU y límite de hilos en `OnnxStemSeparatorEngine.kt`
+* En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt` (líneas 99-103):
+  * Configura `OrtSession.SessionOptions` con:
+    ```kotlin
+    setIntraOpNumThreads(2)
+    setInterOpNumThreads(1)
+    setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+    setMemoryPatternOptimization(true)
+    runCatching { addNnapi() }
+    ```
+  * Envuelve el procesamiento por bloques en `MdxNetAudioProcessor.processWav(...)` llamando a `yield()` (o verificando `coroutineContext.isActive`) entre chunks para permitir cancelación limpia y evitar saturación térmica del dispositivo.
+
+#### 3. Pruebas unitarias
+* Verifica y actualiza los tests afectados en `app/src/test/java/com/cdgapp/plexoh/data/cast/CastAndProxyTest.kt` para cubrir la reescritura de manifiestos `.m3u8` en `LocalStreamHeaderProxy` y el enrutamiento de compatibilidad de códecs para Chromecast.

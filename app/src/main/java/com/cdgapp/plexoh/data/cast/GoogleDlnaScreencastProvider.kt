@@ -359,7 +359,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
         }
     }
 
-    private fun preparePendingCast(
+    private suspend fun preparePendingCast(
         streamUrl: String,
         title: String,
         mimeType: String,
@@ -384,7 +384,8 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             streamUrl.startsWith("file://", true) ||
                 streamUrl.startsWith("content://", true) ||
                 streamUrl.startsWith("/") -> {
-                LanMediaServer.start(context, streamUrl, effectiveMimeType)
+                val preparedPath = DlnaCompatibilityTranscoder.prepareCompatibleFile(context, streamUrl)
+                LanMediaServer.start(context, preparedPath, "video/mp4")
                     .also { castLocalServer = it }
                     .url
             }
@@ -576,9 +577,11 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
                 putString(MediaMetadata.KEY_TITLE, request.title)
             }
+            val isHls = isHlsStream(request.url, request.mimeType)
+            val effectiveMime = if (isHls) "application/x-mpegurl" else request.mimeType
             val mediaInfo = MediaInfo.Builder(request.url)
                 .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-                .setContentType(request.mimeType)
+                .setContentType(effectiveMime)
                 .setMetadata(metadata)
                 .build()
             val remoteClient = session.remoteMediaClient
@@ -589,8 +592,10 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             ).setResultCallback { result ->
                 if (!result.status.isSuccess) {
                     val code = result.status.statusCode
+                    val detailedCode = result.status.detailedErrorCode
                     val detail = result.status.statusMessage?.takeIf { it.isNotBlank() }
-                        ?: "código $code"
+                        ?: "código $code (detailed $detailedCode)"
+                    DiagnosticLogger.record("Chromecast", "Chromecast rechazó la reproducción: $detail", IllegalStateException("Cast error code $code detailed $detailedCode"))
                     _castState.value = ScreencastState.Error(
                         "Chromecast rechazó la reproducción ($detail)"
                     )
@@ -599,6 +604,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             pendingCast = null
             Result.success(Unit)
         } catch (error: Exception) {
+            DiagnosticLogger.record("Chromecast", "Excepción al cargar stream en Chromecast", error)
             _castState.value = ScreencastState.Error(error.message ?: "Chromecast rechazó el stream")
             Result.failure(error)
         }

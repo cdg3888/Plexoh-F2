@@ -42,8 +42,9 @@ internal object DlnaCompatibilityTranscoder {
 
         cleanOldCacheFiles(context.cacheDir)
 
+        val transcodeDir = File(context.cacheDir, "cast_transcode").apply { mkdirs() }
         val hashKey = Math.abs(localFile.absolutePath.hashCode().toLong()).toString() + "_" + localFile.lastModified()
-        val outputFile = File(context.cacheDir, "dlna_compat_$hashKey.mp4")
+        val outputFile = File(transcodeDir, "dlna_compat_$hashKey.mp4")
         if (outputFile.isFile && outputFile.length() > 0L) {
             return@withContext outputFile.absolutePath
         }
@@ -60,20 +61,29 @@ internal object DlnaCompatibilityTranscoder {
         val extractor = MediaExtractor()
         return try {
             extractor.setDataSource(file.absolutePath)
-            var hasAv1OrVp9 = false
+            val pathLower = file.absolutePath.lowercase()
+            if (pathLower.endsWith(".mkv") || pathLower.endsWith(".avi") || pathLower.endsWith(".mov")) {
+                return true
+            }
+            var needsTranscode = false
             for (i in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(i)
                 val mime = format.getString(MediaFormat.KEY_MIME)?.lowercase(Locale.US).orEmpty()
                 if (mime.startsWith("video/")) {
-                    if (mime.contains("av01") || mime.contains("av1") || mime.contains("vp9")) {
-                        hasAv1OrVp9 = true
+                    if (!mime.contains("avc") && !mime.contains("h264")) {
+                        needsTranscode = true
+                        break
+                    }
+                } else if (mime.startsWith("audio/")) {
+                    if (!mime.contains("mp4a") && !mime.contains("mpeg") && !mime.contains("mp3")) {
+                        needsTranscode = true
                         break
                     }
                 }
             }
-            hasAv1OrVp9
+            needsTranscode
         } catch (_: Exception) {
-            false
+            true
         } finally {
             runCatching { extractor.release() }
         }
@@ -84,43 +94,25 @@ internal object DlnaCompatibilityTranscoder {
         val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
         if (!ffmpegBin.isFile) return false
 
-        val commands = listOf(
-            listOf(
-                ffmpegBin.absolutePath, "-y",
-                "-i", inputFile.absolutePath,
-                "-c:v", "h264_mediacodec",
-                "-b:v", "4M",
-                "-c:a", "aac",
-                "-b:a", "192k",
-                "-movflags", "+faststart",
-                outputFile.absolutePath
-            ),
-            listOf(
-                ffmpegBin.absolutePath, "-y",
-                "-i", inputFile.absolutePath,
-                "-c:v", "libx264",
-                "-preset", "ultrafast",
-                "-b:v", "4M",
-                "-c:a", "aac",
-                "-b:a", "192k",
-                "-movflags", "+faststart",
-                outputFile.absolutePath
-            )
+        val command = listOf(
+            ffmpegBin.absolutePath, "-y",
+            "-i", inputFile.absolutePath,
+            "-c:v", "libx264", "-profile:v", "high", "-level", "4.1",
+            "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+            "-movflags", "+frag_keyframe+empty_moov+default_base_moof",
+            outputFile.absolutePath
         )
 
-        for (cmd in commands) {
-            try {
-                val pb = ProcessBuilder(cmd).redirectErrorStream(true)
-                val process = pb.start()
-                val exitCode = process.waitFor()
-                if (exitCode == 0 && outputFile.isFile && outputFile.length() > 0L) {
-                    return true
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Transcode command failed: $cmd", e)
-            }
+        return try {
+            val pb = ProcessBuilder(command).redirectErrorStream(true)
+            val process = pb.start()
+            val exitCode = process.waitFor()
+            exitCode == 0 && outputFile.isFile && outputFile.length() > 0L
+        } catch (e: Exception) {
+            Log.w(TAG, "Transcode command failed: $command", e)
+            false
         }
-        return false
     }
 
     private fun cleanOldCacheFiles(cacheDir: File) {
@@ -131,6 +123,12 @@ internal object DlnaCompatibilityTranscoder {
                     if (ageMs > 24 * 3600 * 1000L || file.length() == 0L) {
                         runCatching { file.delete() }
                     }
+                }
+            }
+            File(cacheDir, "cast_transcode").listFiles()?.forEach { file ->
+                val ageMs = System.currentTimeMillis() - file.lastModified()
+                if (ageMs > 24 * 3600 * 1000L || file.length() == 0L) {
+                    runCatching { file.delete() }
                 }
             }
         }
