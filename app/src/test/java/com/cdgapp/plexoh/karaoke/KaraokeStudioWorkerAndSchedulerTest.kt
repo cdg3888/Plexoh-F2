@@ -286,7 +286,10 @@ class KaraokeStudioWorkerAndSchedulerTest {
         }
     }
 
-    private fun awaitWorkState(workId: java.util.UUID, targetStates: Set<WorkInfo.State>): WorkInfo {
+    private fun awaitWorkState(
+        workId: java.util.UUID,
+        targetStates: Set<WorkInfo.State>
+    ): WorkInfo {
         val deadline = System.currentTimeMillis() + 10_000L
         var lastInfo: WorkInfo? = null
         while (System.currentTimeMillis() < deadline) {
@@ -304,7 +307,10 @@ class KaraokeStudioWorkerAndSchedulerTest {
         throw AssertionError("Timeout esperando estado $targetStates para $workId. Último estado: ${lastInfo?.state}")
     }
 
-    private fun awaitDeferredTrue(deferred: CompletableDeferred<Boolean>, timeoutMs: Long = 10_000L): Boolean {
+    private fun awaitDeferredTrue(
+        deferred: CompletableDeferred<Boolean>,
+        timeoutMs: Long = 10_000L
+    ): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             drainMainLooperIfNeeded()
@@ -379,9 +385,11 @@ class TestKaraokeApplication :
         return OnnxStemSeparatorEngine(this, TestKaraokeEnvironment.ffmpegDelegate)
     }
 
-    override fun libraryIndexerBridge(): LibraryIndexerBridge = TestKaraokeEnvironment.indexerDelegate
+    override fun libraryIndexerBridge(): LibraryIndexerBridge =
+        TestKaraokeEnvironment.indexerDelegate
 
-    override fun mediaDownloaderBridge(): MediaDownloaderBridge = TestKaraokeEnvironment.downloaderDelegate
+    override fun mediaDownloaderBridge(): MediaDownloaderBridge =
+        TestKaraokeEnvironment.downloaderDelegate
 
     override fun ffmpegBridge(): FfmpegBridge = TestKaraokeEnvironment.ffmpegDelegate
 }
@@ -483,7 +491,8 @@ class RecordingFfmpegBridge(
 
     override fun getNativeLibraryDir(): String = "/system/lib64"
 
-    override fun getCacheDir(): File = cacheDirOverride ?: File(System.getProperty("java.io.tmpdir"))
+    override fun getCacheDir(): File =
+        cacheDirOverride ?: File(System.getProperty("java.io.tmpdir"))
 
     override fun reportDiagnosticError(source: String, message: String, error: Throwable?) {
         diagnosticMessages.add("$source: $message")
