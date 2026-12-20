@@ -474,7 +474,7 @@ class TurboHttpDownloader @Inject constructor(
     companion object {
         private const val MIN_MULTITHREAD_BYTES = 512L * 1024L
         private const val MAX_TRANSFER_RETRIES = 3
-        private val CONTENT_RANGE_PATTERN = Regex("""^bytes\\s+(\\d+)-(\\d+)/(\\d+)$""", RegexOption.IGNORE_CASE)
+        private val CONTENT_RANGE_PATTERN = Regex("""^bytes\s+(\d+)-(\d+)/(\d+)$""", RegexOption.IGNORE_CASE)
 
         internal data class ParsedContentRange(val start: Long, val end: Long, val total: Long)
 
