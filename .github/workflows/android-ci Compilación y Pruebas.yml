@@ -130,14 +130,23 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Ejecutar pruebas Robolectric (Mobile y TV)
-        run: >-
-          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
-          --continue
-          --no-configuration-cache
-          --max-workers=1
-          --stacktrace
-          --info
-
+        run: |
+          # Reintentar fallos transitorios de Maven Central (HTTP 429).
+          # Limitar este job a la suite Robolectric específica para evitar
+          # repetir todas las pruebas JVM ejecutadas en el job anterior.
+          for attempt in 1 2 3; do
+            echo "Intento Robolectric ${attempt}/3"
+            if ./gradlew testMobileDebugUnitTest testTvDebugUnitTest \
+              --tests 'com.cdgapp.plexoh.karaoke.KaraokeUiResumptionTest' \
+              --continue --no-configuration-cache --max-workers=1 --stacktrace --info; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::Falló el intento ${attempt}; esperando 20 segundos antes de reintentar."
+              sleep 20
+            fi
+          done
+          exit 1
       - name: Publicar reporte de Robolectric
         if: always()
         uses: actions/upload-artifact@v4
@@ -238,8 +247,9 @@ jobs:
         run: |
           available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet || true)"
           selected=""
-          for task in detekt ktlintCheck koverXmlReport; do
-            if echo "$available_tasks" | grep -qE "(^|:)${task}([[:space:]]|$)"; then
+          # Evitar el agregado koverXmlReport, que puede ejecutar pruebas Release.
+          # Ejecutar solo los reportes Kover de las variantes Debug.
+          for task in detekt ktlintCheck koverXmlReportMobileDebug koverXmlReportTvDebug; do
               selected="${selected} ${task}"
             fi
           done
@@ -247,7 +257,7 @@ jobs:
             echo "Ejecutando tareas opcionales:${selected}"
             ./gradlew ${selected} --continue --warning-mode all --no-configuration-cache --max-workers=1
           else
-            echo "::notice::No se detectaron tareas detekt, ktlintCheck ni koverXmlReport configuradas."
+            echo "::notice::No se detectaron tareas detekt, ktlintCheck ni reportes Kover por variante Debug configurados."
           fi
 
       - name: Subir reportes de detekt, ktlint y kover
