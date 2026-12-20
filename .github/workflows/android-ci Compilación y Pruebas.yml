@@ -200,7 +200,6 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Ejecutar Android Lint (Mobile y TV)
-        continue-on-error: true
         run: >-
           ./gradlew lintMobileDebug lintTvDebug
           --continue
