@@ -12,7 +12,7 @@
 - [x] Debug Test generó el artefacto `Debug-Test-arm64-v8a` (116.182.254 bytes), además de reportes de Static Analysis/Coverage, Robolectric y Lint.
 - [x] En el workflow antiguo [Validación completa sin publicar #7](https://github.com/cdg3888/Plexoh-F2/actions/runs/50664151678), todos los pasos del job principal finalizaron con éxito: pruebas Mobile/TV, Lint, APK Debug Mobile/TV y compilación/verificación de firma de Release móvil; también se completó la limpieza del keystore temporal.
 - [x] La ejecución #7 subió artefactos Debug Mobile/TV, informes de pruebas, informes Lint y Release móvil firmado como artefacto privado, sin publicar un Release.
-- [ ] Aún falta descargar e inspeccionar el APK Release de #7 y verificar su firma y SHA-256 directamente sobre el archivo. El éxito del job no sustituye esa comprobación independiente.
+- [x] Se descargó y examinó el artefacto Release de #7: contiene cuatro APK móviles por ABI y sus archivos `.sha256`; los cuatro hashes calculados sobre los APK extraídos coinciden con los manifiestos incluidos. El log de CI confirma firma válida mediante APK Signature Scheme v2 para los cuatro APK.
 - [ ] El workflow Debug Test actual **omite Release** intencionalmente; por eso esta ejecución no valida APK Release.
 - [ ] PR #2 sigue pendiente de revisión y no debe fusionarse sin autorización: https://github.com/cdg3888/Plexoh-F2/pull/2
 - [ ] Las auditorías funcionales de las secciones B–H continúan abiertas hasta revisar código, pruebas pertinentes y, cuando corresponda, el dispositivo real.
@@ -20,12 +20,12 @@
 ## A. CI, compilación y entrega
 
 - [x] Confirmar resultado final de la ejecución #7 y sus pasos: éxito completo; Release móvil compilado, verificado y subido como artefacto privado; keystore temporal limpiado.
-- [ ] Descargar e inspeccionar el artefacto Release móvil de #7; verificar la firma y calcular SHA-256 del APK extraído. Artefacto: [Plexoh-APK-Release-Mobile-Sin-Publicar](https://github.com/cdg3888/Plexoh-F2/actions/runs/50664151678).
+- [x] Descargar e inspeccionar el artefacto Release móvil de #7; verificar SHA-256 de cada APK extraído contra su manifiesto incluido y contrastar firma con el log `apksigner verify --verbose`. Los cuatro hashes coinciden y el log de CI confirma firma v2 válida. Artefacto: [Plexoh-APK-Release-Mobile-Sin-Publicar](https://github.com/cdg3888/Plexoh-F2/actions/runs/50664151678).
 - [x] Verificar que Debug Test genera únicamente APK `arm64-v8a` para la prueba del dispositivo del usuario y no empaqueta APKs Mobile/TV de otras arquitecturas. Artefacto actual: [Debug-Test-arm64-v8a](https://github.com/cdg3888/Plexoh-F2/actions/runs/50692731669).
 - [x] Verificar que el Debug Test publica reportes de Robolectric, Lint y análisis estático/cobertura como artefactos separados.
 - [x] Corregir las condiciones de ejecución de jobs para que las comprobaciones Debug Test corran en eventos `push` de la rama; commit `63752566fe3efa6368f14e7b4d4179dd36d168ad`.
 - [x] Hacer que un fallo en el comando de Lint haga fallar el job, quitando `continue-on-error` del paso principal; commit `69b87eb7fd95952e8cdbef22acb6f462b4edc167`. CI confirmó que el fallo ya no queda oculto.
-- [ ] Diagnosticar el fallo de Gradle detectado al ejecutar Lint: `:app:checkMobileDebugAarMetadata FAILED` con `Cannot invoke "java.util.List.get(int)" because "path" is null`. Se agregó `--stacktrace` al comando Lint en el commit `7ee4610c217f9a7cc0f12e4f163acbb2d11f1dc8`; falta revisar el stacktrace de la próxima ejecución.
+- [ ] Diagnosticar el fallo intermitente de Gradle detectado al ejecutar Lint: `:app:checkMobileDebugAarMetadata FAILED` con `Cannot invoke "java.util.List.get(int)" because "path" is null`. En Debug Test #44 la tarea quedó `UP-TO-DATE` y Lint terminó correctamente, por lo que el fallo no se reprodujo; todavía no hay evidencia de causa raíz confirmada. Se conserva `--stacktrace` para la próxima reproducción.
 - [ ] Revisar memoria/heap y concurrencia de Gradle en Release para evitar el OOM observado anteriormente; no aumentar memoria a ciegas.
 - [ ] Ejecutar regresión de Release móvil cuando corresponda y haya secretos de firma disponibles; Debug Test no sustituye Release.
 - [ ] Revisar PR #2: diff, base/head, workflows y CI; mantenerlo en borrador hasta estar listo.
@@ -129,3 +129,17 @@
 ## Criterio para marcar tareas como completadas
 
 Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertinente ejecutada y resultado comprobado. Si depende de dispositivo físico, secreto o servicio externo no disponible, mantenerla abierta y anotar la limitación y el paso manual necesario.
+
+
+### Verificación posterior — 2026-12-20 (Debug Test #44 y artefacto Release #7)
+- Debug Test #44 terminó con éxito en commit `d964993b292b915f66afe67cad5e8f5b81a803a0`: Lint/análisis estático, Robolectric, unit tests JVM y APK Debug aprobados; Release fue omitido por diseño.
+- El error previo de `:app:checkMobileDebugAarMetadata` no se reprodujo: el log muestra `UP-TO-DATE` y `BUILD SUCCESSFUL`. No se afirma que su causa raíz esté corregida.
+- Se descargó el artefacto `Plexoh-APK-Release-Mobile-Sin-Publicar` (artefacto #17381299586) y se extrajeron cuatro APK: arm64-v8a, armeabi-v7a, x86 y x86_64.
+- Los SHA-256 calculados localmente sobre cada APK coincidieron con los archivos `.sha256` incluidos:
+  - arm64-v8a: `166a0ea13b239fe29c7d83a44c3e98666b3b916d064897c86c92926a7c37e61d`
+  - armeabi-v7a: `06fe0c2a3e4d9792a430233f333ef33c70adc78de5dc4419f6adb67b8abc4b23`
+  - x86: `7b014a380c0040a87bdbf2c9da73389899788f3f70af459924bc3f7074c5997d`
+  - x86_64: `8c7076a15268df77eb06644e3583aeed7a097e6318db453433567d3f795c9eda`
+- El log del workflow #7 registra `apksigner verify --verbose` exitoso para los cuatro APK; APK Signature Scheme v2 figura como válido.
+- El cambio de limpieza de diagnósticos de `TurboHttpDownloader.kt` y el gate obligatorio de Lint quedan incluidos en el commit validado por Debug Test #44.
+- No se modificó `main`, no se fusionó PR ni se publicó un Release.
