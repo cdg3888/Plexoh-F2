@@ -124,7 +124,7 @@ class TurboHttpDownloaderTest {
                     // Replace MockWebServer's default Content-Length: 0; do not emit duplicate lengths.
                     val response = okhttp3.mockwebserver.MockResponse().setResponseCode(200)
                         .setHeader("Content-Length", bytes.size)
-                    if (!ignoreRange) response.addHeader("Accept-Ranges", "bytes")
+                    if (!ignoreRange) response.setHeader("Accept-Ranges", "bytes")
                     return response
                 }
                 val rangeHeader = request.getHeader("Range")
