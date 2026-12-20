@@ -72,11 +72,15 @@ object KaraokeWorkScheduler {
             .addTag(uniqueName)
             .build()
 
-        workManager.enqueueUniqueWork(
-            uniqueName,
-            ExistingWorkPolicy.KEEP,
-            request
-        )
+        // Wait until WorkManager has persisted the enqueue operation before returning the ID.
+        // Callers can immediately observe this ID in WorkManager without racing the enqueue transaction.
+        withContext(Dispatchers.IO) {
+            workManager.enqueueUniqueWork(
+                uniqueName,
+                ExistingWorkPolicy.KEEP,
+                request
+            ).result.get()
+        }
 
         return KaraokeEnqueueResult(
             uniqueWorkName = uniqueName,
