@@ -3,6 +3,8 @@ name: Debug Test
 on:
   pull_request:
     branches: [ "main" ]
+  push:
+    branches: [ "remejora-karaoke" ]
   workflow_dispatch:
     inputs:
       tarea:
