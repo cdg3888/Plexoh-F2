@@ -197,10 +197,24 @@ class TurboHttpDownloader @Inject constructor(
                     .header("Range", "bytes=$startOffset-${window.end}")
 
                 client.newCall(reqBuilder.build()).execute().use { resp ->
-                    if (resp.code != 206 && !(resp.isSuccessful && startOffset == 0L)) {
-                        error("Error HTTP ${resp.code} en segmento ${window.index}")
+                    if (resp.code != 206) {
+                        throw IOException("Respuesta HTTP ${resp.code}; se requiere 206 para el segmento ${window.index}")
                     }
-                    val body = resp.body ?: error("Cuerpo vacío en segmento ${window.index}")
+                    val contentRange = parseContentRange(resp.header("Content-Range"))
+                        ?: throw IOException("Content-Range ausente o inválido en segmento ${window.index}")
+                    val expectedEnd = minOf(window.end, totalBytes - 1L)
+                    if (
+                        contentRange.start != startOffset ||
+                        contentRange.end != expectedEnd ||
+                        contentRange.total != totalBytes
+                    ) {
+                        throw IOException(
+                            "Content-Range incompatible en segmento ${window.index}: " +
+                                "bytes ${contentRange.start}-${contentRange.end}/${contentRange.total}; " +
+                                "se esperaba bytes $startOffset-$expectedEnd/$totalBytes"
+                        )
+                    }
+                    val body = resp.body ?: throw IOException("Cuerpo vacío en segmento ${window.index}")
                     body.byteStream().use { input ->
                         val buffer = ByteArray(128 * 1024)
                         var writePos = startOffset
@@ -460,6 +474,18 @@ class TurboHttpDownloader @Inject constructor(
     companion object {
         private const val MIN_MULTITHREAD_BYTES = 512L * 1024L
         private const val MAX_TRANSFER_RETRIES = 3
+        private val CONTENT_RANGE_PATTERN = Regex("""^bytes\\s+(\\d+)-(\\d+)/(\\d+)$""", RegexOption.IGNORE_CASE)
+
+        internal data class ParsedContentRange(val start: Long, val end: Long, val total: Long)
+
+        internal fun parseContentRange(value: String?): ParsedContentRange? {
+            val match = value?.trim()?.let(CONTENT_RANGE_PATTERN::matchEntire) ?: return null
+            val start = match.groupValues[1].toLongOrNull() ?: return null
+            val end = match.groupValues[2].toLongOrNull() ?: return null
+            val total = match.groupValues[3].toLongOrNull() ?: return null
+            if (start < 0L || end < start || total <= end) return null
+            return ParsedContentRange(start, end, total)
+        }
 
         fun computeByteWindows(totalBytes: Long, threadCount: Int): List<ByteChunkWindow> {
             if (totalBytes <= 0L) return emptyList()
