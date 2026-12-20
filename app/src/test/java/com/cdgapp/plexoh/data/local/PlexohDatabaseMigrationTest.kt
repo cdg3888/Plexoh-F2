@@ -143,7 +143,11 @@ class PlexohDatabaseMigrationTest {
                     )
                 }
 
-                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                override fun onUpgrade(
+                    db: SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) = Unit
             })
             .build()
 
