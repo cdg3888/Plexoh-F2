@@ -134,16 +134,18 @@ jobs:
           # Reintentar fallos transitorios de Maven Central (HTTP 429).
           # Limitar este job a la suite Robolectric específica para evitar
           # repetir todas las pruebas JVM ejecutadas en el job anterior.
-          for attempt in 1 2 3; do
-            echo "Intento Robolectric ${attempt}/3"
+          max_attempts=4
+          for attempt in $(seq 1 "$max_attempts"); do
+            echo "Intento Robolectric ${attempt}/${max_attempts}"
             if ./gradlew testMobileDebugUnitTest testTvDebugUnitTest \
               --tests 'com.cdgapp.plexoh.karaoke.KaraokeUiResumptionTest' \
               --continue --no-configuration-cache --max-workers=1 --stacktrace --info; then
               exit 0
             fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "::warning::Falló el intento ${attempt}; esperando 20 segundos antes de reintentar."
-              sleep 20
+            if [ "$attempt" -lt "$max_attempts" ]; then
+              wait_seconds=$((attempt * 45))
+              echo "::warning::Falló el intento ${attempt}; esperando ${wait_seconds} segundos antes de reintentar por posible HTTP 429 de Maven Central."
+              sleep "$wait_seconds"
             fi
           done
           exit 1
