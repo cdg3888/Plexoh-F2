@@ -290,7 +290,12 @@ class RealStreamSnifferEngineTest {
             )
         )
         assertEquals(listOf("img"), onlyImages.map { it.id })
-        assertFalse(RealStreamSnifferEngine.filterStreams(all, SnifferFilterConfig(hideAudioOnlyHls = true)).any { it.id == "ahls" })
+        assertFalse(
+            RealStreamSnifferEngine.filterStreams(
+                all,
+                SnifferFilterConfig(hideAudioOnlyHls = true)
+            ).any { it.id == "ahls" }
+        )
     }
 
     private fun dummyOption() = MediaFormatOption(
