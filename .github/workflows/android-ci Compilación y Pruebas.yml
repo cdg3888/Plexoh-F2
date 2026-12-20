@@ -1,4 +1,4 @@
-name: Android CI
+name: Debug Test
 
 on:
   pull_request:
@@ -314,22 +314,26 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Compilar APKs Debug (Mobile y TV)
-        run: ./gradlew assembleMobileDebug assembleTvDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
+      - name: Compilar APK Debug Test (Mobile arm64-v8a)
+        run: ./gradlew assembleMobileDebug -PdebugTestArm64Only=true --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
 
-      - name: Preparar artefactos Debug
+      - name: Preparar APK Debug Test arm64-v8a
         run: |
-          mkdir -p debug-assets
-          find app/build/outputs/apk/ -name "*.apk" | while read -r apk; do
-            cp "$apk" debug-assets/
-          done
-          ls -la debug-assets/
+          mkdir -p debug-test-assets
+          apk="$(find app/build/outputs/apk/mobile/debug -type f -name '*arm64-v8a*.apk' -print -quit)"
+          if [ -z "$apk" ]; then
+            echo "::error::No se encontro el APK Mobile Debug para arm64-v8a."
+            find app/build/outputs/apk/mobile -type f -name '*.apk' -print || true
+            exit 1
+          fi
+          cp "$apk" debug-test-assets/Plexoh-Debug-Test-arm64-v8a.apk
+          ls -lh debug-test-assets/
 
-      - name: Guardar APK Debug
+      - name: Guardar APK Debug Test (solo arm64-v8a)
         uses: actions/upload-artifact@v4
         with:
-          name: Plexoh-Debug-APK
-          path: debug-assets/*.apk
+          name: Debug-Test-arm64-v8a
+          path: debug-test-assets/Plexoh-Debug-Test-arm64-v8a.apk
           if-no-files-found: error
 
       - name: Resumen de APK Debug
