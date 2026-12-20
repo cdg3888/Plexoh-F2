@@ -65,12 +65,15 @@ class KaraokeStudioWorker(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val rawInputPath = inputData.getString(KEY_INPUT_PATH)?.trim()
-        if (rawInputPath.isNullOrBlank()) return@withContext Result.failure()
-
         val outputType = inputData.getString(KEY_OUTPUT_TYPE) ?: "instrumental"
         val format = inputData.getString(KEY_FORMAT) ?: "wav"
         val title = inputData.getString(KEY_TITLE)?.trim()?.ifBlank { "Audio Local" } ?: "Audio Local"
+        val rawInputPath = inputData.getString(KEY_INPUT_PATH)?.trim()
+        if (rawInputPath.isNullOrBlank()) {
+            return@withContext Result.failure(
+                workDataOf(KEY_ERROR to "Ruta de entrada inválida.", KEY_TITLE to title)
+            )
+        }
 
         val entryPoint = (applicationContext as? KaraokeWorkerEntryPoint)
             ?: EntryPointAccessors.fromApplication(
@@ -185,9 +188,11 @@ class KaraokeStudioWorker(
             reportStage(2, "Preparando archivo...")
             val uniqueSuffix = "${System.currentTimeMillis()}_${id.toString().take(8)}"
             val srcExt = rawInputPath.substringBefore('?').substringAfterLast('.', "")
-                .takeIf { it.isNotBlank() && it.length <= 8 } ?: "dat"
+                .takeIf { it.isNotBlank() && it.length <= 8 && it.all(Char::isLetterOrDigit) } ?: "dat"
             val tempIn = File(applicationContext.cacheDir, "karaoke_in_$uniqueSuffix.$srcExt")
             tempCopiedInput = tempIn
+            val isRemoteInput = rawInputPath.startsWith("http://", ignoreCase = true) ||
+                rawInputPath.startsWith("https://", ignoreCase = true)
 
             when {
                 rawInputPath.startsWith("content://", ignoreCase = true) -> {
@@ -196,10 +201,12 @@ class KaraokeStudioWorker(
                         tempIn.outputStream().use { output -> input.copyTo(output) }
                     }
                 }
-                rawInputPath.startsWith("http://", ignoreCase = true) ||
-                    rawInputPath.startsWith("https://", ignoreCase = true) -> {
+                isRemoteInput -> {
                     reportStage(5, "Descargando pista para estudio...")
-                    downloader.downloadUrlTo(rawInputPath, tempIn)
+                    val downloaded = downloader.downloadUrlTo(rawInputPath, tempIn)
+                    if (!downloaded) {
+                        runCatching { tempIn.delete() }
+                    }
                 }
                 else -> {
                     val srcFile = File(rawInputPath.removePrefix("file://"))
@@ -213,7 +220,16 @@ class KaraokeStudioWorker(
             if (isStopped) throw CancellationException("Cancelado durante preparación")
 
             if (!tempIn.exists() || tempIn.length() == 0L) {
-                val msg = "No se pudo leer el archivo seleccionado."
+                val msg = if (isRemoteInput) {
+                    "No se pudo descargar la pista remota para Karaoke."
+                } else {
+                    "No se pudo leer el archivo seleccionado."
+                }
+                ffmpegBridge.reportDiagnosticError(
+                    "KaraokeWorker",
+                    "Entrada inválida o descarga fallida (remote=$isRemoteInput, type=$outputType, fmt=$format)",
+                    null
+                )
                 showProgressNotification(notifId, "Error en Estudio Karaoke", msg, false, false)
                 return@withContext Result.failure(workDataOf(KEY_ERROR to msg, KEY_TITLE to title))
             }
@@ -246,7 +262,12 @@ class KaraokeStudioWorker(
                 lastErrorOutput = sepRes.output
                 if (sepRes.success && !isStopped) {
                     reportStage(85, "Combinando video karaoke...")
-                    val vidRes = engine.createKaraokeVideo(resolvedInputPath, instFile.absolutePath, tempOutputFile)
+                    val vidRes = engine.createKaraokeVideo(
+                        videoInputPath = resolvedInputPath,
+                        instrumentalAudioPath = instFile.absolutePath,
+                        outputVideoFile = tempOutputFile,
+                        shouldStop = { isStopped }
+                    )
                     lastErrorOutput = vidRes.output
                     vidRes.success
                 } else {
@@ -480,16 +501,18 @@ class KaraokeStudioWorker(
                 runCatching {
                     val outStream = resolver.openOutputStream(uri)
                         ?: error("No se pudo abrir flujo público en MediaStore")
-                    outStream.use { out ->
+                    val copiedBytes = outStream.use { out ->
                         sourceFile.inputStream().use { input -> input.copyTo(out, bufferSize = 64 * 1024) }
                     }
+                    check(copiedBytes > 0L) { "Escritura vacía en MediaStore" }
                     values.clear()
                     values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
                     check(resolver.update(uri, values, null, null) > 0) {
                         "No se pudo finalizar publicación en MediaStore"
                     }
                     return uri.toString()
-                }.onFailure {
+                }.onFailure { err ->
+                    android.util.Log.w("KaraokeWorker", "Fallo publicando en MediaStore: ${err.javaClass.simpleName}")
                     runCatching { resolver.delete(uri, null, null) }
                 }
             }
@@ -500,6 +523,7 @@ class KaraokeStudioWorker(
             val destFile = File(publicDir, targetFileName)
             runCatching {
                 sourceFile.copyTo(destFile, overwrite = true)
+                check(destFile.exists() && destFile.length() > 0L) { "Archivo público vacío" }
                 android.media.MediaScannerConnection.scanFile(context, arrayOf(destFile.absolutePath), null, null)
                 return destFile.absolutePath
             }
@@ -508,6 +532,7 @@ class KaraokeStudioWorker(
         val fallbackDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir, subfolder).apply { mkdirs() }
         val fallbackFile = File(fallbackDir, targetFileName)
         sourceFile.copyTo(fallbackFile, overwrite = true)
+        check(fallbackFile.exists() && fallbackFile.length() > 0L) { "No se pudo guardar el archivo de salida" }
         return fallbackFile.absolutePath
     }
 

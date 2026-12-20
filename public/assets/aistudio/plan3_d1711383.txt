@@ -1,0 +1,206 @@
+# PLEXOH-F2 — FASE 2: IMPLEMENTACIÓN DE CORRECCIONES DE KARAOKE STUDIO (SIN COMPILAR)
+
+## 1. ROL Y OBJETIVO
+
+Actúa como desarrollador sénior de Android especializado en Kotlin, WorkManager, corrutinas, ONNX Runtime, procesamiento de audio, FFmpeg, Android 10 (API 29) y Robolectric.
+
+Continúa el trabajo en el workspace actual de **Plexoh-F2**, utilizando como referencia obligatoria los archivos de planificación y los resultados de las fases anteriores que están disponibles en el proyecto.
+
+La Fase 1 ya se ejecutó y modificó estos tres archivos:
+
+- `app/src/test/java/com/cdgapp/plexoh/karaoke/KaraokeStudioWorkerAndSchedulerTest.kt`
+- `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/worker/KaraokeStudioWorker.kt`
+- `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt`
+
+La Fase 1 corrigió la definición de los métodos de prueba JUnit y añadió instrumentación diagnóstica, progreso por subetapas y cancelación de la descarga HTTP del modelo.
+
+**Ahora debes ejecutar exclusivamente la FASE 2: implementar las correcciones funcionales pendientes de Karaoke Studio, sin compilar ni ejecutar pruebas.**
+
+No vuelvas a empezar desde cero ni repitas el informe de la Fase 1.
+
+## 2. REGLAS OBLIGATORIAS
+
+1. NO ejecutar compilaciones, Gradle, pruebas, lint, Detekt, Ktlint, tareas de build ni comandos equivalentes.
+2. NO ejecutar `./gradlew`, ni siquiera para comprobar si el código compila.
+3. NO eliminar pruebas existentes ni reducir su cobertura para ocultar errores.
+4. NO actualizar versiones de Kotlin, Gradle, AGP, dependencias ni plugins.
+5. NO realizar refactorizaciones generales ni cambios de formato masivos.
+6. NO modificar módulos funcionales ajenos a Karaoke Studio.
+7. NO modificar YouTube Hub, Shorts, Music Hub, Media Sniffer, navegador, reproductores, DLNA/Chromecast, AdGuard, descargas generales ni sus interfaces.
+8. No sobrescribir ni revertir los cambios de la Fase 1. Inspecciona primero su estado actual y consérvalos, salvo que encuentres un defecto concreto y puedas justificar una corrección mínima.
+9. Trabaja exclusivamente sobre archivos reales que pertenezcan al proyecto compilado. No edites copias duplicadas, archivos fantasma ni scripts auxiliares que no formen parte del build.
+10. No afirmes que una corrección funciona, compila o supera pruebas si no se ha verificado ejecutándola.
+11. No inventes resultados ni supongas que el workspace está sincronizado con GitHub. No hagas operaciones de Git, commits, pushes ni publicaciones.
+12. Si un requisito exige una decisión que no puede resolverse con el código disponible, documenta el bloqueo y continúa con las correcciones independientes que sí estén justificadas.
+
+## 3. LECTURA OBLIGATORIA ANTES DE EDITAR
+
+Lee los archivos de planificación y requisitos adjuntos disponibles, especialmente:
+
+- `plan.txt`
+- `plan2.txt`
+- `promt2.txt`
+- `cambios update mejoras.txt` o la copia equivalente disponible en el workspace.
+
+Comprueba también el estado actual de los archivos modificados en la Fase 1 y revisa, según sea necesario:
+
+- `KaraokeStudioWorker.kt`
+- `KaraokeWorkScheduler.kt`
+- `OnnxStemSeparatorEngine.kt`
+- `MdxNetAudioProcessor.kt`
+- `KaraokeBridgeModule.kt`
+- `KaraokeBridges.kt` y `FfmpegBridge.kt`, si existen en el proyecto.
+- `KaraokeStudioViewModel.kt`
+- `HomeScreen.kt`
+- `PlexohNavigation.kt`
+- `KaraokeStudioBottomSheet.kt`
+- `KaraokeStudioWorkerAndSchedulerTest.kt`
+- `OnnxStemSeparatorEngineTest.kt`
+- `KaraokeUiResumptionTest.kt`
+- `AndroidManifest.xml`
+- `MediaDownloadWorker.kt`, solo como referencia para patrones existentes de Foreground Service y MediaStore.
+
+Confirma las firmas reales, las interfaces, las dependencias y las llamadas entre componentes antes de editar. No inventes métodos, propiedades ni APIs.
+
+## 4. ALCANCE DE LA FASE 2
+
+### A. Estabilidad y cancelación del Worker
+
+Audita e implementa las correcciones necesarias para que:
+
+- La cancelación del trabajo se propague correctamente sin confundirse con un fallo normal.
+- Se respeten `CancellationException`, `isStopped` y el ciclo de vida de WorkManager.
+- Se limpien los archivos temporales, las notificaciones y los recursos que realmente pertenecen al trabajo cancelado.
+- Los errores terminales se registren sin revelar títulos privados, URLs completas, tokens ni rutas personales.
+- No se produzcan reintentos infinitos ni se impida ejecutar tareas nuevas legítimas.
+- El uso de `runAttemptCount` distinga correctamente un reintento de WorkManager de una política de recuperación propia. No bloquees indiscriminadamente todos los trabajos nuevos.
+- El Worker mantenga un estado coherente ante excepciones de FFmpeg, ONNX, archivos y descargas.
+
+Conserva el diagnóstico y las actualizaciones de progreso introducidos en la Fase 1.
+
+### B. Descarga y carga del modelo ONNX
+
+Revisa el flujo completo de `ensureModelDownloaded` y `separateStems`:
+
+- La descarga debe poder cancelarse sin dejar conexiones activas ni archivos `.tmp` huérfanos.
+- Los archivos descargados deben validarse antes de utilizarlos.
+- El progreso debe diferenciar descarga, validación, carga de sesión e inferencia.
+- Un fallo del modelo debe conducir únicamente al fallback que ya esté soportado por la arquitectura real.
+- La sesión ONNX, `SessionOptions` y demás recursos nativos deben cerrarse de forma segura cuando corresponda.
+- Evita mantener recursos duplicados o crear sesiones innecesarias.
+- Revisa la presión de memoria y CPU de `MdxNetAudioProcessor`, especialmente los buffers de audio y las asignaciones FFT.
+
+No reemplaces el algoritmo de separación por una implementación ficticia ni afirmes que el procesamiento funciona en streaming si el código todavía carga buffers completos en memoria.
+
+Si una optimización de memoria requiere reescribir el algoritmo FFT o el formato de procesamiento de audio y puede alterar la calidad del resultado, no hagas una sustitución masiva a ciegas. Identifica el cambio mínimo seguro y documenta cualquier parte que requiera una fase específica.
+
+### C. Cancelación real de FFmpeg y descargas HTTP
+
+Inspecciona la implementación real de `FfmpegBridge` y `KaraokeBridgeModule`.
+
+- Evita que un proceso externo siga ejecutándose después de cancelar el Worker.
+- Si existe un `Process` activo, termina el proceso correspondiente de forma segura y espera su finalización cuando proceda.
+- Evita bloquear indefinidamente una corrutina durante `waitFor()`.
+- No dejes procesos huérfanos ni acumules logs ilimitados en memoria.
+- Propaga la cancelación de las operaciones HTTP y libera sus recursos.
+- Evita cancelar procesos o solicitudes pertenecientes a otro trabajo concurrente.
+- Conserva los mecanismos de diagnóstico existentes y no registres información sensible.
+
+### D. Entradas locales y URLs remotas
+
+Verifica cómo se reciben las entradas desde Inicio, Biblioteca, Music Hub y el reproductor.
+
+- No interpretes una URL `https://` como si fuera una ruta local.
+- Si la arquitectura actual soporta descargas remotas, integra el mecanismo existente y respeta sus interfaces.
+- Si el soporte no existe o no es seguro añadirlo sin alterar otro módulo, rechaza la entrada con un estado de error claro, sin dejar trabajos eternamente activos.
+- No modifiques el motor general de descargas ni sus políticas para resolver este problema.
+
+### E. Prevención de duplicados y gestión de tareas
+
+Revisa `KaraokeWorkScheduler.kt` y todos los puntos de entrada de Karaoke.
+
+- La identidad de un trabajo debe distinguir el archivo y la operación solicitada, incluido el formato de salida cuando corresponda.
+- Repetir una solicitud idéntica mientras existe un trabajo activo no debe cancelar ni reiniciar el trabajo original.
+- Solicitudes legítimas de archivos u operaciones diferentes deben poder ejecutarse de manera independiente.
+- Utiliza `ExistingWorkPolicy.KEEP` cuando corresponda, junto con una clave estable y normalizada.
+- Evita almacenar URLs completas o información privada dentro de claves, tags o logs.
+- Añade los tags necesarios de manera consistente en todos los puntos de entrada.
+- No cambies el comportamiento de otros tipos de trabajo de WorkManager.
+
+Comprueba la interacción entre el diálogo compartido de selección de formato, el reproductor completo y las llamadas desde Biblioteca. No basta con corregir un único punto de entrada si los demás siguen usando políticas incompatibles.
+
+### F. Progreso y recuperación de la interfaz
+
+Revisa la observación de tareas en `HomeScreen.kt`, `PlexohNavigation.kt` y `KaraokeStudioViewModel.kt`.
+
+- La interfaz debe observar los trabajos existentes de WorkManager y reflejar su estado real.
+- Volver a Inicio o regresar desde otra aplicación no debe crear un nuevo trabajo automáticamente.
+- Mostrar el progreso real disponible, incluyendo etapa y porcentaje, mediante `setProgress` y `WorkInfo.progress` cuando corresponda.
+- Permitir cancelar el trabajo correcto por su ID.
+- Mostrar de forma comprensible los estados activos, completados, fallidos y cancelados.
+- No ocultar indefinidamente errores terminales ni dejar notificaciones huérfanas.
+- Evitar observadores duplicados, consultas excesivas o estados Compose que contradigan a WorkManager.
+
+No rediseñes la interfaz ni cambies elementos ajenos a Karaoke Studio.
+
+### G. Guardado final en Android 10 y versiones posteriores
+
+Revisa la publicación de resultados en `MediaStore.Downloads`.
+
+- Comprueba que `openOutputStream(uri)` no sea nulo.
+- No declares éxito si el archivo no se escribió correctamente.
+- En Android 10/API 29 y posteriores, utiliza la URI `content://` apropiada para el acceso posterior al resultado.
+- Verifica la inserción, escritura, limpieza ante fallos e indexación.
+- Conserva la compatibilidad de las versiones de Android que soporta el proyecto.
+- No cambies los permisos globales de almacenamiento sin demostrar que son necesarios.
+
+## 5. PRUEBAS: SOLO REVISIÓN ESTÁTICA
+
+No ejecutes pruebas en esta fase.
+
+Inspecciona las pruebas existentes y comprueba estáticamente que cubran estos escenarios:
+
+1. Una solicitud repetida del mismo archivo y operación no crea un duplicado.
+2. Archivos u operaciones diferentes pueden crear trabajos independientes.
+3. Cancelar FFmpeg termina el proceso y limpia los temporales.
+4. Cancelar durante la descarga del modelo detiene la petición y limpia los archivos parciales.
+5. Los fallos se convierten en estados terminales coherentes.
+6. El resultado correcto se escribe e indexa en la biblioteca.
+7. Los trabajos activos se recuperan visualmente al regresar a Inicio.
+8. No se filtra información privada en mensajes o diagnósticos.
+9. Los métodos `@Test` siguen siendo compatibles con JUnit 4 y Robolectric.
+10. Las pruebas no dependen de red real, modelos grandes descargados ni procesos nativos reales cuando deberían utilizar dobles de prueba.
+
+Si necesitas modificar pruebas, conserva todos los escenarios y sus aserciones útiles. No deshabilites pruebas ni debilites las comprobaciones para conseguir una apariencia de éxito.
+
+## 6. ORDEN DE EJECUCIÓN
+
+Trabaja en este orden:
+
+1. Inspeccionar el estado actual y preservar los cambios de la Fase 1.
+2. Identificar los defectos concretos que aún existen en Karaoke Studio.
+3. Implementar correcciones funcionales mínimas en el código de producción.
+4. Corregir o completar las pruebas estáticas afectadas, si es necesario.
+5. Revisar las llamadas entre los componentes modificados para detectar incompatibilidades visibles en el código.
+6. Revisar el diff o los cambios realizados y comprobar que no se tocaron módulos fuera del alcance.
+7. Detenerse sin compilar ni ejecutar pruebas.
+
+Si una corrección depende de una decisión de arquitectura o de una API cuya disponibilidad no puedes verificar, no inventes una solución. Documenta el bloqueo y continúa con el resto del trabajo seguro.
+
+## 7. INFORME FINAL OBLIGATORIO
+
+Al terminar, entrega un informe con estas secciones:
+
+1. **Alcance ejecutado:** confirma que solo se trabajó en Karaoke Studio.
+2. **Archivos modificados:** ruta exacta y motivo de cada modificación.
+3. **Correcciones aplicadas:** explica el defecto concreto y cómo se abordó.
+4. **Cambios preservados de la Fase 1:** confirma que se conservaron el arreglo de JUnit, el diagnóstico y el progreso por subetapas.
+5. **Pruebas revisadas:** indica qué casos se inspeccionaron estáticamente, sin afirmar que se ejecutaron.
+6. **Compatibilidad y riesgos pendientes:** identifica problemas no resueltos o que requieren ejecución real.
+7. **Archivos ajenos modificados:** debe indicar ninguno; si hubo una excepción inevitable, justificarla.
+8. **Estado final:** clasifica cada requisito como `IMPLEMENTADO SIN VALIDAR`, `PENDIENTE` o `BLOQUEADO`.
+9. **Confirmación explícita:** indica que no se ejecutaron compilaciones, Gradle, lint, Detekt, Ktlint ni pruebas.
+
+No continúes automáticamente a la Fase 3. Termina la Fase 2 y espera instrucciones.
+
+**INSTRUCCIÓN FINAL: IMPLEMENTA LA FASE 2 AHORA. NO COMPILAR. NO EJECUTAR GRADLE. NO EJECUTAR PRUEBAS. NO MODIFICAR MÓDULOS AJENOS A KARAOKE STUDIO.**

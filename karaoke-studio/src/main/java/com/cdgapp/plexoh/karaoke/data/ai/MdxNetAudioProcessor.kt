@@ -265,6 +265,7 @@ class MdxNetAudioProcessor(
             }
         }
 
+        if (shouldStop()) throw CancellationException("Procesamiento ONNX cancelado")
         val shape = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
         val floatBuffer = FloatBuffer.wrap(tensorData)
 
@@ -285,6 +286,7 @@ class MdxNetAudioProcessor(
             }
         }
 
+        if (shouldStop()) throw CancellationException("Procesamiento ONNX cancelado")
         computeIstft(outRealL, outImagL, chunkResL)
         computeIstft(outRealR, outImagR, chunkResR)
     }

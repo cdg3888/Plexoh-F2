@@ -246,6 +246,39 @@ class KaraokeStudioWorkerAndSchedulerTest {
         assertEquals(videoWav, videoMp4)
     }
 
+    @Test
+    fun failedRemoteDownloadFailsTerminallyWithoutLeakingPrivateUrl() {
+        runBlocking {
+            TestKaraokeEnvironment.downloaderDelegate.shouldFail = true
+            val secretUrl = "https://private.example.com/audio.mp3?token=secret123"
+
+            val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = secretUrl,
+                outputType = "instrumental",
+                format = "mp3",
+                title = "Pista Remota"
+            )
+
+            val failedInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.FAILED))
+            assertEquals(WorkInfo.State.FAILED, failedInfo.state)
+            assertEquals(0, failedInfo.runAttemptCount)
+
+            val mapped = KaraokeWorkScheduler.mapWorkInfos(listOf(failedInfo)).single()
+            assertTrue(mapped.errorMessage?.contains("descargar la pista remota") == true)
+            assertTrue(TestKaraokeEnvironment.ffmpegDelegate.diagnosticMessages.isNotEmpty())
+            assertTrue(
+                TestKaraokeEnvironment.ffmpegDelegate.diagnosticMessages.none {
+                    it.contains("private.example.com") || it.contains("secret123")
+                }
+            )
+            val leftovers = TestKaraokeEnvironment.effectiveCacheDir(context).listFiles().orEmpty().filter {
+                it.name.startsWith("karaoke_in_") || it.name.startsWith("karaoke_proc_")
+            }
+            assertTrue("No deben quedar temporales tras fallo de descarga: $leftovers", leftovers.isEmpty())
+        }
+    }
+
     private fun awaitWorkState(workId: java.util.UUID, targetStates: Set<WorkInfo.State>): WorkInfo {
         val deadline = System.currentTimeMillis() + 10_000L
         var lastInfo: WorkInfo? = null
@@ -411,7 +444,11 @@ class RecordingIndexerBridge : LibraryIndexerBridge {
 }
 
 class RecordingDownloaderBridge : MediaDownloaderBridge {
+    @Volatile
+    var shouldFail: Boolean = false
+
     override suspend fun downloadUrlTo(url: String, destFile: File): Boolean {
+        if (shouldFail) return false
         destFile.writeBytes(ByteArray(1024) { 0x33 })
         return true
     }

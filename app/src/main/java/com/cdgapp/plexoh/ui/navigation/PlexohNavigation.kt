@@ -1,6 +1,7 @@
 package com.cdgapp.plexoh.ui.navigation
 
 import android.Manifest
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -231,6 +232,12 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
             selectedUriForKaraokeRaw = uri.toString()
             showKaraokeFormatDialog = true
         }
@@ -643,8 +650,12 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                     }
                                 },
                                 onDownloadInstrumental = { track, format ->
-                                    val inputPath = track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl
+                                    val inputPath = (track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl).trim()
                                     scope.launch {
+                                        if (inputPath.isBlank()) {
+                                            snackbarHostState.showSnackbar("No se encontró una fuente válida para procesar")
+                                            return@launch
+                                        }
                                         val res = KaraokeWorkScheduler.enqueueOrObserveExisting(
                                             workManager = WorkManager.getInstance(context),
                                             inputPath = inputPath,
@@ -661,8 +672,12 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                     }
                                 },
                                 onDownloadKaraokeVideo = { track ->
-                                    val inputPath = track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl
+                                    val inputPath = (track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl).trim()
                                     scope.launch {
+                                        if (inputPath.isBlank()) {
+                                            snackbarHostState.showSnackbar("No se encontró una fuente válida para procesar")
+                                            return@launch
+                                        }
                                         val res = KaraokeWorkScheduler.enqueueOrObserveExisting(
                                             workManager = WorkManager.getInstance(context),
                                             inputPath = inputPath,

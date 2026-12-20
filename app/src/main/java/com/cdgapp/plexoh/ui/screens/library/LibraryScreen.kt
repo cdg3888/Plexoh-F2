@@ -247,7 +247,10 @@ fun LibraryScreen(
                 LibraryFilterTab.OTHERS -> LibraryFilterHelpers.isOtherItem(item)
                 LibraryFilterTab.BATCHES -> item.isBatchItem || item.category == MediaCategory.BATCH
                 LibraryFilterTab.WATCH_LATER -> false
-                LibraryFilterTab.KARAOKE -> item.filePath.contains("/Plexoh/Karaoke", ignoreCase = true) || item.filePath.contains("/Plexoh/Instrumental", ignoreCase = true)
+                LibraryFilterTab.KARAOKE -> item.filePath.contains("/Plexoh/Karaoke", ignoreCase = true) ||
+                    item.filePath.contains("/Plexoh/Instrumental", ignoreCase = true) ||
+                    item.title.endsWith("+ karaoke", ignoreCase = true) ||
+                    item.title.endsWith("+ instr", ignoreCase = true)
             }
             val matchesPlatform = selectedPlatform.key == null ||
                 item.platform.equals(selectedPlatform.key, ignoreCase = true)

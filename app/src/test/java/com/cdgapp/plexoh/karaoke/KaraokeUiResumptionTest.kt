@@ -121,4 +121,31 @@ class KaraokeUiResumptionTest {
         assertEquals(activeId, cancelledId)
         assertTrue(pruned)
     }
+
+    @Test
+    fun homeHeaderShowsFailedTaskBadgeWhenOnlyFailedTasksExist() {
+        var openedTasks = false
+
+        composeRule.setContent {
+            PlexohTheme {
+                HomeHeader(
+                    isAdBlockEnabled = false,
+                    activeKaraokeCount = 0,
+                    failedKaraokeCount = 2,
+                    onOpenKaraokeTasks = { openedTasks = true },
+                    onOpenShield = {},
+                    onOpenThemes = {},
+                    onOpenSettings = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_karaoke_tasks_button").assertIsDisplayed()
+        composeRule.onNodeWithText("2").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("home_karaoke_tasks_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(openedTasks)
+    }
 }

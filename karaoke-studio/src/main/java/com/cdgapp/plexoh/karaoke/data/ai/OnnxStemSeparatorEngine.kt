@@ -152,7 +152,8 @@ class OnnxStemSeparatorEngine @Inject constructor(
                             }
                         }
                     }
-                    if (tempFile.exists() && tempFile.length() > MIN_VALID_MODEL_BYTES) {
+                    val sizeMatches = contentLength <= 0L || downloadedBytes == contentLength
+                    if (sizeMatches && tempFile.exists() && tempFile.length() > MIN_VALID_MODEL_BYTES) {
                         if (tempFile.renameTo(modelFile)) {
                             "OK"
                         } else {
@@ -163,7 +164,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     } else {
                         val len = tempFile.length()
                         tempFile.delete()
-                        "size=$len"
+                        if (!sizeMatches) "incomplete=$downloadedBytes/$contentLength" else "size=$len"
                     }
                 }
             }
@@ -202,6 +203,8 @@ class OnnxStemSeparatorEngine @Inject constructor(
                 tempWav.absolutePath
             )
             val convertRes = ffmpegBridge.executeCommand(convertCmd)
+            coroutineContext.ensureActive()
+            if (shouldStop()) throw CancellationException("Proceso cancelado")
             if (!convertRes.success || !tempWav.exists()) {
                 return@withContext convertRes
             }
@@ -253,6 +256,9 @@ class OnnxStemSeparatorEngine @Inject constructor(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
+                    if (t is CancellationException || t.cause is CancellationException || shouldStop()) {
+                        throw CancellationException("Proceso ONNX cancelado").apply { initCause(t) }
+                    }
                     fallbackReason = t.message ?: t.javaClass.simpleName
                     ffmpegBridge.reportDiagnosticError(TAG, "Error ejecutando ONNX Runtime", t)
                 }
@@ -281,6 +287,8 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     tempInstrumentalWav.absolutePath
                 )
                 val res = ffmpegBridge.executeCommand(separateCmd)
+                coroutineContext.ensureActive()
+                if (shouldStop()) throw CancellationException("Proceso cancelado")
                 if (!res.success) {
                     return@withContext res
                 }
@@ -311,6 +319,8 @@ class OnnxStemSeparatorEngine @Inject constructor(
             }
 
             val exportRes = ffmpegBridge.executeCommand(exportCmd)
+            coroutineContext.ensureActive()
+            if (shouldStop()) throw CancellationException("Proceso cancelado")
             if (exportRes.success) {
                 FfmpegExecResult(success = true, output = finalExecutionResult.output)
             } else {
@@ -325,8 +335,11 @@ class OnnxStemSeparatorEngine @Inject constructor(
     suspend fun createKaraokeVideo(
         videoInputPath: String,
         instrumentalAudioPath: String,
-        outputVideoFile: File
+        outputVideoFile: File,
+        shouldStop: () -> Boolean = { false }
     ): FfmpegExecResult = withContext(Dispatchers.IO) {
+        coroutineContext.ensureActive()
+        if (shouldStop()) throw CancellationException("Proceso cancelado")
         val cmd = listOf(
             "-y",
             "-i", videoInputPath,
@@ -337,7 +350,10 @@ class OnnxStemSeparatorEngine @Inject constructor(
             "-shortest",
             outputVideoFile.absolutePath
         )
-        ffmpegBridge.executeCommand(cmd)
+        val res = ffmpegBridge.executeCommand(cmd)
+        coroutineContext.ensureActive()
+        if (shouldStop()) throw CancellationException("Proceso cancelado")
+        res
     }
 
     companion object {

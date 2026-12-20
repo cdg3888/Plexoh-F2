@@ -103,6 +103,7 @@ object KaraokeWorkScheduler {
                     WorkInfo.State.BLOCKED -> "Esperando..."
                 }
             val error = info.outputData.getString(KaraokeStudioWorker.KEY_ERROR)
+                ?: if (info.state == WorkInfo.State.FAILED) "El proceso terminó con error." else null
             KaraokeJobUiItem(
                 id = info.id,
                 title = title,

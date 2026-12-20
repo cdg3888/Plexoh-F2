@@ -162,10 +162,14 @@ fun HomeScreen(
         KaraokeWorkScheduler.mapWorkInfos(karaokeWorkInfos)
     }
     val activeKaraokeTasks = remember(mappedKaraokeTasks) {
-        mappedKaraokeTasks.filter { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+        mappedKaraokeTasks.filter {
+            it.state == WorkInfo.State.RUNNING ||
+                it.state == WorkInfo.State.ENQUEUED ||
+                it.state == WorkInfo.State.BLOCKED
+        }
     }
     val failedKaraokeTasks = remember(mappedKaraokeTasks) {
-        mappedKaraokeTasks.filter { it.state == WorkInfo.State.FAILED && !it.errorMessage.isNullOrBlank() }
+        mappedKaraokeTasks.filter { it.state == WorkInfo.State.FAILED }
     }
 
     
@@ -236,6 +240,7 @@ fun HomeScreen(
                 HomeHeader(
                     isAdBlockEnabled = isAdBlockEnabled,
                     activeKaraokeCount = activeKaraokeTasks.size,
+                    failedKaraokeCount = failedKaraokeTasks.size,
                     onOpenKaraokeTasks = { showKaraokeTasksSheet = true },
                     onOpenShield = onOpenShieldSettings,
                     onOpenThemes = { showThemePicker = true },
@@ -650,7 +655,8 @@ internal fun HomeHeader(
     onOpenKaraokeTasks: () -> Unit,
     onOpenShield: () -> Unit,
     onOpenThemes: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    failedKaraokeCount: Int = 0
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -691,15 +697,29 @@ internal fun HomeHeader(
                     )
                 }
             }
-            if (activeKaraokeCount > 0) {
+            if (activeKaraokeCount > 0 || failedKaraokeCount > 0) {
+                val hasOnlyFailed = activeKaraokeCount == 0 && failedKaraokeCount > 0
+                val badgeCount = if (activeKaraokeCount > 0) activeKaraokeCount else failedKaraokeCount
                 IconButton(
                     onClick = onOpenKaraokeTasks,
                     modifier = Modifier
                         .plexohTvFocusable(shape = CircleShape)
                         .testTag("home_karaoke_tasks_button")
                 ) {
-                    BadgedBox(badge = { Badge { Text(activeKaraokeCount.toString()) } }) {
-                        Icon(Icons.Rounded.GraphicEq, "Tareas de Karaoke", tint = PlexohColors.ElectricCyan)
+                    BadgedBox(
+                        badge = {
+                            Badge(
+                                containerColor = if (hasOnlyFailed) PlexohColors.Error else MaterialTheme.colorScheme.error
+                            ) {
+                                Text(badgeCount.toString())
+                            }
+                        }
+                    ) {
+                        Icon(
+                            Icons.Rounded.GraphicEq,
+                            "Tareas de Karaoke",
+                            tint = if (hasOnlyFailed) PlexohColors.Error else PlexohColors.ElectricCyan
+                        )
                     }
                 }
             }

@@ -2,6 +2,7 @@ package com.cdgapp.plexoh.di
 
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.os.Build
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
 import com.cdgapp.plexoh.domain.contracts.LibraryRepository
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
@@ -16,9 +17,14 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
@@ -51,14 +57,17 @@ object KaraokeBridgeModule {
                     env["LD_LIBRARY_PATH"] = listOf(nativeDir, ffmpegPkgLib, pythonPkgLib, existingLd)
                         .filter { it.isNotBlank() }
                         .joinToString(":")
+                    env["TMPDIR"] = context.cacheDir.absolutePath
                 }
                 val startedProcess = pb.start()
                 process = startedProcess
 
                 val recentLines = ArrayDeque<String>(80)
+                val runnerRef = AtomicReference<Thread?>(null)
                 val (exitCode, output) = suspendCancellableCoroutine<Pair<Int, String>> { continuation ->
                     continuation.invokeOnCancellation {
                         runCatching { startedProcess.destroyForcibly() }
+                        runCatching { runnerRef.get()?.interrupt() }
                     }
                     val runner = Thread {
                         try {
@@ -84,28 +93,44 @@ object KaraokeBridgeModule {
                     }.apply {
                         isDaemon = true
                         name = "plexoh-ffmpeg-exec"
-                        start()
+                    }
+                    runnerRef.set(runner)
+                    if (continuation.isActive) {
+                        runner.start()
+                    } else {
+                        runCatching { startedProcess.destroyForcibly() }
                     }
                 }
 
+                val sanitizedOutput = sanitizeDiagnosticOutput(output)
                 val ok = exitCode == 0
                 if (!ok) {
-                    android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit $exitCode: $output")
+                    android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit $exitCode: $sanitizedOutput")
                     DiagnosticLogger.record(
                         "KaraokeFFmpeg",
-                        "FFmpeg falló con código $exitCode: ${output.takeLast(500)}",
+                        "FFmpeg falló con código $exitCode: ${sanitizedOutput.takeLast(500)}",
                         RuntimeException("FFmpeg exit $exitCode")
                     )
                 }
-                FfmpegExecResult(success = ok, output = output)
+                FfmpegExecResult(success = ok, output = sanitizedOutput)
             } catch (ce: CancellationException) {
-                runCatching { process?.destroyForcibly() }
+                runCatching {
+                    process?.destroyForcibly()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        process?.waitFor(1500, TimeUnit.MILLISECONDS)
+                    }
+                }
                 throw ce
             } catch (t: Throwable) {
-                runCatching { process?.destroyForcibly() }
-                android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", t)
-                DiagnosticLogger.record("KaraokeFFmpeg", "Excepción ejecutando FFmpeg", t)
-                FfmpegExecResult(success = false, output = t.message ?: t.javaClass.simpleName)
+                runCatching {
+                    process?.destroyForcibly()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        process?.waitFor(1500, TimeUnit.MILLISECONDS)
+                    }
+                }
+                android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception (${t.javaClass.simpleName})")
+                DiagnosticLogger.record("KaraokeFFmpeg", "Excepción ejecutando FFmpeg (${t.javaClass.simpleName})", t)
+                FfmpegExecResult(success = false, output = sanitizeDiagnosticOutput(t.message ?: t.javaClass.simpleName))
             }
         }
 
@@ -118,21 +143,56 @@ object KaraokeBridgeModule {
         }
 
         override fun reportDiagnosticError(source: String, message: String, error: Throwable?) {
-            DiagnosticLogger.record(source, message, error)
+            DiagnosticLogger.record(source, sanitizeDiagnosticOutput(message), error)
         }
     }
 
     @Provides
     @Singleton
-    fun provideMediaDownloaderBridge(): MediaDownloaderBridge = object : MediaDownloaderBridge {
+    fun provideMediaDownloaderBridge(
+        @ApplicationContext context: Context
+    ): MediaDownloaderBridge = object : MediaDownloaderBridge {
         override suspend fun downloadUrlTo(url: String, destFile: File): Boolean = withContext(Dispatchers.IO) {
-            runCatching {
-                val request = YoutubeDLRequest(url).apply {
+            coroutineContext.ensureActive()
+            val cleanUrl = url.trim()
+            if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+                !cleanUrl.startsWith("https://", ignoreCase = true)
+            ) {
+                return@withContext false
+            }
+            val processId = "karaoke_dl_${UUID.randomUUID()}"
+            val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) {
+                    runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
+                }
+            }
+            try {
+                YoutubeDL.getInstance().init(context)
+                destFile.parentFile?.mkdirs()
+                val request = YoutubeDLRequest(cleanUrl).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-part")
+                    addOption("--force-overwrites")
                     addOption("-o", destFile.absolutePath)
                 }
-                val response = YoutubeDL.getInstance().execute(request)
+                val response = YoutubeDL.getInstance().execute(request, processId)
+                coroutineContext.ensureActive()
                 response != null && destFile.exists() && destFile.length() > 0L
-            }.getOrDefault(false)
+            } catch (ce: CancellationException) {
+                runCatching { YoutubeDL.getInstance().destroyProcessById(processId) }
+                runCatching { destFile.delete() }
+                throw ce
+            } catch (t: Throwable) {
+                runCatching { destFile.delete() }
+                DiagnosticLogger.record(
+                    "KaraokeDownloader",
+                    "Falló descarga remota de pista (${t.javaClass.simpleName})",
+                    t
+                )
+                false
+            } finally {
+                cancelHandle?.dispose()
+            }
         }
     }
 
@@ -156,5 +216,11 @@ object KaraokeBridgeModule {
             }
             Unit
         }
+    }
+
+    private fun sanitizeDiagnosticOutput(raw: String): String {
+        return raw
+            .replace(Regex("""(https?|content|file)://\S+""", RegexOption.IGNORE_CASE), "[uri]")
+            .replace(Regex("""/(?:storage|sdcard|data|mnt)/\S+"""), "[path]")
     }
 }
