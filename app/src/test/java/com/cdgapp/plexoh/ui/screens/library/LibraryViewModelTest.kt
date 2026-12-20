@@ -203,7 +203,8 @@ class LibraryViewModelTest {
         category: MediaCategory,
         path: String,
         codec: String
-    ) = LibraryItem(
+    ) =
+        LibraryItem(
         id = id,
         title = "Item $id",
         category = category,
