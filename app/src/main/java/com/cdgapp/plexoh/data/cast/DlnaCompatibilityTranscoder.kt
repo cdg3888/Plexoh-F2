@@ -1,6 +1,7 @@
 package com.cdgapp.plexoh.data.cast
 
 import android.content.Context
+import android.os.Build
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -71,7 +72,7 @@ internal object DlnaCompatibilityTranscoder {
 
     fun cancelActiveTranscode() {
         runCatching {
-            activeProcess?.destroyForcibly()
+            activeProcess?.destroyCompat()
             activeProcess = null
         }
     }
@@ -163,7 +164,7 @@ internal object DlnaCompatibilityTranscoder {
             }
             success
         } catch (e: Exception) {
-            process?.let { runCatching { it.destroyForcibly() } }
+            process?.let { runCatching { it.destroyCompat() } }
             runCatching { outputFile.delete() }
             Log.w(TAG, "Transcode command failed: $command", e)
             DiagnosticLogger.record("CastTranscoder", "Excepción en transcodificación", e)
@@ -195,4 +196,13 @@ internal object DlnaCompatibilityTranscoder {
     }
 
     private fun String.nameMatches(prefix: String) = this.startsWith(prefix)
+}
+
+
+private fun Process.destroyCompat() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        destroyForcibly()
+    } else {
+        destroy()
+    }
 }
