@@ -139,11 +139,13 @@ jobs:
             exit 1
           }
           apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
-          if [ -n "$apksigner" ]; then
-            for apk in release-assets/*.apk; do "$apksigner" verify --verbose "$apk"; done
-          else
-            echo "::warning::No se encontró apksigner para verificar la firma."
+          if [ -z "$apksigner" ]; then
+            echo "::error::No se encontró apksigner; se cancela la validación para no aceptar un APK sin verificar."
+            exit 1
           fi
+          for apk in release-assets/*.apk; do
+            "$apksigner" verify --verbose "$apk"
+          done
           cd release-assets
           for apk in *.apk; do sha256sum "$apk" > "$apk.sha256"; done
 
