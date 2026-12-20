@@ -142,19 +142,20 @@ internal object DlnaCompatibilityTranscoder {
             env["LD_LIBRARY_PATH"] = libPathList.joinToString(":")
             env["TMPDIR"] = context.cacheDir.absolutePath
 
-            process = pb.start()
-            activeProcess = process
+            val startedProcess = pb.start()
+            process = startedProcess
+            activeProcess = startedProcess
 
             // Drain FFmpeg output to avoid pipe deadlocks, but keep memory bounded.
             val outputLog = StringBuilder(4_096)
-            process.inputStream.bufferedReader().useLines { lines ->
+            startedProcess.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     if (outputLog.length < 8_192) {
                         outputLog.append(line.take(8_192 - outputLog.length)).append('\n')
                     }
                 }
             }
-            val exitCode = process.waitFor()
+            val exitCode = startedProcess.waitFor()
             val success = exitCode == 0 && outputFile.isFile && outputFile.length() > 0L
             if (!success) {
                 runCatching { outputFile.delete() }
