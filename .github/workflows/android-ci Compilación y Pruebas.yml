@@ -250,6 +250,7 @@ jobs:
           # Evitar el agregado koverXmlReport, que puede ejecutar pruebas Release.
           # Ejecutar solo los reportes Kover de las variantes Debug.
           for task in detekt ktlintCheck koverXmlReportMobileDebug koverXmlReportTvDebug; do
+            if echo "$available_tasks" | grep -qE "(^|:)${task}([[:space:]]|$)"; then
               selected="${selected} ${task}"
             fi
           done
