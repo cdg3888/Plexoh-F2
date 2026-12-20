@@ -8,7 +8,7 @@ on:
         description: "¿Qué deseas hacer?"
         required: true
         type: choice
-        default: "cancelar-limpiar-todo"
+        default: "solo-cancelar"
         options:
           - cancelar-limpiar-todo
           - solo-cancelar
