@@ -1,0 +1,40 @@
+Actúa como desarrollador Senior de Android especializado en Kotlin, WorkManager, servicios en primer plano, ONNX y FFmpeg.
+
+PROYECTO: Plexoh-F2.
+
+PROBLEMA REAL DE KARAOKE STUDIO:
+1. El usuario selecciona un archivo de audio.
+2. El procesamiento comienza y permanece en las notificaciones.
+3. Después de un tiempo, la aplicación se cierra.
+4. Si el usuario abre otra aplicación y regresa a Plexoh, Karaoke Studio inicia otra instancia para el mismo archivo.
+
+OBJETIVO:
+Encontrar y corregir la causa raíz sin romper los demás módulos funcionales de Plexoh.
+
+FASE 1 — AUDITORÍA, SIN MODIFICAR CÓDIGO:
+- Inspecciona KaraokeStudioWorker.kt, todos los puntos de entrada de Karaoke Studio, ViewModels, pantallas, servicios, notificaciones, WorkManager, ONNX, FFmpeg y limpieza de recursos.
+- Sigue el flujo completo desde la selección del archivo hasta el resultado final.
+- Localiza todos los lugares que programan, reemplazan, cancelan o reinician trabajos.
+- Investiga el uso de ExistingWorkPolicy.REPLACE y determina si se vuelve a programar el mismo archivo al reanudar la pantalla.
+- Comprueba si la interfaz observa un trabajo existente o crea uno nuevo.
+- Analiza excepciones, consumo de memoria, cancelaciones, reintentos, liberación de recursos y compatibilidad con las restricciones de Android 10.
+- Distingue un cierre de la pantalla, la muerte del proceso, una excepción fatal y la cancelación del Worker. No los trates como el mismo evento.
+
+FASE 2 — COMPORTAMIENTO CORRECTO:
+- Un mismo archivo y una misma operación no deben generar trabajos duplicados involuntarios.
+- Al regresar a Plexoh, la interfaz debe recuperar el estado del trabajo existente y observar su progreso, sin volver a iniciarlo.
+- Los trabajos nuevos legítimos deben seguir siendo posibles.
+- La cancelación debe liberar correctamente los recursos de ONNX, FFmpeg y cualquier archivo temporal.
+- Los errores deben quedar registrados con información útil, sin exponer datos privados.
+- No uses reintentos infinitos ni ocultes excepciones.
+- Mantén el procesamiento en segundo plano y las notificaciones conforme a las reglas de Android.
+- No elimines funciones ni reemplaces el sistema completo por una implementación simplificada.
+
+FASE 3 — VERIFICACIÓN:
+- Añade o corrige pruebas para impedir trabajos duplicados, verificar la reanudación de la interfaz y comprobar errores y cancelaciones.
+- Comprueba que el mismo archivo no inicia otra tarea al volver a la pantalla.
+- Ejecuta las verificaciones disponibles y registra los resultados reales.
+- No declares resuelto el problema si solo compila.
+
+ENTREGA:
+Primero presenta el diagnóstico con archivos, funciones, líneas y evidencias. Después propone la corrección mínima. No modifiques código hasta completar la auditoría inicial. Si necesitas registros de ejecución para identificar la causa raíz, especifica cuáles y cómo obtenerlos sin exponer datos privados.

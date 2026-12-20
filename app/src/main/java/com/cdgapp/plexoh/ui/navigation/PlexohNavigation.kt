@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.workDataOf
 import com.cdgapp.plexoh.domain.model.LibraryItem
+import com.cdgapp.plexoh.karaoke.data.worker.KaraokeEnqueueOutcome
+import com.cdgapp.plexoh.karaoke.data.worker.KaraokeWorkScheduler
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.annotation.OptIn
@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -222,14 +223,15 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
     var isBrowserFullscreen by remember { mutableStateOf(false) }
     var activeKaraokeItem: LibraryItem? by remember { mutableStateOf<LibraryItem?>(null) }
     var showKaraokeStudioSheet by remember { mutableStateOf(false) }
-    var selectedUriForKaraoke: Uri? by remember { mutableStateOf<Uri?>(null) }
-    var showKaraokeFormatDialog by remember { mutableStateOf(false) }
+    var selectedUriForKaraokeRaw by rememberSaveable { mutableStateOf<String?>(null) }
+    var showKaraokeFormatDialog by rememberSaveable { mutableStateOf(false) }
+    val selectedUriForKaraoke = selectedUriForKaraokeRaw?.let { Uri.parse(it) }
 
     val karaokeDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            selectedUriForKaraoke = uri
+            selectedUriForKaraokeRaw = uri.toString()
             showKaraokeFormatDialog = true
         }
     }
@@ -479,7 +481,7 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                         onConvertToInstrumental = { item ->
                                             val path = item.filePath.ifBlank { item.sourceUrl }
                                             if (path.isNotBlank()) {
-                                                selectedUriForKaraoke = Uri.parse(path)
+                                                selectedUriForKaraokeRaw = path
                                                 showKaraokeFormatDialog = true
                                             }
                                         },
@@ -597,7 +599,7 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                         onConvertToInstrumental = { item ->
                                             val path = item.filePath.ifBlank { item.sourceUrl }
                                             if (path.isNotBlank()) {
-                                                selectedUriForKaraoke = Uri.parse(path)
+                                                selectedUriForKaraokeRaw = path
                                                 showKaraokeFormatDialog = true
                                             }
                                         },
@@ -641,43 +643,39 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                     }
                                 },
                                 onDownloadInstrumental = { track, format ->
-                                    val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
-                                        .setInputData(
-                                            androidx.work.workDataOf(
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl),
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to "instrumental",
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to format,
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to track.title
-                                            )
-                                        )
-                                        .build()
-                                    androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
-                                        "plexoh_karaoke_active_job",
-                                        androidx.work.ExistingWorkPolicy.REPLACE,
-                                        workRequest
-                                    )
+                                    val inputPath = track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Procesando Instrumental (${format.uppercase()}) en segundo plano...")
+                                        val res = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                                            workManager = WorkManager.getInstance(context),
+                                            inputPath = inputPath,
+                                            outputType = "instrumental",
+                                            format = format,
+                                            title = track.title
+                                        )
+                                        val msg = if (res.outcome == KaraokeEnqueueOutcome.ALREADY_ACTIVE) {
+                                            "Ya se está procesando el Instrumental para esta pista"
+                                        } else {
+                                            "Procesando Instrumental (${format.uppercase()}) en segundo plano..."
+                                        }
+                                        snackbarHostState.showSnackbar(msg)
                                     }
                                 },
                                 onDownloadKaraokeVideo = { track ->
-                                    val workRequest = androidx.work.OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
-                                        .setInputData(
-                                            androidx.work.workDataOf(
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to (track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl),
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to "karaoke_video",
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to "mp4",
-                                                com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to track.title
-                                            )
-                                        )
-                                        .build()
-                                    androidx.work.WorkManager.getInstance(context).enqueueUniqueWork(
-                                        "plexoh_karaoke_active_job",
-                                        androidx.work.ExistingWorkPolicy.REPLACE,
-                                        workRequest
-                                    )
+                                    val inputPath = track.directStreamUrl?.takeIf { it.isNotBlank() } ?: track.sourceUrl
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Procesando Video Karaoke en segundo plano...")
+                                        val res = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                                            workManager = WorkManager.getInstance(context),
+                                            inputPath = inputPath,
+                                            outputType = "karaoke_video",
+                                            format = "mp4",
+                                            title = track.title
+                                        )
+                                        val msg = if (res.outcome == KaraokeEnqueueOutcome.ALREADY_ACTIVE) {
+                                            "Ya se está procesando el Video Karaoke para esta pista"
+                                        } else {
+                                            "Procesando Video Karaoke en segundo plano..."
+                                        }
+                                        snackbarHostState.showSnackbar(msg)
                                     }
                                 }
                             )
@@ -710,7 +708,7 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                 mutableStateOf(rawName.substringBeforeLast('.').ifBlank { "Audio Local" })
                             }
                             androidx.compose.material3.AlertDialog(
-                                onDismissRequest = { showKaraokeFormatDialog = false; selectedUriForKaraoke = null },
+                                onDismissRequest = { showKaraokeFormatDialog = false; selectedUriForKaraokeRaw = null },
                                 title = { Text("Estudio Karaoke / Extractor IA") },
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -762,22 +760,22 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                         onClick = {
                                             val uri = selectedUriForKaraoke ?: return@Button
                                             showKaraokeFormatDialog = false
-                                            selectedUriForKaraoke = null
+                                            selectedUriForKaraokeRaw = null
                                             val path = uri.toString()
-                                            val workRequest = OneTimeWorkRequestBuilder<com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker>()
-                                                .setInputData(
-                                                    workDataOf(
-                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_INPUT_PATH to path,
-                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_OUTPUT_TYPE to selectedOutputType,
-                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_FORMAT to selectedOutputFormat,
-                                                        com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.KEY_TITLE to titleInput
-                                                    )
-                                                )
-                                                .addTag(com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker.TAG_KARAOKE_WORK)
-                                                .build()
-                                            WorkManager.getInstance(context).enqueue(workRequest)
                                             scope.launch {
-                                                snackbarHostState.showSnackbar("Procesando en segundo plano en Estudio Karaoke...")
+                                                val res = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                                                    workManager = WorkManager.getInstance(context),
+                                                    inputPath = path,
+                                                    outputType = selectedOutputType,
+                                                    format = selectedOutputFormat,
+                                                    title = titleInput
+                                                )
+                                                val msg = if (res.outcome == KaraokeEnqueueOutcome.ALREADY_ACTIVE) {
+                                                    "Esta pista ya se está procesando en Estudio Karaoke"
+                                                } else {
+                                                    "Procesando en segundo plano en Estudio Karaoke..."
+                                                }
+                                                snackbarHostState.showSnackbar(msg)
                                             }
                                         }
                                     ) {
@@ -786,7 +784,7 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                 },
                                 dismissButton = {
                                     androidx.compose.material3.TextButton(
-                                        onClick = { showKaraokeFormatDialog = false; selectedUriForKaraoke = null }
+                                        onClick = { showKaraokeFormatDialog = false; selectedUriForKaraokeRaw = null }
                                     ) {
                                         Text("Cancelar")
                                     }

@@ -1,0 +1,116 @@
+package com.cdgapp.plexoh.karaoke.data.worker
+
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+enum class KaraokeEnqueueOutcome {
+    ENQUEUED_NEW,
+    ALREADY_ACTIVE
+}
+
+data class KaraokeEnqueueResult(
+    val uniqueWorkName: String,
+    val outcome: KaraokeEnqueueOutcome,
+    val workId: UUID?
+)
+
+data class KaraokeJobUiItem(
+    val id: UUID,
+    val title: String,
+    val stage: String,
+    val progress: Int,
+    val state: WorkInfo.State,
+    val errorMessage: String? = null
+)
+
+object KaraokeWorkScheduler {
+
+    suspend fun enqueueOrObserveExisting(
+        workManager: WorkManager,
+        inputPath: String,
+        outputType: String,
+        format: String,
+        title: String
+    ): KaraokeEnqueueResult {
+        val cleanInput = inputPath.trim()
+        val normalizedType = outputType.trim().lowercase()
+        val normalizedFormat = if (normalizedType == "karaoke_video") "mp4" else format.trim().lowercase()
+        val cleanTitle = title.trim().ifBlank { "Audio Local" }
+        val uniqueName = KaraokeStudioWorker.buildUniqueWorkName(cleanInput, normalizedType, normalizedFormat)
+
+        val existingActive = withContext(Dispatchers.IO) {
+            runCatching {
+                workManager.getWorkInfosForUniqueWork(uniqueName).get()
+                    .firstOrNull { !it.state.isFinished }
+            }.getOrNull()
+        }
+
+        if (existingActive != null) {
+            return KaraokeEnqueueResult(
+                uniqueWorkName = uniqueName,
+                outcome = KaraokeEnqueueOutcome.ALREADY_ACTIVE,
+                workId = existingActive.id
+            )
+        }
+
+        val request = OneTimeWorkRequestBuilder<KaraokeStudioWorker>()
+            .setInputData(
+                workDataOf(
+                    KaraokeStudioWorker.KEY_INPUT_PATH to cleanInput,
+                    KaraokeStudioWorker.KEY_OUTPUT_TYPE to normalizedType,
+                    KaraokeStudioWorker.KEY_FORMAT to normalizedFormat,
+                    KaraokeStudioWorker.KEY_TITLE to cleanTitle
+                )
+            )
+            .addTag(KaraokeStudioWorker.TAG_KARAOKE_WORK)
+            .addTag(uniqueName)
+            .build()
+
+        workManager.enqueueUniqueWork(
+            uniqueName,
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+
+        return KaraokeEnqueueResult(
+            uniqueWorkName = uniqueName,
+            outcome = KaraokeEnqueueOutcome.ENQUEUED_NEW,
+            workId = request.id
+        )
+    }
+
+    fun mapWorkInfos(infos: List<WorkInfo>): List<KaraokeJobUiItem> {
+        return infos.map { info ->
+            val progressPct = info.progress.getInt(KaraokeStudioWorker.KEY_PROGRESS, 0).coerceIn(0, 100)
+            val title = info.progress.getString(KaraokeStudioWorker.KEY_TITLE)
+                ?.takeIf { it.isNotBlank() }
+                ?: info.outputData.getString(KaraokeStudioWorker.KEY_TITLE)?.takeIf { it.isNotBlank() }
+                ?: "Pista de Karaoke"
+            val stage = info.progress.getString(KaraokeStudioWorker.KEY_STAGE)
+                ?.takeIf { it.isNotBlank() }
+                ?: when (info.state) {
+                    WorkInfo.State.RUNNING -> "Procesando pista..."
+                    WorkInfo.State.ENQUEUED -> "En cola..."
+                    WorkInfo.State.SUCCEEDED -> "Completado"
+                    WorkInfo.State.FAILED -> "Falló"
+                    WorkInfo.State.CANCELLED -> "Cancelado"
+                    WorkInfo.State.BLOCKED -> "Esperando..."
+                }
+            val error = info.outputData.getString(KaraokeStudioWorker.KEY_ERROR)
+            KaraokeJobUiItem(
+                id = info.id,
+                title = title,
+                stage = stage,
+                progress = progressPct,
+                state = info.state,
+                errorMessage = error
+            )
+        }
+    }
+}

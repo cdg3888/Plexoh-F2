@@ -3,6 +3,7 @@ package com.cdgapp.plexoh.ui.screens.home
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker
+import com.cdgapp.plexoh.karaoke.data.worker.KaraokeWorkScheduler
 import android.Manifest
 import android.content.ClipboardManager
 import android.content.Context
@@ -157,8 +158,14 @@ fun HomeScreen(
             .getWorkInfosByTagFlow(KaraokeStudioWorker.TAG_KARAOKE_WORK)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     
-    val activeKaraokeTasks = remember(karaokeWorkInfos) {
-        karaokeWorkInfos.filter { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+    val mappedKaraokeTasks = remember(karaokeWorkInfos) {
+        KaraokeWorkScheduler.mapWorkInfos(karaokeWorkInfos)
+    }
+    val activeKaraokeTasks = remember(mappedKaraokeTasks) {
+        mappedKaraokeTasks.filter { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED }
+    }
+    val failedKaraokeTasks = remember(mappedKaraokeTasks) {
+        mappedKaraokeTasks.filter { it.state == WorkInfo.State.FAILED && !it.errorMessage.isNullOrBlank() }
     }
 
     
@@ -521,25 +528,71 @@ fun HomeScreen(
             onDismissRequest = { showKaraokeTasksSheet = false },
             title = { Text("Tareas de Karaoke en curso") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (activeKaraokeTasks.isEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (activeKaraokeTasks.isEmpty() && failedKaraokeTasks.isEmpty()) {
                         Text("No hay procesos activos en este momento.")
                     } else {
-                        activeKaraokeTasks.forEach { info ->
-                            Row(
+                        activeKaraokeTasks.forEach { task ->
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = if (info.state == WorkInfo.State.RUNNING) "Procesando pista..." else "En cola...",
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = { WorkManager.getInstance(context).cancelWorkById(info.id) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Cancelar")
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = task.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (task.progress > 0) "${task.stage} (${task.progress}%)" else task.stage,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = PlexohColors.TextSecondary
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { WorkManager.getInstance(context).cancelWorkById(task.id) }
+                                    ) {
+                                        Text("Cancelar")
+                                    }
                                 }
+                                if (task.progress > 0) {
+                                    LinearProgressIndicator(
+                                        progress = { task.progress / 100f },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else if (task.state == WorkInfo.State.RUNNING) {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                        if (failedKaraokeTasks.isNotEmpty()) {
+                            failedKaraokeTasks.take(2).forEach { failed ->
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = "${failed.title} (Falló)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PlexohColors.Error
+                                    )
+                                    Text(
+                                        text = failed.errorMessage.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PlexohColors.TextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { WorkManager.getInstance(context).pruneWork() }) {
+                                Text("Limpiar errores")
                             }
                         }
                     }

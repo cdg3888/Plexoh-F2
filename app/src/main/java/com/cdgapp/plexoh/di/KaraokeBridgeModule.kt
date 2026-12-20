@@ -17,8 +17,11 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -30,7 +33,8 @@ object KaraokeBridgeModule {
         @ApplicationContext context: Context
     ): FfmpegBridge = object : FfmpegBridge {
         override suspend fun executeCommand(command: List<String>): FfmpegExecResult = withContext(Dispatchers.IO) {
-            runCatching {
+            var process: Process? = null
+            try {
                 com.yausername.youtubedl_android.YoutubeDL.getInstance().init(context)
                 com.yausername.ffmpeg.FFmpeg.getInstance().init(context)
 
@@ -48,19 +52,60 @@ object KaraokeBridgeModule {
                         .filter { it.isNotBlank() }
                         .joinToString(":")
                 }
-                val process = pb.start()
-                val output = process.inputStream.bufferedReader().use { it.readText() }
-                val exitCode = process.waitFor()
+                val startedProcess = pb.start()
+                process = startedProcess
+
+                val recentLines = ArrayDeque<String>(80)
+                val (exitCode, output) = suspendCancellableCoroutine<Pair<Int, String>> { continuation ->
+                    continuation.invokeOnCancellation {
+                        runCatching { startedProcess.destroyForcibly() }
+                    }
+                    val runner = Thread {
+                        try {
+                            startedProcess.inputStream.bufferedReader().use { reader ->
+                                var line = reader.readLine()
+                                while (line != null) {
+                                    if (recentLines.size >= 80) {
+                                        recentLines.removeFirst()
+                                    }
+                                    recentLines.addLast(line)
+                                    line = reader.readLine()
+                                }
+                            }
+                            val code = startedProcess.waitFor()
+                            if (continuation.isActive) {
+                                continuation.resume(code to recentLines.joinToString("\n"))
+                            }
+                        } catch (t: Throwable) {
+                            if (continuation.isActive) {
+                                continuation.resume(-1 to (t.message ?: t.javaClass.simpleName))
+                            }
+                        }
+                    }.apply {
+                        isDaemon = true
+                        name = "plexoh-ffmpeg-exec"
+                        start()
+                    }
+                }
+
                 val ok = exitCode == 0
                 if (!ok) {
                     android.util.Log.e("KaraokeFFmpeg", "FFmpeg exit $exitCode: $output")
-                    DiagnosticLogger.record("KaraokeFFmpeg", "FFmpeg falló con código $exitCode: ${output.takeLast(500)}", RuntimeException("FFmpeg exit $exitCode"))
+                    DiagnosticLogger.record(
+                        "KaraokeFFmpeg",
+                        "FFmpeg falló con código $exitCode: ${output.takeLast(500)}",
+                        RuntimeException("FFmpeg exit $exitCode")
+                    )
                 }
                 FfmpegExecResult(success = ok, output = output)
-            }.getOrElse { e ->
-                android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", e)
-                DiagnosticLogger.record("KaraokeFFmpeg", "Excepción ejecutando FFmpeg", e)
-                FfmpegExecResult(success = false, output = e.message ?: e.javaClass.simpleName)
+            } catch (ce: CancellationException) {
+                runCatching { process?.destroyForcibly() }
+                throw ce
+            } catch (t: Throwable) {
+                runCatching { process?.destroyForcibly() }
+                android.util.Log.e("KaraokeFFmpeg", "FFmpeg exception", t)
+                DiagnosticLogger.record("KaraokeFFmpeg", "Excepción ejecutando FFmpeg", t)
+                FfmpegExecResult(success = false, output = t.message ?: t.javaClass.simpleName)
             }
         }
 
@@ -104,7 +149,9 @@ object KaraokeBridgeModule {
             isKaraoke: Boolean
         ): Unit = withContext(Dispatchers.IO) {
             runCatching {
-                MediaScannerConnection.scanFile(context, arrayOf(filePath), null, null)
+                if (!filePath.startsWith("content://", ignoreCase = true)) {
+                    MediaScannerConnection.scanFile(context, arrayOf(filePath), null, null)
+                }
                 libraryRepository.verifyAndSyncLocalStorage(false)
             }
             Unit
