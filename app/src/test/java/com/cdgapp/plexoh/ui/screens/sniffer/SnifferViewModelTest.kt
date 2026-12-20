@@ -58,9 +58,27 @@ class SnifferViewModelTest {
             viewModel.groupedStreams.collect {}
         }
 
-        val v720 = sampleStream(id = "s-720", title = "Mi Video (720p)", url = "https://cdn.example.com/v.mp4?q=720", resolution = "720p", duration = 30L)
-        val v1080 = sampleStream(id = "s-1080", title = "Mi Video (1080p)", url = "https://cdn.example.com/v.mp4?q=1080", resolution = "1080p", duration = 30L)
-        val tinyAd = sampleStream(id = "s-tiny", title = "Bumper", url = "https://cdn.example.com/bumper.mp4", resolution = "480p", duration = 2L)
+        val v720 = sampleStream(
+            id = "s-720",
+            title = "Mi Video (720p)",
+            url = "https://cdn.example.com/v.mp4?q=720",
+            resolution = "720p",
+            duration = 30L
+        )
+        val v1080 = sampleStream(
+            id = "s-1080",
+            title = "Mi Video (1080p)",
+            url = "https://cdn.example.com/v.mp4?q=1080",
+            resolution = "1080p",
+            duration = 30L
+        )
+        val tinyAd = sampleStream(
+            id = "s-tiny",
+            title = "Bumper",
+            url = "https://cdn.example.com/bumper.mp4",
+            resolution = "480p",
+            duration = 2L
+        )
 
         snifferEngine.setStreams(listOf(v720, v1080, tinyAd))
 
@@ -112,7 +130,13 @@ class SnifferViewModelTest {
 
     @Test
     fun savesPendingStreamsToWatchLaterPlaylist() = runTest {
-        val stream = sampleStream(id = "wl-1", title = "Tutorial", url = "https://cdn.example.com/tut.m3u8", resolution = "720p", duration = 120L)
+        val stream = sampleStream(
+            id = "wl-1",
+            title = "Tutorial",
+            url = "https://cdn.example.com/tut.m3u8",
+            resolution = "720p",
+            duration = 120L
+        )
         viewModel.openPlaylistDialogForSingle(stream)
         assertTrue(viewModel.uiState.value.showPlaylistDialog)
 
