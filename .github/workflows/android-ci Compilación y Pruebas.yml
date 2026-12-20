@@ -206,6 +206,7 @@ jobs:
           --warning-mode all
           --no-configuration-cache
           --max-workers=2
+          --stacktrace
 
       - name: Emitir anotaciones inline de Android Lint
         if: always()
