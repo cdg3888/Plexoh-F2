@@ -30,23 +30,25 @@ class MdxNetAudioProcessor(
         const val DIM_T = 256
         const val FFT_SIZE = 6144 // Exact 6144-point FFT matching UVR-MDX-NET model
         const val CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH // 261120 samples per chunk
-        private const val BLUESTEIN_M = 16384 // Power of 2 >= 2N - 1
     }
 
     private val hannWindow = FloatArray(N_FFT) { i ->
         (0.5 * (1.0 - cos(2.0 * PI * i / N_FFT))).toFloat()
     }
 
-    // Precomputed Bluestein chirp & FFT tables (shared across all ~40k FFT calls)
-    private val bluesteinAReal = FloatArray(FFT_SIZE)
-    private val bluesteinAImag = FloatArray(FFT_SIZE)
-    private val bluesteinBFftReal = FloatArray(BLUESTEIN_M)
-    private val bluesteinBFftImag = FloatArray(BLUESTEIN_M)
-
-    // Precomputed radix-2 twiddle tables for BLUESTEIN_M
-    private val twiddleStepReal = FloatArray(15)
-    private val twiddleStepImagFwd = FloatArray(15)
-    private val twiddleStepImagInv = FloatArray(15)
+    // 6144 = 3 * 2048. Mixed-radix avoids Bluestein's 16384-point convolutions.
+    private val fftSizeRadix2 = FFT_SIZE / 3
+    private val fftTwiddleReal = FloatArray(FFT_SIZE)
+    private val fftTwiddleImag = FloatArray(FFT_SIZE)
+    private val twiddleStepReal = FloatArray(11)
+    private val twiddleStepImagFwd = FloatArray(11)
+    private val twiddleStepImagInv = FloatArray(11)
+    private val fftPart0Real = FloatArray(fftSizeRadix2)
+    private val fftPart0Imag = FloatArray(fftSizeRadix2)
+    private val fftPart1Real = FloatArray(fftSizeRadix2)
+    private val fftPart1Imag = FloatArray(fftSizeRadix2)
+    private val fftPart2Real = FloatArray(fftSizeRadix2)
+    private val fftPart2Imag = FloatArray(fftSizeRadix2)
 
     // Reusable scratch buffers to eliminate ~20GB+ GC churn
     private val fftBuffer = FloatArray(FFT_SIZE)
@@ -57,10 +59,6 @@ class MdxNetAudioProcessor(
     private val fftInImag = FloatArray(FFT_SIZE)
     private val ifftOutReal = FloatArray(FFT_SIZE)
     private val ifftOutImag = FloatArray(FFT_SIZE)
-    private val xReal = FloatArray(BLUESTEIN_M)
-    private val xImag = FloatArray(BLUESTEIN_M)
-    private val convReal = FloatArray(BLUESTEIN_M)
-    private val convImag = FloatArray(BLUESTEIN_M)
 
     // Reusable STFT/ISTFT & ONNX tensor buffers (1 chunk at a time)
     private val stftFrames = DIM_T
@@ -81,26 +79,14 @@ class MdxNetAudioProcessor(
 
     init {
         for (k in 0 until FFT_SIZE) {
-            val angle = -PI * k * k / FFT_SIZE
-            bluesteinAReal[k] = cos(angle).toFloat()
-            bluesteinAImag[k] = sin(angle).toFloat()
-        }
-
-        val bkReal = FloatArray(BLUESTEIN_M)
-        val bkImag = FloatArray(BLUESTEIN_M)
-        for (k in 0 until FFT_SIZE) {
-            val angle = PI * k * k / FFT_SIZE
-            bkReal[k] = cos(angle).toFloat()
-            bkImag[k] = sin(angle).toFloat()
-        }
-        for (k in 1 until FFT_SIZE) {
-            bkReal[BLUESTEIN_M - k] = bkReal[k]
-            bkImag[BLUESTEIN_M - k] = bkImag[k]
+            val angle = -2.0 * PI * k / FFT_SIZE
+            fftTwiddleReal[k] = cos(angle).toFloat()
+            fftTwiddleImag[k] = sin(angle).toFloat()
         }
 
         var len = 2
         var stage = 0
-        while (len <= BLUESTEIN_M) {
+        while (len <= fftSizeRadix2) {
             val angleFwd = -2.0 * PI / len
             val angleInv = 2.0 * PI / len
             twiddleStepReal[stage] = cos(angleFwd).toFloat()
@@ -109,10 +95,6 @@ class MdxNetAudioProcessor(
             len = len shl 1
             stage++
         }
-
-        System.arraycopy(bkReal, 0, bluesteinBFftReal, 0, BLUESTEIN_M)
-        System.arraycopy(bkImag, 0, bluesteinBFftImag, 0, BLUESTEIN_M)
-        fftPowerOfTwo(bluesteinBFftReal, bluesteinBFftImag, BLUESTEIN_M, inverse = false)
     }
 
     private data class WavHeaderInfo(
@@ -365,34 +347,36 @@ class MdxNetAudioProcessor(
     }
 
     private fun radix2Fft(inReal: FloatArray, inImag: FloatArray, outReal: FloatArray, outImag: FloatArray) {
-        val n = FFT_SIZE
-        val m = BLUESTEIN_M
-
-        xReal.fill(0f)
-        xImag.fill(0f)
-        for (i in 0 until n) {
-            xReal[i] = inReal[i] * bluesteinAReal[i] - inImag[i] * bluesteinAImag[i]
-            xImag[i] = inReal[i] * bluesteinAImag[i] + inImag[i] * bluesteinAReal[i]
+        // Decimation-in-time decomposition for N = 3 * 2048.
+        for (j in 0 until fftSizeRadix2) {
+            val inputIndex = j * 3
+            fftPart0Real[j] = inReal[inputIndex]
+            fftPart0Imag[j] = inImag[inputIndex]
+            fftPart1Real[j] = inReal[inputIndex + 1]
+            fftPart1Imag[j] = inImag[inputIndex + 1]
+            fftPart2Real[j] = inReal[inputIndex + 2]
+            fftPart2Imag[j] = inImag[inputIndex + 2]
         }
 
-        fftPowerOfTwo(xReal, xImag, m, inverse = false)
+        fftPowerOfTwo(fftPart0Real, fftPart0Imag, fftSizeRadix2, inverse = false)
+        fftPowerOfTwo(fftPart1Real, fftPart1Imag, fftSizeRadix2, inverse = false)
+        fftPowerOfTwo(fftPart2Real, fftPart2Imag, fftSizeRadix2, inverse = false)
 
-        for (i in 0 until m) {
-            val xr = xReal[i]
-            val xi = xImag[i]
-            val br = bluesteinBFftReal[i]
-            val bi = bluesteinBFftImag[i]
-            convReal[i] = xr * br - xi * bi
-            convImag[i] = xr * bi + xi * br
-        }
-        fftPowerOfTwo(convReal, convImag, m, inverse = true)
+        for (k in 0 until FFT_SIZE) {
+            val q = k % fftSizeRadix2
+            val w1r = fftTwiddleReal[k]
+            val w1i = fftTwiddleImag[k]
+            val w2Index = (k * 2) % FFT_SIZE
+            val w2r = fftTwiddleReal[w2Index]
+            val w2i = fftTwiddleImag[w2Index]
 
-        val scale = 1.0f / m
-        for (i in 0 until n) {
-            val cr = convReal[i] * scale
-            val ci = convImag[i] * scale
-            outReal[i] = cr * bluesteinAReal[i] - ci * bluesteinAImag[i]
-            outImag[i] = cr * bluesteinAImag[i] + ci * bluesteinAReal[i]
+            val p1r = fftPart1Real[q] * w1r - fftPart1Imag[q] * w1i
+            val p1i = fftPart1Real[q] * w1i + fftPart1Imag[q] * w1r
+            val p2r = fftPart2Real[q] * w2r - fftPart2Imag[q] * w2i
+            val p2i = fftPart2Real[q] * w2i + fftPart2Imag[q] * w2r
+
+            outReal[k] = fftPart0Real[q] + p1r + p2r
+            outImag[k] = fftPart0Imag[q] + p1i + p2i
         }
     }
 
