@@ -32,7 +32,7 @@
 - [x] Eliminar los `System.err.println` diagnósticos temporales y `failure.printStackTrace(System.err)` de `TurboHttpDownloader.kt`; commit `599eef347c8a7e39f68f6fefd348daea7c2c567c`. Pendiente validar por CI.
 - [ ] Auditar workflows para confirmar que no publiquen releases ni modifiquen `main`.
 - [x] En la ejecución #7, los pasos de comprobación de secretos de firma, verificación de firma y limpieza del keystore temporal terminaron correctamente.
-- [ ] Revisar el workflow de firma para confirmar limpieza del keystore también ante fallos/cancelaciones.
+- [x] Revisar el workflow de firma: el keystore temporal se limpia con un paso `if: always()`. Se endureció la verificación para que la ausencia de `apksigner` sea un error fatal, no una advertencia que permita subir un APK sin validar; commit `abe43dc849a6308330ba8a73f04f2aafc6969409`. Pendiente confirmar el nuevo workflow en CI.
 - [ ] Revisar workflows de cancelación/limpieza y sus errores; no ejecutar acciones destructivas automáticamente.
 
 ## B. YouTube Hub y Shorts
@@ -143,3 +143,5 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - El log del workflow #7 registra `apksigner verify --verbose` exitoso para los cuatro APK; APK Signature Scheme v2 figura como válido.
 - El cambio de limpieza de diagnósticos de `TurboHttpDownloader.kt` y el gate obligatorio de Lint quedan incluidos en el commit validado por Debug Test #44.
 - No se modificó `main`, no se fusionó PR ni se publicó un Release.
+
+- Se endureció `.github/workflows/Validación completa sin publicar.yml`: si `apksigner` no está disponible, el job falla y no sube un APK Release sin verificar. Commit [`abe43dc`](https://github.com/cdg3888/Plexoh-F2/commit/abe43dc849a6308330ba8a73f04f2aafc6969409). La limpieza del keystore ya estaba configurada con `if: always()`; falta validar el nuevo comportamiento en una ejecución del workflow completo.
