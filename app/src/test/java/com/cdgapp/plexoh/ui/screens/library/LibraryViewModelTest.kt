@@ -118,11 +118,16 @@ class LibraryViewModelTest {
 
     @Test
     fun libraryFilterHelpersClassifyVideoAudioImageAndOtherItems() {
-        val video = item(id = "1", category = MediaCategory.VIDEO, path = "/tmp/a.mp4", codec = "1080p")
-        val flac = item(id = "2", category = MediaCategory.AUDIO, path = "/tmp/a.flac", codec = "FLAC Lossless")
-        val legacyAudio = item(id = "3", category = MediaCategory.VIDEO, path = "/tmp/song.mp3", codec = "MP3")
-        val image = item(id = "4", category = MediaCategory.IMAGE, path = "/tmp/pic.jpg", codec = "IMG")
-        val other = item(id = "5", category = MediaCategory.OTHERS, path = "/tmp/doc.pdf", codec = "PDF")
+        val video =
+            item(id = "1", category = MediaCategory.VIDEO, path = "/tmp/a.mp4", codec = "1080p")
+        val flac =
+            item(id = "2", category = MediaCategory.AUDIO, path = "/tmp/a.flac", codec = "FLAC Lossless")
+        val legacyAudio =
+            item(id = "3", category = MediaCategory.VIDEO, path = "/tmp/song.mp3", codec = "MP3")
+        val image =
+            item(id = "4", category = MediaCategory.IMAGE, path = "/tmp/pic.jpg", codec = "IMG")
+        val other =
+            item(id = "5", category = MediaCategory.OTHERS, path = "/tmp/doc.pdf", codec = "PDF")
 
         assertTrue(LibraryFilterHelpers.isVideoItem(video))
         assertFalse(LibraryFilterHelpers.isAudioItem(video))
