@@ -202,7 +202,8 @@ class KaraokeStudioWorkerAndSchedulerTest {
 
             val failedInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.FAILED))
             assertEquals(WorkInfo.State.FAILED, failedInfo.state)
-            assertEquals(0, failedInfo.runAttemptCount)
+            // WorkManager counts the initial execution as attempt 1; this verifies no retry occurred.
+            assertEquals(1, failedInfo.runAttemptCount)
 
             val mapped = KaraokeWorkScheduler.mapWorkInfos(listOf(failedInfo)).single()
             assertEquals("Pista Con Error", mapped.title)
@@ -267,7 +268,8 @@ class KaraokeStudioWorkerAndSchedulerTest {
 
             val failedInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.FAILED))
             assertEquals(WorkInfo.State.FAILED, failedInfo.state)
-            assertEquals(0, failedInfo.runAttemptCount)
+            // WorkManager counts the initial execution as attempt 1; this verifies no retry occurred.
+            assertEquals(1, failedInfo.runAttemptCount)
 
             val mapped = KaraokeWorkScheduler.mapWorkInfos(listOf(failedInfo)).single()
             assertTrue(mapped.errorMessage?.contains("descargar la pista remota") == true)
