@@ -66,7 +66,7 @@ object KaraokeBridgeModule {
                 val runnerRef = AtomicReference<Thread?>(null)
                 val (exitCode, output) = suspendCancellableCoroutine<Pair<Int, String>> { continuation ->
                     continuation.invokeOnCancellation {
-                        runCatching { startedProcess.destroyForcibly() }
+                        runCatching { startedProcess.destroyCompat() }
                         runCatching { runnerRef.get()?.interrupt() }
                     }
                     val runner = Thread {
@@ -98,7 +98,7 @@ object KaraokeBridgeModule {
                     if (continuation.isActive) {
                         runner.start()
                     } else {
-                        runCatching { startedProcess.destroyForcibly() }
+                        runCatching { startedProcess.destroyCompat() }
                     }
                 }
 
@@ -115,7 +115,7 @@ object KaraokeBridgeModule {
                 FfmpegExecResult(success = ok, output = sanitizedOutput)
             } catch (ce: CancellationException) {
                 runCatching {
-                    process?.destroyForcibly()
+                    process?.destroyCompat()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         process?.waitFor(1500, TimeUnit.MILLISECONDS)
                     }
@@ -123,7 +123,7 @@ object KaraokeBridgeModule {
                 throw ce
             } catch (t: Throwable) {
                 runCatching {
-                    process?.destroyForcibly()
+                    process?.destroyCompat()
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         process?.waitFor(1500, TimeUnit.MILLISECONDS)
                     }
@@ -222,5 +222,14 @@ object KaraokeBridgeModule {
         return raw
             .replace(Regex("""(https?|content|file)://\S+""", RegexOption.IGNORE_CASE), "[uri]")
             .replace(Regex("""/(?:storage|sdcard|data|mnt)/\S+"""), "[path]")
+    }
+}
+
+
+private fun Process.destroyCompat() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        destroyForcibly()
+    } else {
+        destroy()
     }
 }
