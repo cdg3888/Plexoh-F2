@@ -11,6 +11,7 @@ on:
         type: choice
         default: "apk-debug"
         options:
+          - debug-test
           - apk-debug
           - apk-release
           - pruebas-unitarias
@@ -38,7 +39,7 @@ jobs:
     name: Pruebas Unitarias (JVM)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: github.event_name == 'pull_request' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -103,7 +104,7 @@ jobs:
     name: Pruebas Robolectric
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    if: inputs.tarea == 'pruebas-robolectric' || inputs.tarea == 'todo-completo'
+    if: inputs.tarea == 'pruebas-robolectric' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -168,7 +169,7 @@ jobs:
     name: Lint y Analisis Estatico
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: github.event_name == 'pull_request' || inputs.tarea == 'lint-y-analisis-estatico' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || inputs.tarea == 'lint-y-analisis-estatico' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -297,7 +298,7 @@ jobs:
     name: Compilar APK Debug
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.event_name == 'pull_request' || inputs.tarea == 'apk-debug' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || inputs.tarea == 'apk-debug' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -341,8 +342,8 @@ jobs:
         run: |
           python3 - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
           import glob, os, zipfile
-          print("## Resumen APK Debug")
-          for apk in sorted(glob.glob("debug-assets/*.apk")):
+          print("## Resumen APK Debug Test (ARM64-v8a)")
+          for apk in sorted(glob.glob("debug-test-assets/*.apk")):
               size_mb = os.path.getsize(apk) / (1024 * 1024)
               with zipfile.ZipFile(apk) as z:
                   abis = sorted({n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.count("/") >= 2})
