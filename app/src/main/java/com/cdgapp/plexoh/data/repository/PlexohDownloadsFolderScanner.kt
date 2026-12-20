@@ -157,6 +157,12 @@ internal object PlexohDownloadsFolderScanner {
             }
             "MUSIC" -> {
                 durationSeconds = extractAudioDurationSeconds(context, discovered.pathOrUri)
+                thumbPath = VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
+                    context = context,
+                    audioPathOrUri = discovered.pathOrUri,
+                    thumbsDir = thumbsDir,
+                    outputBaseName = entityId
+                )
             }
             "IMAGE" -> {
                 thumbPath = discovered.pathOrUri
