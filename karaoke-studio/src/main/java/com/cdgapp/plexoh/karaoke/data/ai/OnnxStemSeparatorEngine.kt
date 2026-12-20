@@ -43,6 +43,8 @@ class OnnxStemSeparatorEngine @Inject constructor(
     )
 
     private val modelDownloadMutex = Mutex()
+    // Avoid running multiple memory-heavy ONNX separations concurrently on low-RAM devices.
+    private val separationMutex = Mutex()
 
     @Volatile
     private var lastDownloadError = "Model not downloaded"
@@ -188,6 +190,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
         shouldStop: () -> Boolean = { false },
         onProgress: (Int, String) -> Unit = { _, _ -> }
     ): FfmpegExecResult = withContext(Dispatchers.IO) {
+        separationMutex.withLock {
         val uniqueSuffix = "${System.currentTimeMillis()}_${Thread.currentThread().id}"
         val tempWav = File(ffmpegBridge.getCacheDir(), "stem_input_$uniqueSuffix.wav")
         val tempInstrumentalWav = File(ffmpegBridge.getCacheDir(), "stem_inst_$uniqueSuffix.wav")
@@ -332,6 +335,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
         } finally {
             runCatching { tempWav.delete() }
             runCatching { tempInstrumentalWav.delete() }
+        }
         }
     }
 
