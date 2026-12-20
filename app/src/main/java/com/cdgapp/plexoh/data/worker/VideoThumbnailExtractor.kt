@@ -85,6 +85,62 @@ object VideoThumbnailExtractor {
         }.getOrDefault(input.hashCode().toString())
     }
 
+    /**
+     * Extracts embedded cover art from an audio file and stores a bounded-size thumbnail.
+     * Returns null when the container has no readable embedded picture.
+     */
+    fun extractEmbeddedAudioArtwork(
+        context: Context,
+        audioPathOrUri: String,
+        thumbsDir: File,
+        outputBaseName: String
+    ): String? {
+        val retriever = MediaMetadataRetriever()
+        var bitmap: Bitmap? = null
+        val outputFile = File(thumbsDir, "thumb_audio_${sha256(outputBaseName.ifBlank { audioPathOrUri })}.jpg")
+        return try {
+            if (!thumbsDir.isDirectory && !thumbsDir.mkdirs()) return null
+            if (audioPathOrUri.startsWith("content://", ignoreCase = true)) {
+                retriever.setDataSource(context, Uri.parse(audioPathOrUri))
+            } else {
+                retriever.setDataSource(audioPathOrUri.removePrefix("file://"))
+            }
+            val picture = retriever.embeddedPicture ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(picture, 0, picture.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 640 || bounds.outHeight / sampleSize > 640) {
+                sampleSize *= 2
+            }
+            bitmap = BitmapFactory.decodeByteArray(
+                picture,
+                0,
+                picture.size,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+            ) ?: return null
+
+            outputFile.delete()
+            FileOutputStream(outputFile).use { output ->
+                if (!bitmap!!.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
+                    outputFile.delete()
+                    return null
+                }
+            }
+            outputFile.absolutePath.takeIf { outputFile.isFile && outputFile.length() > 0L }
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo extraer la portada incrustada de $audioPathOrUri", e)
+            null
+        } finally {
+            bitmap?.recycle()
+            runCatching { retriever.release() }
+        }
+    }
+
     fun extractBestThumbnailFromVideo(
         context: Context,
         videoPathOrUri: String,
@@ -252,10 +308,9 @@ object VideoThumbnailExtractor {
         }
 
         val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
-        if (thumbFile.exists() && thumbFile.length() > 0L) {
-            pfd?.close()
-            return thumbFile.absolutePath
-        }
+        // This fallback is called specifically when the platform thumbnail is missing or black.
+        // Reusing an existing file here would preserve the same broken thumbnail indefinitely.
+        runCatching { thumbFile.delete() }
 
         val videoCommand = listOf(
             ffmpegBin.absolutePath,
