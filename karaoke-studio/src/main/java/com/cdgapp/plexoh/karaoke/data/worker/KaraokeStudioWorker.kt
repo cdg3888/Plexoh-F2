@@ -107,32 +107,18 @@ class KaraokeStudioWorker(
         }
         val notificationText = "Procesando: $title"
 
-        try {
-            val foregroundInfo = createForegroundInfo(notifId, notificationTitle, notificationText, progress = 0)
-            setForeground(foregroundInfo)
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (t: Throwable) {
-            android.util.Log.w("KaraokeWorker", "No se pudo promover a ForegroundService: ${t.javaClass.simpleName}")
-            ffmpegBridge.reportDiagnosticError(
-                "KaraokeWorker",
-                "setForeground falló (${t.javaClass.simpleName})",
-                t
-            )
-        }
-
-        if (isStopped) {
-            cancelNotificationSafely()
-            throw CancellationException("Trabajo detenido antes de iniciar")
-        }
-
+        var lastStage = "Iniciando..."
         var lastProgressReported = -1
         var lastProgressNotifyMs = 0L
         fun applyStageNotification(pct: Int, stage: String): Boolean {
             val clamped = pct.coerceIn(0, 100)
             val now = System.currentTimeMillis()
-            if (clamped != lastProgressReported && (clamped - lastProgressReported >= 4 || now - lastProgressNotifyMs >= 1_200L || clamped >= 95)) {
+            val stageChanged = stage != lastStage
+            if ((clamped != lastProgressReported || stageChanged) &&
+                (clamped - lastProgressReported >= 4 || stageChanged || now - lastProgressNotifyMs >= 1_200L || clamped >= 95)
+            ) {
                 lastProgressReported = clamped
+                lastStage = stage
                 lastProgressNotifyMs = now
                 showProgressNotification(
                     notifId = notifId,
@@ -178,6 +164,24 @@ class KaraokeStudioWorker(
         var tempInst: File? = null
 
         try {
+            try {
+                val foregroundInfo = createForegroundInfo(notifId, notificationTitle, notificationText, progress = 0)
+                setForeground(foregroundInfo)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                android.util.Log.w("KaraokeWorker", "No se pudo promover a ForegroundService: ${t.javaClass.simpleName}")
+                ffmpegBridge.reportDiagnosticError(
+                    "KaraokeWorker",
+                    "setForeground falló (${t.javaClass.simpleName})",
+                    t
+                )
+            }
+
+            if (isStopped) {
+                throw CancellationException("Trabajo detenido antes de iniciar")
+            }
+
             reportStage(2, "Preparando archivo...")
             val uniqueSuffix = "${System.currentTimeMillis()}_${id.toString().take(8)}"
             val srcExt = rawInputPath.substringBefore('?').substringAfterLast('.', "")
@@ -312,7 +316,20 @@ class KaraokeStudioWorker(
                 Result.failure(workDataOf(KEY_ERROR to errorDetail, KEY_TITLE to title))
             }
         } catch (ce: CancellationException) {
+            val stopReasonCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) stopReason else -1
+            android.util.Log.w(
+                "KaraokeWorker",
+                "Trabajo cancelado (isStopped=$isStopped, stopReason=$stopReasonCode, stage=$lastStage, progress=$lastProgressReported%, attempt=$runAttemptCount)",
+                ce
+            )
             withContext(NonCancellable) {
+                if (isStopped) {
+                    ffmpegBridge.reportDiagnosticError(
+                        "KaraokeWorker",
+                        "Trabajo detenido en '$lastStage' ($lastProgressReported%) [stopReason=$stopReasonCode, attempt=$runAttemptCount]",
+                        ce
+                    )
+                }
                 cancelNotificationSafely()
                 runCatching { tempOutputFile?.delete() }
                 runCatching { tempCopiedInput?.delete() }

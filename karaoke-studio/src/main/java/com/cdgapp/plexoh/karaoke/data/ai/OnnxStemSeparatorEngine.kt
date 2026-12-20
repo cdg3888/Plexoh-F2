@@ -1,11 +1,13 @@
 package com.cdgapp.plexoh.karaoke.data.ai
 
 import android.content.Context
+import android.util.Log
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult
 import dagger.hilt.android.qualifiers.ApplicationContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -15,6 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,7 +48,8 @@ class OnnxStemSeparatorEngine @Inject constructor(
     private var lastDownloadError = "Model not downloaded"
 
     suspend fun ensureModelDownloaded(
-        shouldStop: () -> Boolean = { false }
+        shouldStop: () -> Boolean = { false },
+        onProgress: (Int, String) -> Unit = { _, _ -> }
     ): File? = withContext(Dispatchers.IO) {
         modelDownloadMutex.withLock {
             coroutineContext.ensureActive()
@@ -53,84 +57,126 @@ class OnnxStemSeparatorEngine @Inject constructor(
 
             val modelsDir = File(context.filesDir, "onnx_models").apply { mkdirs() }
             val modelFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx")
-            if (modelFile.exists() && modelFile.length() > 20_000_000L) {
+            if (modelFile.exists() && modelFile.length() > MIN_VALID_MODEL_BYTES) {
+                Log.i(TAG, "Modelo ONNX listo en caché (${modelFile.length()} bytes)")
                 return@withLock modelFile
             }
-            if (modelFile.exists()) modelFile.delete()
+            if (modelFile.exists()) {
+                Log.w(TAG, "Eliminando modelo ONNX incompleto (${modelFile.length()} bytes)")
+                modelFile.delete()
+            }
 
             val tempFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx.tmp")
-            for (url in modelUrls) {
+            val parentJob = coroutineContext[Job]
+            for ((idx, url) in modelUrls.withIndex()) {
                 coroutineContext.ensureActive()
                 if (shouldStop()) throw CancellationException("Descarga de modelo cancelada")
 
+                onProgress(20, "Descargando modelo IA...")
+                Log.i(TAG, "Descargando modelo ONNX (mirror ${idx + 1}/${modelUrls.size})")
                 val call = httpClient.newCall(
                     Request.Builder()
                         .url(url)
                         .header("User-Agent", "Mozilla/5.0 (Android) Plexoh/1.0")
                         .build()
                 )
-                val resOrError = try {
-                    call.execute().use { response ->
-                        if (!response.isSuccessful) {
-                            "HTTP ${response.code}"
-                        } else {
-                            val body = response.body
-                            if (body == null) {
-                                "Empty body"
-                            } else {
-                                if (tempFile.exists()) tempFile.delete()
-                                val buffer = ByteArray(64 * 1024)
-                                body.byteStream().use { input ->
-                                    FileOutputStream(tempFile).use { output ->
-                                        while (true) {
-                                            coroutineContext.ensureActive()
-                                            if (shouldStop()) {
-                                                call.cancel()
-                                                throw CancellationException("Descarga de modelo cancelada")
-                                            }
-                                            val read = input.read(buffer)
-                                            if (read < 0) break
-                                            output.write(buffer, 0, read)
-                                        }
-                                    }
-                                }
-                                if (tempFile.exists() && tempFile.length() > 20_000_000L) {
-                                    if (tempFile.renameTo(modelFile)) {
-                                        "OK"
-                                    } else {
-                                        tempFile.copyTo(modelFile, overwrite = true)
-                                        tempFile.delete()
-                                        "OK"
-                                    }
-                                } else {
-                                    val len = tempFile.length()
-                                    tempFile.delete()
-                                    "size=$len"
-                                }
-                            }
-                        }
+                val cancelHandle = parentJob?.invokeOnCompletion { cause ->
+                    if (cause != null) {
+                        runCatching { call.cancel() }
                     }
-                } catch (ce: CancellationException) {
-                    call.cancel()
-                    runCatching { tempFile.delete() }
-                    throw ce
-                } catch (t: Throwable) {
-                    runCatching { tempFile.delete() }
-                    t.message ?: t.javaClass.simpleName
+                }
+                val resOrError = try {
+                    downloadModelFromCall(call, tempFile, modelFile, shouldStop, onProgress)
+                } finally {
+                    cancelHandle?.dispose()
                 }
 
                 if (resOrError == "OK" && modelFile.exists()) {
+                    Log.i(TAG, "Modelo ONNX descargado correctamente (${modelFile.length()} bytes)")
                     return@withLock modelFile
                 } else {
                     lastDownloadError = resOrError
+                    Log.w(TAG, "Mirror ${idx + 1} falló: $resOrError")
                 }
             }
             ffmpegBridge.reportDiagnosticError(
-                "KaraokeONNX",
+                TAG,
                 "Falló la descarga del modelo ONNX: $lastDownloadError",
                 RuntimeException(lastDownloadError)
             )
             null
+        }
+    }
+
+    private fun downloadModelFromCall(
+        call: Call,
+        tempFile: File,
+        modelFile: File,
+        shouldStop: () -> Boolean,
+        onProgress: (Int, String) -> Unit
+    ): String {
+        return try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    "HTTP ${response.code}"
+                } else {
+                    val body = response.body ?: return "Empty body"
+                    val contentLength = body.contentLength()
+                    if (tempFile.exists()) tempFile.delete()
+                    val buffer = ByteArray(64 * 1024)
+                    var downloadedBytes = 0L
+                    var lastNotifyMs = 0L
+                    body.byteStream().use { input ->
+                        FileOutputStream(tempFile).use { output ->
+                            while (true) {
+                                if (Thread.currentThread().isInterrupted || shouldStop()) {
+                                    call.cancel()
+                                    throw CancellationException("Descarga de modelo cancelada")
+                                }
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                output.write(buffer, 0, read)
+                                downloadedBytes += read
+                                val now = System.currentTimeMillis()
+                                if (now - lastNotifyMs >= 600L) {
+                                    lastNotifyMs = now
+                                    if (contentLength > 0L) {
+                                        val dlPct = ((downloadedBytes * 100L) / contentLength).toInt().coerceIn(0, 100)
+                                        val overallPct = 20 + (dlPct * 3 / 100)
+                                        onProgress(overallPct, "Descargando modelo IA ($dlPct%)")
+                                    } else {
+                                        val mb = downloadedBytes / (1024 * 1024)
+                                        onProgress(21, "Descargando modelo IA (${mb} MB)...")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (tempFile.exists() && tempFile.length() > MIN_VALID_MODEL_BYTES) {
+                        if (tempFile.renameTo(modelFile)) {
+                            "OK"
+                        } else {
+                            tempFile.copyTo(modelFile, overwrite = true)
+                            tempFile.delete()
+                            "OK"
+                        }
+                    } else {
+                        val len = tempFile.length()
+                        tempFile.delete()
+                        "size=$len"
+                    }
+                }
+            }
+        } catch (ce: CancellationException) {
+            call.cancel()
+            runCatching { tempFile.delete() }
+            throw ce
+        } catch (t: Throwable) {
+            runCatching { tempFile.delete() }
+            if (shouldStop()) {
+                throw CancellationException("Descarga de modelo cancelada").apply { initCause(t) }
+            }
+            t.message ?: t.javaClass.simpleName
         }
     }
 
@@ -167,9 +213,11 @@ class OnnxStemSeparatorEngine @Inject constructor(
             var fallbackReason = "Model not downloaded"
 
             onProgress(20, "Verificando modelo IA...")
-            val modelFile = ensureModelDownloaded(shouldStop = shouldStop)
+            val modelFile = ensureModelDownloaded(shouldStop = shouldStop, onProgress = onProgress)
             if (modelFile != null && modelFile.exists()) {
                 try {
+                    onProgress(24, "Cargando modelo IA...")
+                    val t0 = System.currentTimeMillis()
                     val env = OrtEnvironment.getEnvironment()
                     val sessionOptions = OrtSession.SessionOptions().apply {
                         setIntraOpNumThreads(2)
@@ -178,7 +226,9 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     }
                     try {
                         val session = env.createSession(modelFile.absolutePath, sessionOptions)
+                        Log.i(TAG, "Sesión ONNX creada en ${System.currentTimeMillis() - t0} ms")
                         try {
+                            onProgress(25, "Separando voces con IA...")
                             val processor = MdxNetAudioProcessor(
                                 session = session,
                                 env = env,
@@ -204,7 +254,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     throw ce
                 } catch (t: Throwable) {
                     fallbackReason = t.message ?: t.javaClass.simpleName
-                    ffmpegBridge.reportDiagnosticError("KaraokeONNX", "Error ejecutando ONNX Runtime", t)
+                    ffmpegBridge.reportDiagnosticError(TAG, "Error ejecutando ONNX Runtime", t)
                 }
             } else {
                 fallbackReason = lastDownloadError
@@ -288,5 +338,10 @@ class OnnxStemSeparatorEngine @Inject constructor(
             outputVideoFile.absolutePath
         )
         ffmpegBridge.executeCommand(cmd)
+    }
+
+    companion object {
+        private const val TAG = "KaraokeONNX"
+        private const val MIN_VALID_MODEL_BYTES = 20_000_000L
     }
 }

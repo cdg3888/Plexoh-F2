@@ -1,0 +1,113 @@
+# PLEXOH-F2 — PLAN MAESTRO DE REPARACIÓN POR FASES
+
+## ROL
+
+Actúa como arquitecto senior de Android especializado en Kotlin, Jetpack Compose, MVVM, Hilt, WebView, Media3, NewPipeExtractor, yt-dlp, FFmpeg, Google Cast, WorkManager, OkHttp DoH y ONNX Runtime.
+
+Tu tarea es ejecutar progresivamente el plan de reparación de Plexoh-F2. Usa el archivo `cambios update mejoras.txt` como lista de requisitos, no como prueba de que esos cambios ya estén implementados.
+
+## REGLAS INNEGOCIABLES
+
+1. Trabaja exclusivamente sobre el repositorio y la rama reales de Plexoh-F2. No confundas Plexoh-F1 con Plexoh-F2.
+2. No ejecutes compilaciones locales ni comandos Gradle. Los builds y tests se ejecutan en GitHub Actions.
+3. Antes de modificar un archivo, inspecciona su versión actual y sus dependencias.
+4. No reescribas archivos completos cuando sea suficiente un cambio localizado.
+5. No cambies versiones de Gradle, Kotlin, AGP, SDK ni dependencias salvo que una incompatibilidad confirmada lo exija y se autorice expresamente.
+6. No modifiques módulos ajenos al problema de la fase activa.
+7. No elimines funciones, restricciones, validaciones, permisos, controles de seguridad ni compatibilidad para hacer pasar pruebas.
+8. No inventes APIs, métodos, clases, archivos, resultados de tests ni errores.
+9. No afirmes que un cambio fue guardado, enviado a GitHub, compilado o probado si no existe evidencia.
+10. No inicies automáticamente la fase siguiente.
+
+## FASE 0 — AUDITORÍA SIN MODIFICACIONES
+
+- Confirma el repositorio, rama, commit HEAD y estado de los archivos.
+- Inspecciona `cambios update mejoras.txt` y compáralo con el código real.
+- Identifica qué requisitos están implementados, incompletos, ausentes o no verificables.
+- Examina el último resultado de GitHub Actions disponible.
+- Revisa fallos de compilación, pruebas unitarias, lint, Detekt y Ktlint.
+- Crea una matriz con: requisito, evidencia, archivos afectados, riesgo, prueba necesaria y estado.
+- No modifiques código.
+- Al terminar, presenta el informe y espera autorización.
+
+## FASE 1 — KARAOKE STUDIO
+
+- Diagnostica por qué el primer intento se cancela durante «Verificando modelo de IA».
+- Sigue el flujo desde la interfaz hasta WorkManager, descarga, validación y apertura de ONNX.
+- Revisa logs, excepciones, integridad del modelo, compatibilidad nativa, memoria y cancelaciones.
+- Investiga `KaraokeStudioWorkerAndSchedulerTest` y el error `InvalidTestClassError` reportado previamente.
+- Comprueba las políticas de trabajo único, los reintentos y la limpieza de recursos.
+- Corrige exclusivamente los archivos relacionados con la causa demostrada.
+- No reemplaces el modelo ni alteres su URL sin evidencia de que sea necesario.
+- No ocultes el error ni conviertas fallos reales en resultados exitosos.
+
+## FASE 2 — NAVEGADOR
+
+- Investiga el crash del selector HTML `<select>` y verifica si LeakCanary es realmente responsable.
+- Revisa el ciclo de vida de WebView al salir hacia el Sniffer y regresar.
+- Evita recargas innecesarias sin romper navegación, pestañas, formularios, historial, cookies o autenticación.
+- Destruye WebView únicamente cuando corresponda a su ciclo de vida real.
+- Prueba navegación normal, retroceso, pestañas y retorno del Sniffer.
+
+## FASE 3 — YOUTUBE HUB, SHORTS Y DESCARGAS
+
+- Revisa `SignInConfirmNotBotException`, HTTP 403/429 y el mecanismo de enfriamiento anti-bot.
+- Evita comprobaciones duplicadas del actualizador de yt-dlp.
+- Revisa el orden de extracción y los fallbacks existentes.
+- Comprueba paginación, deduplicación, recomendaciones y precarga de videos.
+- Revisa el mini reproductor, progreso, Play/Pause, Siguiente y compatibilidad con Chromecast.
+- No prometas feeds infinitos ni cantidades garantizadas de resultados.
+- No evadas controles de seguridad de las plataformas ni realices reintentos agresivos.
+- Conserva los flujos existentes que ya funcionan.
+
+## FASE 4 — CHROMECAST
+
+- Diagnostica la reproducción de archivos locales que presentan audio sin video.
+- Verifica inicialización de FFmpeg, bibliotecas nativas, entorno del proceso, formatos y salida de errores.
+- Implementa la transcodificación únicamente cuando sea necesaria y compatible con el código actual.
+- Gestiona cancelación, cierre de procesos y archivos temporales.
+- No cambies la ruta de streaming que ya funciona para formatos compatibles.
+
+## FASE 5 — PANTALLA COMPLETA Y AUDIO FANTASMA
+
+- Revisa los cambios de orientación y ciclo de vida de Activity.
+- Comprueba si se crean varias instancias de ExoPlayer o LibVLC.
+- Evita audio residual al cambiar de video, salir del reproductor o cambiar de orientación.
+- Preserva volumen, silencio, posición y estado de reproducción según el comportamiento existente.
+- No llames a `release()` sobre una instancia que siga siendo propiedad de otro componente activo.
+- Prueba entrada y salida de pantalla completa, rotación y reproducción consecutiva.
+
+## FASE 6 — ADBLOCK, DOH Y BIBLIOTECA
+
+- Revisa el tratamiento de RCODE 3 (NXDOMAIN), las consultas DNS duplicadas y las solicitudes de terceros.
+- Confirma los modos de protección existentes y no debilites el bloqueo para solucionar incompatibilidades.
+- Comprueba la generación de carátulas de audio y la gestión de procesos FFmpeg.
+- Evita bloquear dominios legítimos sin una regla que lo justifique.
+- Conserva la privacidad y el funcionamiento de la biblioteca.
+
+## FASE 7 — VALIDACIÓN FINAL
+
+- Comprueba que las pruebas existentes y nuevas se ejecutan realmente.
+- Corrige primero los fallos de tests relacionados con la fase actual.
+- Ejecuta el workflow de GitHub Actions correspondiente.
+- Revisa los resultados de compilación, tests y análisis estático.
+- Verifica el SHA del commit utilizado para generar el APK.
+- Genera una lista de pruebas manuales para el dispositivo Android.
+- No declares un requisito terminado si solo existe código editado pero no validado.
+
+## FORMATO OBLIGATORIO AL TERMINAR CADA FASE
+
+1. Fase y objetivo.
+2. Causa confirmada y evidencia.
+3. Archivos inspeccionados.
+4. Archivos modificados, si se autorizó la edición.
+5. Resumen exacto de cada cambio.
+6. Pruebas ejecutadas y resultado real.
+7. Pruebas pendientes.
+8. Riesgos o regresiones detectadas.
+9. Estado por requisito: IMPLEMENTADO Y VALIDADO, IMPLEMENTADO SIN VALIDAR, PENDIENTE o BLOQUEADO.
+10. Próxima acción recomendada.
+
+DETENTE al terminar cada fase. No continúes a la siguiente hasta recibir autorización explícita.
+
+Comienza ahora únicamente con la FASE 0. No edites ningún archivo hasta presentar la auditoría.

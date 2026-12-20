@@ -68,159 +68,169 @@ class KaraokeStudioWorkerAndSchedulerTest {
     }
 
     @Test
-    fun sameFileAndOperationDoesNotCreateDuplicateWorkWhenActive() = runBlocking {
-        TestKaraokeEnvironment.ffmpegDelegate.blockOnFirstCommand = true
+    fun sameFileAndOperationDoesNotCreateDuplicateWorkWhenActive() {
+        runBlocking {
+            TestKaraokeEnvironment.ffmpegDelegate.blockOnFirstCommand = true
 
-        val first = KaraokeWorkScheduler.enqueueOrObserveExisting(
-            workManager = workManager,
-            inputPath = sampleAudioFile.absolutePath,
-            outputType = "instrumental",
-            format = "flac",
-            title = "Mi Cancion"
-        )
-
-        assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, first.outcome)
-        assertNotNull(first.workId)
-
-        val runningInfo = awaitWorkState(first.workId!!, setOf(WorkInfo.State.RUNNING))
-        assertEquals(WorkInfo.State.RUNNING, runningInfo.state)
-
-        // Simula volver a la pantalla o volver a elegir el mismo archivo/operación
-        val second = KaraokeWorkScheduler.enqueueOrObserveExisting(
-            workManager = workManager,
-            inputPath = " ${sampleAudioFile.absolutePath} ",
-            outputType = "INSTRUMENTAL",
-            format = "FLAC",
-            title = "Mi Cancion"
-        )
-
-        assertEquals(KaraokeEnqueueOutcome.ALREADY_ACTIVE, second.outcome)
-        assertEquals(first.workId, second.workId)
-
-        val allActive = workManager.getWorkInfosByTag(KaraokeStudioWorker.TAG_KARAOKE_WORK).get()
-            .filter { !it.state.isFinished }
-        assertEquals(1, allActive.size)
-
-        TestKaraokeEnvironment.ffmpegDelegate.releaseBlocker()
-        awaitWorkState(first.workId!!, setOf(WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED))
-    }
-
-    @Test
-    fun legitimateNewTasksForDifferentFormatOrFileAreAllowed() = runBlocking {
-        TestKaraokeEnvironment.ffmpegDelegate.blockOnFirstCommand = true
-
-        val instFlac = KaraokeWorkScheduler.enqueueOrObserveExisting(
-            workManager = workManager,
-            inputPath = sampleAudioFile.absolutePath,
-            outputType = "instrumental",
-            format = "flac",
-            title = "Cancion A"
-        )
-        awaitWorkState(instFlac.workId!!, setOf(WorkInfo.State.RUNNING))
-
-        val videoJob = KaraokeWorkScheduler.enqueueOrObserveExisting(
-            workManager = workManager,
-            inputPath = sampleAudioFile.absolutePath,
-            outputType = "karaoke_video",
-            format = "mp4",
-            title = "Cancion A"
-        )
-        assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, videoJob.outcome)
-        assertNotEquals(instFlac.workId, videoJob.workId)
-
-        val otherFile = File(context.cacheDir, "other_track.mp3").apply { writeBytes(ByteArray(1024)) }
-        try {
-            val otherJob = KaraokeWorkScheduler.enqueueOrObserveExisting(
+            val first = KaraokeWorkScheduler.enqueueOrObserveExisting(
                 workManager = workManager,
-                inputPath = otherFile.absolutePath,
+                inputPath = sampleAudioFile.absolutePath,
                 outputType = "instrumental",
                 format = "flac",
-                title = "Cancion B"
+                title = "Mi Cancion"
             )
-            assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, otherJob.outcome)
-            assertNotEquals(instFlac.workId, otherJob.workId)
-        } finally {
+
+            assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, first.outcome)
+            assertNotNull(first.workId)
+
+            val runningInfo = awaitWorkState(first.workId!!, setOf(WorkInfo.State.RUNNING))
+            assertEquals(WorkInfo.State.RUNNING, runningInfo.state)
+
+            // Simula volver a la pantalla o volver a elegir el mismo archivo/operación
+            val second = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = " ${sampleAudioFile.absolutePath} ",
+                outputType = "INSTRUMENTAL",
+                format = "FLAC",
+                title = "Mi Cancion"
+            )
+
+            assertEquals(KaraokeEnqueueOutcome.ALREADY_ACTIVE, second.outcome)
+            assertEquals(first.workId, second.workId)
+
+            val allActive = workManager.getWorkInfosByTag(KaraokeStudioWorker.TAG_KARAOKE_WORK).get()
+                .filter { !it.state.isFinished }
+            assertEquals(1, allActive.size)
+
             TestKaraokeEnvironment.ffmpegDelegate.releaseBlocker()
-            otherFile.delete()
+            awaitWorkState(first.workId!!, setOf(WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED))
         }
     }
 
     @Test
-    fun cancellationStopsFfmpegAndCleansTemporaryFiles() = runBlocking {
-        TestKaraokeEnvironment.ffmpegDelegate.suspendUntilCancelled = true
+    fun legitimateNewTasksForDifferentFormatOrFileAreAllowed() {
+        runBlocking {
+            TestKaraokeEnvironment.ffmpegDelegate.blockOnFirstCommand = true
 
-        val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
-            workManager = workManager,
-            inputPath = sampleAudioFile.absolutePath,
-            outputType = "instrumental",
-            format = "wav",
-            title = "Pista Cancelable"
-        )
-        assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, job.outcome)
+            val instFlac = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = sampleAudioFile.absolutePath,
+                outputType = "instrumental",
+                format = "flac",
+                title = "Cancion A"
+            )
+            awaitWorkState(instFlac.workId!!, setOf(WorkInfo.State.RUNNING))
 
-        awaitWorkState(job.workId!!, setOf(WorkInfo.State.RUNNING))
-        assertTrue(TestKaraokeEnvironment.ffmpegDelegate.started.await())
+            val videoJob = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = sampleAudioFile.absolutePath,
+                outputType = "karaoke_video",
+                format = "mp4",
+                title = "Cancion A"
+            )
+            assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, videoJob.outcome)
+            assertNotEquals(instFlac.workId, videoJob.workId)
 
-        workManager.cancelWorkById(job.workId!!).result.get()
-
-        val cancelledInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.CANCELLED))
-        assertEquals(WorkInfo.State.CANCELLED, cancelledInfo.state)
-        assertTrue(TestKaraokeEnvironment.ffmpegDelegate.wasCancelled)
-
-        val leftovers = TestKaraokeEnvironment.effectiveCacheDir(context).listFiles().orEmpty().filter {
-            it.name.startsWith("karaoke_in_") ||
-                it.name.startsWith("karaoke_proc_") ||
-                it.name.startsWith("stem_input_") ||
-                it.name.startsWith("stem_inst_")
-        }
-        assertTrue("No deben quedar temporales tras cancelar: $leftovers", leftovers.isEmpty())
-    }
-
-    @Test
-    fun failureRecordsSanitizedErrorAndMapsToUiStateWithoutRetrying() = runBlocking {
-        TestKaraokeEnvironment.ffmpegDelegate.failWithOutput = "Invalid codec parameter"
-
-        val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
-            workManager = workManager,
-            inputPath = sampleAudioFile.absolutePath,
-            outputType = "instrumental",
-            format = "mp3",
-            title = "Pista Con Error"
-        )
-
-        val failedInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.FAILED))
-        assertEquals(WorkInfo.State.FAILED, failedInfo.state)
-        assertEquals(0, failedInfo.runAttemptCount)
-
-        val mapped = KaraokeWorkScheduler.mapWorkInfos(listOf(failedInfo)).single()
-        assertEquals("Pista Con Error", mapped.title)
-        assertTrue(mapped.errorMessage?.contains("Invalid codec parameter") == true)
-        assertTrue(TestKaraokeEnvironment.ffmpegDelegate.diagnosticMessages.isNotEmpty())
-        assertTrue(
-            TestKaraokeEnvironment.ffmpegDelegate.diagnosticMessages.none {
-                it.contains(sampleAudioFile.absolutePath)
+            val otherFile = File(context.cacheDir, "other_track.mp3").apply { writeBytes(ByteArray(1024)) }
+            try {
+                val otherJob = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                    workManager = workManager,
+                    inputPath = otherFile.absolutePath,
+                    outputType = "instrumental",
+                    format = "flac",
+                    title = "Cancion B"
+                )
+                assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, otherJob.outcome)
+                assertNotEquals(instFlac.workId, otherJob.workId)
+            } finally {
+                TestKaraokeEnvironment.ffmpegDelegate.releaseBlocker()
+                otherFile.delete()
             }
-        )
+        }
     }
 
     @Test
-    fun successIndexesGeneratedOutputAndCompletesUiMapping() = runBlocking {
-        val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
-            workManager = workManager,
-            inputPath = sampleAudioFile.absolutePath,
-            outputType = "instrumental",
-            format = "mp3",
-            title = "Pista Exitosa"
-        )
+    fun cancellationStopsFfmpegAndCleansTemporaryFiles() {
+        runBlocking {
+            TestKaraokeEnvironment.ffmpegDelegate.suspendUntilCancelled = true
 
-        val succeededInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.SUCCEEDED))
-        assertEquals(WorkInfo.State.SUCCEEDED, succeededInfo.state)
+            val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = sampleAudioFile.absolutePath,
+                outputType = "instrumental",
+                format = "wav",
+                title = "Pista Cancelable"
+            )
+            assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, job.outcome)
 
-        val indexed = TestKaraokeEnvironment.indexerDelegate.indexedFiles.singleOrNull()
-        assertNotNull(indexed)
-        assertEquals("Pista Exitosa + instr", indexed!!.title)
-        assertTrue(indexed.isInstrumental)
-        assertTrue(!indexed.isKaraoke)
+            awaitWorkState(job.workId!!, setOf(WorkInfo.State.RUNNING))
+            assertTrue(TestKaraokeEnvironment.ffmpegDelegate.started.await())
+
+            workManager.cancelWorkById(job.workId!!).result.get()
+
+            val cancelledInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.CANCELLED))
+            assertEquals(WorkInfo.State.CANCELLED, cancelledInfo.state)
+            assertTrue(TestKaraokeEnvironment.ffmpegDelegate.wasCancelled)
+
+            val leftovers = TestKaraokeEnvironment.effectiveCacheDir(context).listFiles().orEmpty().filter {
+                it.name.startsWith("karaoke_in_") ||
+                    it.name.startsWith("karaoke_proc_") ||
+                    it.name.startsWith("stem_input_") ||
+                    it.name.startsWith("stem_inst_")
+            }
+            assertTrue("No deben quedar temporales tras cancelar: $leftovers", leftovers.isEmpty())
+        }
+    }
+
+    @Test
+    fun failureRecordsSanitizedErrorAndMapsToUiStateWithoutRetrying() {
+        runBlocking {
+            TestKaraokeEnvironment.ffmpegDelegate.failWithOutput = "Invalid codec parameter"
+
+            val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = sampleAudioFile.absolutePath,
+                outputType = "instrumental",
+                format = "mp3",
+                title = "Pista Con Error"
+            )
+
+            val failedInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.FAILED))
+            assertEquals(WorkInfo.State.FAILED, failedInfo.state)
+            assertEquals(0, failedInfo.runAttemptCount)
+
+            val mapped = KaraokeWorkScheduler.mapWorkInfos(listOf(failedInfo)).single()
+            assertEquals("Pista Con Error", mapped.title)
+            assertTrue(mapped.errorMessage?.contains("Invalid codec parameter") == true)
+            assertTrue(TestKaraokeEnvironment.ffmpegDelegate.diagnosticMessages.isNotEmpty())
+            assertTrue(
+                TestKaraokeEnvironment.ffmpegDelegate.diagnosticMessages.none {
+                    it.contains(sampleAudioFile.absolutePath)
+                }
+            )
+        }
+    }
+
+    @Test
+    fun successIndexesGeneratedOutputAndCompletesUiMapping() {
+        runBlocking {
+            val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = sampleAudioFile.absolutePath,
+                outputType = "instrumental",
+                format = "mp3",
+                title = "Pista Exitosa"
+            )
+
+            val succeededInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.SUCCEEDED))
+            assertEquals(WorkInfo.State.SUCCEEDED, succeededInfo.state)
+
+            val indexed = TestKaraokeEnvironment.indexerDelegate.indexedFiles.singleOrNull()
+            assertNotNull(indexed)
+            assertEquals("Pista Exitosa + instr", indexed!!.title)
+            assertTrue(indexed.isInstrumental)
+            assertTrue(!indexed.isKaraoke)
+        }
     }
 
     @Test
