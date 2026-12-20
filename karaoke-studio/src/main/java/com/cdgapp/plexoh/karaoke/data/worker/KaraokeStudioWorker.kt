@@ -173,12 +173,29 @@ class KaraokeStudioWorker(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
-                android.util.Log.w("KaraokeWorker", "No se pudo promover a ForegroundService: ${t.javaClass.simpleName}")
-                ffmpegBridge.reportDiagnosticError(
+                val msg = "No se pudo iniciar el servicio en primer plano; se canceló el procesamiento para evitar interrupciones."
+                android.util.Log.e(
                     "KaraokeWorker",
-                    "setForeground falló (${t.javaClass.simpleName})",
+                    "No se pudo iniciar ForegroundService; se cancela el procesamiento (${t.javaClass.simpleName})",
                     t
                 )
+                runCatching {
+                    ffmpegBridge.reportDiagnosticError(
+                        "KaraokeWorker",
+                        "setForeground falló; procesamiento cancelado (${t.javaClass.simpleName})",
+                        t
+                    )
+                }
+                runCatching {
+                    showProgressNotification(
+                        notifId = notifId,
+                        title = "No se pudo iniciar Karaoke",
+                        text = msg,
+                        indeterminate = false,
+                        ongoing = false
+                    )
+                }
+                return@withContext Result.failure(workDataOf(KEY_ERROR to msg, KEY_TITLE to title))
             }
 
             if (isStopped) {
