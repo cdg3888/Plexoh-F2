@@ -177,10 +177,14 @@ class PlexohPlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
-                    val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                        .buildUpon()
-                        .add(closeCommand)
-                        .build()
+                    // Only trusted system/media controllers may close the session.
+                    // Keep default playback commands available to legitimate external controllers.
+                    val sessionCommandsBuilder =
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                    if (controller.isTrusted) {
+                        sessionCommandsBuilder.add(closeCommand)
+                    }
+                    val sessionCommands = sessionCommandsBuilder.build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(sessionCommands)
                         .build()
@@ -193,6 +197,11 @@ class PlexohPlaybackService : MediaSessionService() {
                     args: Bundle
                 ): ListenableFuture<SessionResult> {
                     if (customCommand.customAction == ACTION_CLOSE_MUSIC_SESSION) {
+                        if (!controller.isTrusted) {
+                            return Futures.immediateFuture(
+                                SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED)
+                            )
+                        }
                         coordinationBus.dispatchMusicClose()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
