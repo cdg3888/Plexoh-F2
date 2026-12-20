@@ -804,10 +804,7 @@ class RoomLibraryRepository @Inject constructor(
 
             for (entity in completed) {
                 val category = resolveCategory(entity)
-                val ext = entity.format.trim().lowercase(Locale.US)
-                val isImage = entity.resolution.equals("IMG", ignoreCase = true) ||
-                    ext in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
-                if (isImage) continue
+                if (category != MediaCategory.AUDIO && category != MediaCategory.VIDEO) continue
 
                 val localPath = entity.localFilePath?.trim().orEmpty()
                 if (!checkLocalFileExists(localPath)) continue
@@ -817,7 +814,9 @@ class RoomLibraryRepository @Inject constructor(
                 val needsRegen = if (!onlyMissingOrBlack) {
                     true
                 } else {
-                    currentThumbClean.isNullOrBlank() || VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumbClean)
+                    currentThumbClean.isNullOrBlank() ||
+                        (category == MediaCategory.VIDEO &&
+                            VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumbClean))
                 }
 
                 if (!needsRegen) {
@@ -826,13 +825,22 @@ class RoomLibraryRepository @Inject constructor(
                 }
 
                 val versionSuffix = "_r${System.currentTimeMillis()}"
-                val (_, newThumbPath) = VideoThumbnailExtractor.extractBestThumbnailFromVideo(
-                    context = context,
-                    videoPathOrUri = localPath,
-                    thumbsDir = thumbsDir,
-                    outputBaseName = entity.id,
-                    versionSuffix = versionSuffix
-                )
+                val newThumbPath = when (category) {
+                    MediaCategory.AUDIO -> VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
+                        context = context,
+                        audioPathOrUri = localPath,
+                        thumbsDir = thumbsDir,
+                        outputBaseName = entity.id
+                    )
+                    MediaCategory.VIDEO -> VideoThumbnailExtractor.extractBestThumbnailFromVideo(
+                        context = context,
+                        videoPathOrUri = localPath,
+                        thumbsDir = thumbsDir,
+                        outputBaseName = entity.id,
+                        versionSuffix = versionSuffix
+                    ).second
+                    else -> null
+                }
 
                 if (!newThumbPath.isNullOrBlank()) {
                     if (!currentThumbClean.isNullOrBlank() && currentThumbClean != newThumbPath) {
