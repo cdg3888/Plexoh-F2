@@ -72,43 +72,59 @@ class TurboHttpDownloaderTest {
     @Test
     fun downloadsRangedSegmentsAndProducesExactFile() = kotlinx.coroutines.runBlocking {
         val bytes = ByteArray(600 * 1024) { (it % 251).toByte() }
-        withRangeServer(bytes, ignoreRange = false) { server ->
+        withRangeServer(bytes, ignoreRange = false) { server, observedRequests ->
             val destination = temporaryFolder.newFile("ranged.bin")
             destination.delete()
             TurboHttpDownloader().downloadFile(server.url("/media").toString(), destination, threads = 6) { _, _, _ -> }
             assertTrue(destination.exists())
             assertEquals(bytes.size.toLong(), destination.length())
             assertTrue(destination.readBytes().contentEquals(bytes))
-            assertTrue(server.requestCount >= 7)
+            assertTrue(
+                "Expected at least six byte-range segment requests; observed: $observedRequests",
+                observedRequests.count { it.second != null } >= 6
+            )
         }
     }
 
     @Test
     fun fallsBackToSequentialWhenServerIgnoresRangeRequests() = kotlinx.coroutines.runBlocking {
         val bytes = ByteArray(600 * 1024) { ((it * 7) % 253).toByte() }
-        withRangeServer(bytes, ignoreRange = true) { server ->
+        withRangeServer(bytes, ignoreRange = true) { server, observedRequests ->
             val destination = temporaryFolder.newFile("fallback.bin")
             destination.delete()
             TurboHttpDownloader().downloadFile(server.url("/media").toString(), destination, threads = 6) { _, _, _ -> }
             assertTrue(destination.exists())
             assertEquals(bytes.size.toLong(), destination.length())
             assertTrue(destination.readBytes().contentEquals(bytes))
-            assertTrue("Expected a probe and at least one ranged request", server.requestCount >= 3)
+            assertTrue(
+                "Expected the bytes=0-0 capability probe; observed: $observedRequests",
+                observedRequests.any { it.second == "bytes=0-0" }
+            )
+            assertTrue(
+                "Expected a sequential GET after the server ignored Range; observed: $observedRequests",
+                observedRequests.any { it.first == "GET" && it.second == null }
+            )
         }
     }
 
     private suspend fun withRangeServer(
         bytes: ByteArray,
         ignoreRange: Boolean,
-        block: suspend (okhttp3.mockwebserver.MockWebServer) -> Unit
+        block: suspend (
+            okhttp3.mockwebserver.MockWebServer,
+            List<Pair<String?, String?>>
+        ) -> Unit
     ) {
         val server = okhttp3.mockwebserver.MockWebServer()
+        val observedRequests = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, String?>>()
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                observedRequests += request.method to request.getHeader("Range")
                 if (request.method == "HEAD") {
-                    return okhttp3.mockwebserver.MockResponse().setResponseCode(200)
+                    val response = okhttp3.mockwebserver.MockResponse().setResponseCode(200)
                         .addHeader("Content-Length", bytes.size)
-                        .addHeader("Accept-Ranges", "bytes")
+                    if (!ignoreRange) response.addHeader("Accept-Ranges", "bytes")
+                    return response
                 }
                 val rangeHeader = request.getHeader("Range")
                 if (rangeHeader != null && !ignoreRange) {
@@ -129,7 +145,7 @@ class TurboHttpDownloaderTest {
         }
         server.start()
         try {
-            block(server)
+            block(server, observedRequests)
         } finally {
             server.shutdown()
         }
