@@ -64,4 +64,75 @@ class TurboHttpDownloaderTest {
         assertEquals(1, oneThread.size)
         assertEquals(10L, oneThread.single().length)
     }
+
+    @org.junit.Rule
+    @JvmField
+    val temporaryFolder = org.junit.rules.TemporaryFolder()
+
+    @Test
+    fun downloadsRangedSegmentsAndProducesExactFile() = kotlinx.coroutines.runBlocking {
+        val bytes = ByteArray(600 * 1024) { (it % 251).toByte() }
+        withRangeServer(bytes, ignoreRange = false) { server ->
+            val destination = temporaryFolder.newFile("ranged.bin")
+            destination.delete()
+            TurboHttpDownloader().downloadFile(server.url("/media").toString(), destination, threads = 6) { _, _, _ -> }
+            assertTrue(destination.exists())
+            assertEquals(bytes.size.toLong(), destination.length())
+            assertTrue(destination.readBytes().contentEquals(bytes))
+            assertTrue(server.requestCount >= 7)
+        }
+    }
+
+    @Test
+    fun fallsBackToSequentialWhenServerIgnoresRangeRequests() = kotlinx.coroutines.runBlocking {
+        val bytes = ByteArray(600 * 1024) { ((it * 7) % 253).toByte() }
+        withRangeServer(bytes, ignoreRange = true) { server ->
+            val destination = temporaryFolder.newFile("fallback.bin")
+            destination.delete()
+            TurboHttpDownloader().downloadFile(server.url("/media").toString(), destination, threads = 6) { _, _, _ -> }
+            assertTrue(destination.exists())
+            assertEquals(bytes.size.toLong(), destination.length())
+            assertTrue(destination.readBytes().contentEquals(bytes))
+            assertTrue("Expected a probe and at least one ranged request", server.requestCount >= 3)
+        }
+    }
+
+    private fun withRangeServer(
+        bytes: ByteArray,
+        ignoreRange: Boolean,
+        block: (okhttp3.mockwebserver.MockWebServer) -> Unit
+    ) {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                if (request.method == "HEAD") {
+                    return okhttp3.mockwebserver.MockResponse().setResponseCode(200)
+                        .addHeader("Content-Length", bytes.size)
+                        .addHeader("Accept-Ranges", "bytes")
+                }
+                val rangeHeader = request.getHeader("Range")
+                if (rangeHeader != null && !ignoreRange) {
+                    val match = Regex("""bytes=(\d+)-(\d+)""").matchEntire(rangeHeader)
+                        ?: return okhttp3.mockwebserver.MockResponse().setResponseCode(400)
+                    val start = match.groupValues[1].toInt()
+                    val end = match.groupValues[2].toInt().coerceAtMost(bytes.lastIndex)
+                    if (start > end || start !in bytes.indices) {
+                        return okhttp3.mockwebserver.MockResponse().setResponseCode(416)
+                    }
+                    return okhttp3.mockwebserver.MockResponse().setResponseCode(206)
+                        .addHeader("Content-Range", "bytes $start-$end/\${bytes.size}")
+                        .setBody(okio.Buffer().write(bytes, start, end - start + 1))
+                }
+                return okhttp3.mockwebserver.MockResponse().setResponseCode(200)
+                    .setBody(okio.Buffer().write(bytes))
+            }
+        }
+        server.start()
+        try {
+            block(server)
+        } finally {
+            server.shutdown()
+        }
+    }
+
 }
