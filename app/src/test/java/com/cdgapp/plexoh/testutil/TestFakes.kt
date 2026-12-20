@@ -60,7 +60,8 @@ class FakeShieldFilterProvider : ShieldFilterProvider {
     private val _videoAdSiteOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     override val videoAdSiteOverrides: StateFlow<Map<String, Boolean>> = _videoAdSiteOverrides.asStateFlow()
 
-    private val _siteModuleOverrides = MutableStateFlow<Map<String, Map<ShieldModule, Boolean>>>(emptyMap())
+    private val _siteModuleOverrides =
+        MutableStateFlow<Map<String, Map<ShieldModule, Boolean>>>(emptyMap())
     override val siteModuleOverrides: StateFlow<Map<String, Map<ShieldModule, Boolean>>> = _siteModuleOverrides.asStateFlow()
 
     private val _allowedRedirectsBySite = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
@@ -147,7 +148,8 @@ class FakeShieldFilterProvider : ShieldFilterProvider {
         return nextUrlResult
     }
 
-    override suspend fun loadRulesFromFile(filePath: String): Result<FilterUpdateResult> = nextFileResult
+    override suspend fun loadRulesFromFile(filePath: String): Result<FilterUpdateResult> =
+        nextFileResult
 
     override suspend fun updateAllFilterLists(): Result<FilterUpdateResult> = nextAllListsResult
 
@@ -170,7 +172,11 @@ class FakeShieldFilterProvider : ShieldFilterProvider {
         return clean in _allowlistedHosts.value
     }
 
-    override suspend fun setSiteModuleBlocking(hostOrUrl: String, module: ShieldModule, enabled: Boolean) {
+    override suspend fun setSiteModuleBlocking(
+        hostOrUrl: String,
+        module: ShieldModule,
+        enabled: Boolean
+    ) {
         val clean = hostOrUrl.trim().lowercase().removePrefix("www.")
         _siteModuleOverrides.update { current ->
             val siteMap = current[clean].orEmpty() + (module to enabled)
@@ -398,7 +404,9 @@ class FakeLibraryRepository : LibraryRepository {
 
     override suspend fun findAlreadyDownloadedUrls(urls: List<String>): Set<String> = emptySet()
 
-    override suspend fun findExistingDownloadOrQueueMatch(rawUrl: String): DuplicateMediaMatch? = null
+    override suspend fun findExistingDownloadOrQueueMatch(
+        rawUrl: String
+    ): DuplicateMediaMatch? = null
 
     override fun retryBatchFailed(batchId: String) = Unit
 
@@ -428,7 +436,9 @@ class FakeLibraryRepository : LibraryRepository {
     override suspend fun scanAndImportDownloadsFolder(treeUriString: String?): StorageSyncResult =
         StorageSyncResult(verifiedCount = _completedItems.value.size, missingItemsCount = 0, prunedCount = 0)
 
-    override suspend fun regenerateThumbnails(onlyMissingOrBlack: Boolean): ThumbnailRegenerationResult =
+    override suspend fun regenerateThumbnails(
+        onlyMissingOrBlack: Boolean
+    ): ThumbnailRegenerationResult =
         ThumbnailRegenerationResult(0, 0, 0, 0)
 
     override suspend fun commitTrimmedMedia(
@@ -469,7 +479,10 @@ class FakeMediaExtractorEngine : MediaExtractorEngine {
     override suspend fun extractMetadata(url: String): Result<MediaMetadata> =
         Result.failure(UnsupportedOperationException("Not configured"))
 
-    override suspend fun search(query: String, filterAudioOnly: Boolean): Result<List<MediaMetadata>> =
+    override suspend fun search(
+        query: String,
+        filterAudioOnly: Boolean
+    ): Result<List<MediaMetadata>> =
         Result.success(emptyList())
 
     override fun downloadMedia(request: MediaDownloadRequest): Flow<DownloadProgress> = emptyFlow()
