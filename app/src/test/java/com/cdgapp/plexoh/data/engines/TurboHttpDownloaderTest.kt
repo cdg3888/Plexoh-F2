@@ -121,6 +121,7 @@ class TurboHttpDownloaderTest {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
                 observedRequests += request.method to request.getHeader("Range")
                 if (request.method == "HEAD") {
+                    // Replace MockWebServer's default Content-Length: 0; do not emit duplicate lengths.
                     val response = okhttp3.mockwebserver.MockResponse().setResponseCode(200)
                         .setHeader("Content-Length", bytes.size)
                     if (!ignoreRange) response.addHeader("Accept-Ranges", "bytes")
