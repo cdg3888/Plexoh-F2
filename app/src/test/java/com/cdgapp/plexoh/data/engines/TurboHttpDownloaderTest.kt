@@ -97,10 +97,10 @@ class TurboHttpDownloaderTest {
         }
     }
 
-    private fun withRangeServer(
+    private suspend fun withRangeServer(
         bytes: ByteArray,
         ignoreRange: Boolean,
-        block: (okhttp3.mockwebserver.MockWebServer) -> Unit
+        block: suspend (okhttp3.mockwebserver.MockWebServer) -> Unit
     ) {
         val server = okhttp3.mockwebserver.MockWebServer()
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
