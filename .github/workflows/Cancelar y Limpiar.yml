@@ -28,18 +28,55 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -uo pipefail
           CURRENT_RUN_ID="${{ github.run_id }}"
           REPO="${{ github.repository }}"
+          FAILED=0
 
           for status in in_progress queued waiting pending; do
             echo "Buscando ejecuciones con estado: $status"
-            run_ids=$(gh api --paginate "repos/$REPO/actions/runs?status=$status" --jq ".workflow_runs[] | select(.id != ($CURRENT_RUN_ID | tonumber)) | .id" || true)
+            if ! run_ids=$(gh api --paginate "repos/$REPO/actions/runs?status=$status" --jq ".workflow_runs[] | select(.id != ($CURRENT_RUN_ID | tonumber)) | .id"); then
+              echo "::error::No se pudieron consultar ejecuciones con estado $status"
+              FAILED=1
+              continue
+            fi
 
             for id in $run_ids; do
-              echo "Cancelando run ID: $id"
-              gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || true
+              echo "Intentando cancelar run ID: $id"
+              cancelled=0
+
+              # GitHub puede devolver HTTP 409 por una inconsistencia temporal
+              # entre el estado listado y el estado interno de la ejecución.
+              for attempt in 1 2 3; do
+                if gh api -X POST "repos/$REPO/actions/runs/$id/cancel"; then
+                  cancelled=1
+                  break
+                fi
+                echo "Cancelación normal fallida (intento $attempt/3); esperando 5 s..."
+                sleep 5
+              done
+
+              if [ "$cancelled" -eq 0 ]; then
+                echo "La cancelación normal falló; probando force-cancel para run ID: $id"
+                if gh api -X POST "repos/$REPO/actions/runs/$id/force-cancel"; then
+                  cancelled=1
+                fi
+              fi
+
+              if [ "$cancelled" -eq 1 ]; then
+                echo "Solicitud de cancelación aceptada para run ID: $id"
+              else
+                echo "::error::GitHub rechazó la cancelación de run ID: $id incluso tras reintentos y force-cancel."
+                FAILED=1
+              fi
             done
           done
+
+          if [ "$FAILED" -ne 0 ]; then
+            echo "::error::Una o más ejecuciones no se pudieron cancelar. Revisa los errores anteriores."
+            exit 1
+          fi
+          echo "Solicitudes de cancelación completadas sin errores reportados."
 
       - name: Esperar confirmación de cancelación
         if: inputs.accion == 'cancelar-limpiar-todo'
