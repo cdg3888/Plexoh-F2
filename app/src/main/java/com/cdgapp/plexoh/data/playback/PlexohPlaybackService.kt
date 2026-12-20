@@ -177,10 +177,14 @@ class PlexohPlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
-                    val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                        .buildUpon()
-                        .add(closeCommand)
-                        .build()
+                    val sessionCommands = if (controller.packageName == packageName) {
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                            .buildUpon()
+                            .add(closeCommand)
+                            .build()
+                    } else {
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    }
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(sessionCommands)
                         .build()
@@ -192,7 +196,7 @@ class PlexohPlaybackService : MediaSessionService() {
                     customCommand: SessionCommand,
                     args: Bundle
                 ): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction == ACTION_CLOSE_MUSIC_SESSION) {
+                    if (customCommand.customAction == ACTION_CLOSE_MUSIC_SESSION && controller.packageName == packageName) {
                         coordinationBus.dispatchMusicClose()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
