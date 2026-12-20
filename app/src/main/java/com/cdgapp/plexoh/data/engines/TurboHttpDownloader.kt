@@ -64,6 +64,7 @@ class TurboHttpDownloader @Inject constructor(
         val effectiveThreads = threads.coerceIn(4, 8)
 
         val probe = probeServerCapabilities(url, headers)
+        System.err.println("[TurboHttpDownloader][diagnostic] probe totalBytes=${probe.totalBytes}, supportsRange=${probe.supportsRange}, minimum=$MIN_MULTITHREAD_BYTES")
         if (probe.totalBytes >= MIN_MULTITHREAD_BYTES && probe.supportsRange) {
             try {
                 downloadMultiThreadWithResume(
@@ -78,7 +79,9 @@ class TurboHttpDownloader @Inject constructor(
                 )
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (failure: Throwable) {
+                System.err.println("[TurboHttpDownloader][diagnostic] parallel download failed; falling back to sequential: ${failure::class.java.name}: ${failure.message}")
+                failure.printStackTrace(System.err)
                 metaFile.delete()
                 partFile.delete()
                 downloadSequentialWithResume(
@@ -415,6 +418,7 @@ class TurboHttpDownloader @Inject constructor(
         val headResp = runCatching { client.newCall(headReq).execute() }.getOrNull()
         if (headResp != null) {
             headResp.use { resp ->
+                System.err.println("[TurboHttpDownloader][diagnostic] HEAD status=${resp.code}, contentLength=${resp.header("Content-Length")}, acceptRanges=${resp.header("Accept-Ranges")}")
                 if (resp.isSuccessful) {
                     val len = resp.header("Content-Length")?.toLongOrNull() ?: -1L
                     if (len > 0L) headContentLength = len
@@ -432,6 +436,7 @@ class TurboHttpDownloader @Inject constructor(
             .build()
         return runCatching {
             client.newCall(rangeReq).execute().use { resp ->
+                System.err.println("[TurboHttpDownloader][diagnostic] range probe status=${resp.code}, requestRange=${resp.request.header("Range")}, contentRange=${resp.header("Content-Range")}, contentLength=${resp.header("Content-Length")}, acceptRanges=${resp.header("Accept-Ranges")}")
                 val contentRange = resp.header("Content-Range")
                 val totalFromRange = contentRange?.substringAfterLast('/')?.toLongOrNull() ?: -1L
                 if (resp.code == 206) {
