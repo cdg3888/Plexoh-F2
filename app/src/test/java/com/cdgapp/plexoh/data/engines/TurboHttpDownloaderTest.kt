@@ -122,7 +122,7 @@ class TurboHttpDownloaderTest {
                 observedRequests += request.method to request.getHeader("Range")
                 if (request.method == "HEAD") {
                     val response = okhttp3.mockwebserver.MockResponse().setResponseCode(200)
-                        .addHeader("Content-Length", bytes.size)
+                        .setHeader("Content-Length", bytes.size)
                     if (!ignoreRange) response.addHeader("Accept-Ranges", "bytes")
                     return response
                 }
