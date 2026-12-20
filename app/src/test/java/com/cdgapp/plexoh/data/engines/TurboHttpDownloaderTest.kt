@@ -120,7 +120,7 @@ class TurboHttpDownloaderTest {
                         return okhttp3.mockwebserver.MockResponse().setResponseCode(416)
                     }
                     return okhttp3.mockwebserver.MockResponse().setResponseCode(206)
-                        .addHeader("Content-Range", "bytes $start-$end/\${bytes.size}")
+                        .addHeader("Content-Range", "bytes $start-$end/" + bytes.size)
                         .setBody(okio.Buffer().write(bytes, start, end - start + 1))
                 }
                 return okhttp3.mockwebserver.MockResponse().setResponseCode(200)
