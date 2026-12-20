@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.cdgapp.plexoh.karaoke.data.ai.OnnxStemSeparatorEngine
 import com.cdgapp.plexoh.karaoke.data.worker.KaraokeEnqueueOutcome
 import com.cdgapp.plexoh.karaoke.data.worker.KaraokeStudioWorker
@@ -358,6 +359,11 @@ class TestKaraokeApplication :
     Application(),
     Configuration.Provider,
     KaraokeStudioWorker.KaraokeWorkerEntryPoint {
+
+    override fun onCreate() {
+        super.onCreate()
+        WorkManagerTestInitHelper.initializeTestWorkManager(this, workManagerConfiguration)
+    }
 
     override val workManagerConfiguration: Configuration by lazy {
         Configuration.Builder()
