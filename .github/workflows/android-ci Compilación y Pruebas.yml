@@ -9,7 +9,7 @@ on:
         description: "Que tarea deseas ejecutar"
         required: true
         type: choice
-        default: "apk-debug"
+        default: "debug-test"
         options:
           - debug-test
           - apk-debug
