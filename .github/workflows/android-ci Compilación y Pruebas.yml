@@ -41,7 +41,7 @@ jobs:
     name: Pruebas Unitarias (JVM)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: github.event_name == 'pull_request' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -106,7 +106,7 @@ jobs:
     name: Pruebas Robolectric
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    if: github.event_name == 'pull_request' || inputs.tarea == 'pruebas-robolectric' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.tarea == 'pruebas-robolectric' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -182,7 +182,7 @@ jobs:
     name: Lint y Analisis Estatico
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    if: github.event_name == 'pull_request' || inputs.tarea == 'lint-y-analisis-estatico' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.tarea == 'lint-y-analisis-estatico' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -313,7 +313,7 @@ jobs:
     name: Compilar APK Debug
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.event_name == 'pull_request' || inputs.tarea == 'apk-debug' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.tarea == 'apk-debug' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
