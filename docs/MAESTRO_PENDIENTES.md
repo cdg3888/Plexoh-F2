@@ -1,0 +1,126 @@
+# Lista maestra de tareas pendientes — Plexoh-F2
+
+**Rama de seguimiento:** `remejora-karaoke`  
+**Última actualización:** 2026-12-20  
+**Objetivo:** mantener un checklist único de trabajo, con evidencia real de código, CI y pruebas. No marcar como terminado solo porque compile o pasen pruebas unitarias. No fusionar a `main`, no publicar releases ni cancelar ejecuciones sin autorización explícita.
+
+## Estado actual verificado
+
+- [x] Se creó este archivo de seguimiento en `remejora-karaoke`, para que acompañe la rama de trabajo.
+- [x] Workflow [Debug Test #50692731669](https://github.com/cdg3888/Plexoh-F2/actions/runs/50692731669) finalizó con éxito en la rama `remejora-karaoke`, commit `63752566fe3efa6368f14e7b4d4179dd36d168ad`.
+- [x] En Debug Test pasaron los jobs **Pruebas Unitarias (JVM)**, **Pruebas Robolectric**, **Lint y Análisis Estático** y **Compilar APK Debug**.
+- [x] Debug Test generó el artefacto `Debug-Test-arm64-v8a` (116.182.254 bytes), además de reportes de Static Analysis/Coverage, Robolectric y Lint.
+- [x] En el workflow antiguo [Validación completa sin publicar #7](https://github.com/cdg3888/Plexoh-F2/actions/runs/50664151678), todos los pasos del job principal finalizaron con éxito: pruebas Mobile/TV, Lint, APK Debug Mobile/TV y compilación/verificación de firma de Release móvil; también se completó la limpieza del keystore temporal.
+- [x] La ejecución #7 subió artefactos Debug Mobile/TV, informes de pruebas, informes Lint y Release móvil firmado como artefacto privado, sin publicar un Release.
+- [ ] Aún falta descargar e inspeccionar el APK Release de #7 y verificar su firma y SHA-256 directamente sobre el archivo. El éxito del job no sustituye esa comprobación independiente.
+- [ ] El workflow Debug Test actual **omite Release** intencionalmente; por eso esta ejecución no valida APK Release.
+- [ ] PR #2 sigue pendiente de revisión y no debe fusionarse sin autorización: https://github.com/cdg3888/Plexoh-F2/pull/2
+- [ ] Las auditorías funcionales de las secciones B–H continúan abiertas hasta revisar código, pruebas pertinentes y, cuando corresponda, el dispositivo real.
+
+## A. CI, compilación y entrega
+
+- [x] Confirmar resultado final de la ejecución #7 y sus pasos: éxito completo; Release móvil compilado, verificado y subido como artefacto privado; keystore temporal limpiado.
+- [ ] Descargar e inspeccionar el artefacto Release móvil de #7; verificar la firma y calcular SHA-256 del APK extraído. Artefacto: [Plexoh-APK-Release-Mobile-Sin-Publicar](https://github.com/cdg3888/Plexoh-F2/actions/runs/50664151678).
+- [x] Verificar que Debug Test genera únicamente APK `arm64-v8a` para la prueba del dispositivo del usuario y no empaqueta APKs Mobile/TV de otras arquitecturas. Artefacto actual: [Debug-Test-arm64-v8a](https://github.com/cdg3888/Plexoh-F2/actions/runs/50692731669).
+- [x] Verificar que el Debug Test publica reportes de Robolectric, Lint y análisis estático/cobertura como artefactos separados.
+- [x] Corregir las condiciones de ejecución de jobs para que las comprobaciones Debug Test corran en eventos `push` de la rama; commit `63752566fe3efa6368f14e7b4d4179dd36d168ad`.
+- [ ] Revisar memoria/heap y concurrencia de Gradle en Release para evitar el OOM observado anteriormente; no aumentar memoria a ciegas.
+- [ ] Ejecutar regresión de Release móvil cuando corresponda y haya secretos de firma disponibles; Debug Test no sustituye Release.
+- [ ] Revisar PR #2: diff, base/head, workflows y CI; mantenerlo en borrador hasta estar listo.
+- [ ] Buscar y eliminar o sustituir `System.err.println` temporales de Turbo HTTP por logging adecuado, si aún existen en el código activo.
+- [ ] Auditar workflows para confirmar que no publiquen releases ni modifiquen `main`.
+- [x] En la ejecución #7, los pasos de comprobación de secretos de firma, verificación de firma y limpieza del keystore temporal terminaron correctamente.
+- [ ] Revisar el workflow de firma para confirmar limpieza del keystore también ante fallos/cancelaciones.
+- [ ] Revisar workflows de cancelación/limpieza y sus errores; no ejecutar acciones destructivas automáticamente.
+
+## B. YouTube Hub y Shorts
+
+- [ ] Auditar inicialización de yt-dlp, versiones/componentes, caché y resolución de URLs para explicar la carga lenta.
+- [ ] Corregir, si el código lo confirma, la necesidad de actualizar yt-dlp manualmente para que Hub/Shorts carguen rápido.
+- [ ] Localizar e integrar/verificar `fetchRelatedRecommendations(...)` donde corresponda.
+- [ ] Auditar e implementar `preload(...)` real para reducir espera sin consumo excesivo de memoria/red.
+- [ ] Resolver paginación que se detiene en 60 elementos: páginas adicionales, deduplicación, posición y errores/reintentos.
+- [ ] Revisar feed/estado al cambiar de pantalla, volver atrás, rotar, reanudar y cerrar.
+- [ ] Revisar `YouTubeHubMiniBar`: progreso, botón Siguiente, visibilidad y sincronización.
+- [ ] Auditar coordinación entre `PlexohPlaybackService` y `YouTubeHubPlaybackService` para evitar sesiones duplicadas o audio cortado.
+- [ ] Probar Hub y Shorts por separado y en secuencia: reproducción continua, recomendaciones y precarga.
+- [ ] Hacer regresión de descargas de YouTube y Shorts. El usuario indicó que funcionaban; preservar esa función.
+- [ ] Añadir pruebas automatizadas de paginación, deduplicación, precarga, recomendaciones, errores yt-dlp y ciclo de vida cuando sea viable.
+
+## C. Karaoke — calidad, rendimiento y memoria en dispositivo real
+
+- [ ] Mantener pendiente la prueba manual del segundo audio del usuario antes de modificar de nuevo el algoritmo de separación.
+- [ ] Investigar el cierre por falta de memoria después de descargar el modelo IA y comenzar el trabajo; se observó «Proceso de Karaoke interrumpido».
+- [ ] Trazar el ciclo del modelo ONNX: carga, inferencia, buffers/tensores, resultados, cancelación y liberación.
+- [ ] Buscar copias innecesarias y picos de memoria; medir antes de cambiar arquitectura.
+- [ ] Verificar liberación de sesiones, tensores, streams, archivos temporales y recursos nativos en éxito/error/cancelación.
+- [ ] Revisar concurrencia y tamaño de fragmentos para dispositivos con RAM limitada.
+- [ ] Mejorar estado/notificación ante cancelación o fallo, sin confundirlo con éxito.
+- [ ] Probar en teléfono Android real de recursos limitados; los tests unitarios no sustituyen esta prueba.
+- [ ] Añadir pruebas de cancelación, limpieza y errores de memoria cuando puedan simularse.
+- [ ] **Tarea posterior solicitada:** acelerar significativamente la separación de stems/karaoke conservando la eliminación de voz, la calidad y la ausencia de artefactos.
+- [ ] **Tarea posterior solicitada:** mostrar en la interfaz el tiempo transcurrido desde el inicio y una estimación del tiempo restante.
+- [ ] No comenzar la optimización de rendimiento hasta que el usuario termine la prueba del segundo audio, salvo nueva instrucción explícita.
+
+## D. WorkManager y pruebas
+
+- [x] Se incorporaron correcciones previas de tests WorkManager en la rama de trabajo.
+- [x] En la ejecución #7, las pruebas unitarias Mobile/TV pasaron.
+- [x] En Debug Test #50692731669, el job de pruebas unitarias terminó con éxito.
+- [ ] Revisar estabilidad de `KaraokeWorkScheduler.kt`, enqueue único y observación de ID/resultados bajo condiciones de carrera.
+- [ ] Confirmar compatibilidad de `androidx.work:work-testing:2.10.0` y `WorkManagerTestInitHelper` con la configuración del proyecto.
+- [ ] Mantener expectativas de `runAttemptCount` alineadas con el comportamiento real de retry.
+- [ ] Repetir pruebas relevantes para detectar flakiness y registrar tareas omitidas/fallidas por separado.
+
+## E. Turbo HTTP Downloader
+
+- [ ] Auditar respuestas HTTP 206, `Content-Range`, longitud y cantidad de bytes.
+- [ ] Verificar rangos inválidos, respuestas parciales inconsistentes, servidor sin Range, reintentos y fallback secuencial.
+- [ ] Confirmar limpieza/reanudación de archivos parciales sin corromper el destino.
+- [ ] Revisar concurrencia, cancelación, timeout, cierre de conexiones y uso de memoria/almacenamiento.
+- [ ] Mantener/expandir pruebas Robolectric para evitar errores de Android framework no simulado.
+- [ ] Retirar mensajes temporales de `System.err` al terminar depuración, si siguen presentes.
+
+## F. DLNA, transcodificación y compatibilidad Android
+
+- [ ] Revisar mutex de transcodificación y confirmar que procesos FFmpeg no se ejecuten en conflicto.
+- [ ] Verificar límites de salida FFmpeg, temporales, terminación del proceso y limpieza en todos los caminos.
+- [ ] Probar destrucción de procesos en API 24/25 y API 26+.
+- [ ] Revisar `DlnaCompatibilityTranscoder.kt` y `KaraokeBridgeModule.kt` ante errores, cancelación y cierre.
+- [ ] Probar DLNA/transcodificación en dispositivos o entornos adecuados; compilar no basta.
+
+## G. Navegación, arquitectura y regresión funcional
+
+- [ ] Auditar navegación real Mobile/TV y contrastar `PlexohNavigation.kt` con copias auxiliares para detectar divergencias.
+- [ ] Confirmar qué archivos/módulos compila Gradle y cuáles son auxiliares; no tratar copias no usadas como implementación activa.
+- [ ] Auditar funcionalidades principales del navegador y reproductores, rutas de error, permisos y ciclo de vida.
+- [ ] Revisar logs y reportes Lint; resolver problemas reales y documentar advertencias justificadas.
+- [ ] Ejecutar regresión por módulo y prueba integrada de flujos críticos.
+- [ ] Verificar que cambios de Hub/Shorts, Karaoke, downloader o DLNA no rompan funciones existentes.
+
+## H. API, seguridad y calidad
+
+- [ ] Verificar minSdk/targetSdk/compileSdk, Kotlin/Gradle/plugins y dependencias antes de actualizar; evitar upgrades innecesarios.
+- [ ] Revisar permisos, secretos, archivos temporales y datos sensibles en logs.
+- [ ] Confirmar ausencia de telemetría/analítica no solicitada y de dependencias innecesarias.
+- [ ] Verificar instalación/arranque y variantes/arquitecturas esperadas de los APK.
+- [ ] Registrar por tarea: evidencia inicial, archivos modificados, commit/PR, pruebas, resultado y pendientes.
+
+## I. Cierre controlado
+
+- [ ] Revisar todas las secciones antes de cerrar la lista.
+- [ ] Preparar resumen de cambios y resultados verificables.
+- [ ] Esperar autorización explícita antes de fusionar PR #2 a `main`.
+- [ ] Esperar autorización explícita antes de publicar cualquier Release.
+
+## Historial de actualizaciones
+
+### 2026-12-20
+- Se creó el checklist en `remejora-karaoke`; el original en `docs/maestro-pendientes` se conserva sin modificar.
+- Debug Test #50692731669: pruebas unitarias, Robolectric, Lint/análisis estático y compilación del APK arm64-v8a: **todos los jobs ejecutados terminaron en éxito**. Release fue omitido por diseño.
+- Validación completa #50664151678: job principal en éxito, incluida la compilación y verificación de firma de Release móvil y la limpieza del keystore temporal. Sigue pendiente comprobar firma y SHA-256 inspeccionando el APK descargado.
+- No se fusionó PR, no se publicó Release y no se modificó `main`.
+
+## Criterio para marcar tareas como completadas
+
+Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertinente ejecutada y resultado comprobado. Si depende de dispositivo físico, secreto o servicio externo no disponible, mantenerla abierta y anotar la limitación y el paso manual necesario.
