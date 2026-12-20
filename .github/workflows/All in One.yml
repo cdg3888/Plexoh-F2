@@ -27,7 +27,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-ci-all-in-one-${{ github.ref }}
   cancel-in-progress: true
 
 env:
