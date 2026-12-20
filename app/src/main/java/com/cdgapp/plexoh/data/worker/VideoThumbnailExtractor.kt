@@ -274,95 +274,84 @@ object VideoThumbnailExtractor {
     ): String? {
         val cleanPath = mediaPathOrUri.removePrefix("file://")
         val file = File(cleanPath)
+        var tempInputFile: File? = null
 
-        val pfd = if (mediaPathOrUri.startsWith("content://")) {
-            runCatching { context.contentResolver.openFileDescriptor(Uri.parse(mediaPathOrUri), "r") }.getOrNull()
-        } else null
-
-        val inputArg = if (pfd != null) {
-            "/proc/self/fd/${pfd.fd}"
-        } else if (mediaPathOrUri.startsWith("content://")) {
-            val tempFile = File(context.cacheDir, "ffmpeg_thumb_src_${System.currentTimeMillis()}.tmp")
+        val inputArg = if (mediaPathOrUri.startsWith("content://", ignoreCase = true)) {
+            val tempFile = File(context.cacheDir, "ffmpeg_thumb_src_${hashKey}${versionSuffix}.tmp")
             val copied = runCatching {
                 context.contentResolver.openInputStream(Uri.parse(mediaPathOrUri))?.use { input ->
                     tempFile.outputStream().use { output -> input.copyTo(output) }
-                }
-            }.isSuccess
-            if (copied && tempFile.isFile) tempFile.absolutePath else {
-                pfd?.close()
+                } ?: error("No se pudo abrir el URI multimedia")
+            }.isSuccess && tempFile.isFile && tempFile.length() > 0L
+            if (!copied) {
+                runCatching { tempFile.delete() }
                 return null
             }
+            tempInputFile = tempFile
+            tempFile.absolutePath
         } else {
-            if (!file.exists()) {
-                pfd?.close()
-                return null
-            }
+            if (!file.isFile || file.length() <= 0L) return null
             file.absolutePath
         }
 
         val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
         val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
         if (!ffmpegBin.isFile) {
-            pfd?.close()
+            tempInputFile?.delete()
             return null
         }
 
+        if (!thumbsDir.isDirectory && !thumbsDir.mkdirs()) {
+            tempInputFile?.delete()
+            return null
+        }
         val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
-        // This fallback is called specifically when the platform thumbnail is missing or black.
-        // Reusing an existing file here would preserve the same broken thumbnail indefinitely.
+        // The caller reaches this path when platform extraction failed or produced a black frame.
+        // Delete stale output first so a failed FFmpeg attempt cannot be mistaken for a valid result.
         runCatching { thumbFile.delete() }
 
-        val videoCommand = listOf(
+        val libraryPath = com.cdgapp.plexoh.data.engines.ytdlp.YtDlpDownloadPolicy
+            .buildProcessLibraryPath(nativeLibraryDir, context.noBackupFilesDir)
+            .joinToString(":")
+        val baseCommand = listOf(
             ffmpegBin.absolutePath,
             "-y",
-            "-ss", "00:00:01",
             "-i", inputArg,
-            "-vframes", "1",
-            "-q:v", "2",
+            "-map", "0:v:0",
+            "-frames:v", "1",
+            "-vf", "scale=512:512:force_original_aspect_ratio=decrease",
+            "-q:v", "3",
             thumbFile.absolutePath
         )
 
-        val pb = ProcessBuilder(videoCommand).redirectErrorStream(true)
-        pb.environment().apply {
-            put(
-                "LD_LIBRARY_PATH",
-                com.cdgapp.plexoh.data.engines.ytdlp.YtDlpDownloadPolicy.buildProcessLibraryPath(nativeLibraryDir, context.noBackupFilesDir)
-                    .joinToString(":")
-            )
-            put("TMPDIR", context.cacheDir.absolutePath)
-        }
+        fun runExtraction(command: List<String>): Boolean = runCatching {
+            val process = ProcessBuilder(command).redirectErrorStream(true)
+            process.environment().apply {
+                put("LD_LIBRARY_PATH", libraryPath)
+                put("TMPDIR", context.cacheDir.absolutePath)
+            }
+            val child = process.start()
+            child.inputStream.bufferedReader().use { it.readText() }
+            child.waitFor() == 0 && thumbFile.isFile && thumbFile.length() > 0L
+        }.getOrDefault(false)
 
         return try {
-            val process = pb.start()
-            val logOutput = process.inputStream.bufferedReader().use { it.readText() }
-            val exitCode = process.waitFor()
-            if (exitCode == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
-                thumbFile.absolutePath
-            } else {
-                val audioCommand = listOf(
-                    ffmpegBin.absolutePath,
-                    "-y",
-                    "-i", inputArg,
-                    "-an",
-                    "-vcodec", "copy",
-                    thumbFile.absolutePath
-                )
-                val audioPb = ProcessBuilder(audioCommand).redirectErrorStream(true)
-                audioPb.environment().put("LD_LIBRARY_PATH", pb.environment()["LD_LIBRARY_PATH"].orEmpty())
-                val audioProcess = audioPb.start()
-                val audioLog = audioProcess.inputStream.bufferedReader().use { it.readText() }
-                val audioExit = audioProcess.waitFor()
-                if (audioExit == 0 && thumbFile.isFile && thumbFile.length() > 0L) {
-                    thumbFile.absolutePath
-                } else {
-                    null
-                }
+            // Try a representative frame first, then the first decodable frame for short clips.
+            val seekCommand = baseCommand.toMutableList().apply {
+                add(1, "-ss")
+                add(2, "1")
+            }
+            val success = runExtraction(seekCommand) || runExtraction(baseCommand)
+            if (success) thumbFile.absolutePath else {
+                runCatching { thumbFile.delete() }
+                null
             }
         } catch (e: Exception) {
-            Log.w(TAG, "FFmpeg fallback thumbnail extraction failed", e)
+            Log.w(TAG, "FFmpeg fallback thumbnail extraction failed for $mediaPathOrUri", e)
+            runCatching { thumbFile.delete() }
             null
         } finally {
-            pfd?.close()
+            tempInputFile?.let { runCatching { it.delete() } }
         }
     }
 
