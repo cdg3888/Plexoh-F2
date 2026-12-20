@@ -48,7 +48,11 @@ android {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            include(*(if (providers.gradleProperty("debugTestArm64Only").orNull == "true") {
+                listOf("arm64-v8a")
+            } else {
+                listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            }).toTypedArray())
             isUniversalApk = false
         }
     }
