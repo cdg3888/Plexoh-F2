@@ -1,0 +1,77 @@
+Actúa como desarrollador Senior de Android, experto en Kotlin, WorkManager, Robolectric y pruebas unitarias.
+
+Proyecto: Plexoh-F2  
+Commit base: `af71649`  
+Archivo de pruebas: `app/src/test/java/com/cdgapp/plexoh/karaoke/KaraokeStudioWorkerAndSchedulerTest.kt`
+
+### 1. Diagnóstico demostrado por el informe
+
+Fallan seis pruebas:
+
+- `cancellationStopsFfmpegAndCleansTemporaryFiles`
+- `failedRemoteDownloadFailsTerminallyWithoutLeakingPrivateUrl`
+- `failureRecordsSanitizedErrorAndMapsToUiStateWithoutRetrying`
+- `legitimateNewTasksForDifferentFormatOrFileAreAllowed`
+- `sameFileAndOperationDoesNotCreateDuplicateWorkWhenActive`
+- `successIndexesGeneratedOutputAndCompletesUiMapping`
+
+Todas fallan dentro de `awaitWorkState()`, en la línea 295, porque el estado final observado continúa siendo `ENQUEUED` cuando vence el timeout.
+
+El informe también contiene:
+
+`AndroidTestEnvironment$UnExecutedRunnablesException: Main looper has queued unexecuted runnables.`
+
+### 2. Inspección obligatoria antes de editar
+
+Lee el archivo de pruebas completo, especialmente:
+
+- La configuración de `@Before` y `@After`.
+- La implementación de `awaitWorkState()` en la línea 295.
+- La creación de `WorkManager`, `TestListenableWorkerBuilder` o `TestWorkerBuilder`, según lo que utilice realmente el proyecto.
+- `KaraokeWorkScheduler.kt`.
+- `KaraokeStudioWorker.kt`.
+- `TestKaraokeEnvironment` y `TestKaraokeApplication`, si existen.
+- Las versiones actuales de WorkManager y Robolectric, sin actualizarlas.
+
+Determina cómo se crea la instancia de WorkManager de prueba, cómo se ejecutan los workers y qué dispatchers utilizan.
+
+### 3. Encuentra la causa raíz
+
+Comprueba específicamente:
+
+1. Si los trabajos se encolan correctamente, pero nunca se ejecutan.
+2. Si el test espera `RUNNING` cuando el worker aún no ha sido programado por el entorno de prueba.
+3. Si se usa `WorkManagerTestInitHelper`, `SynchronousExecutor`, `TestDriver` o un scheduler de prueba, y si su configuración es compatible con el código actual.
+4. Si existe un bloqueo causado por `runBlocking`, coroutines, el dispatcher principal o el looper de Robolectric.
+5. Si la consulta del estado se realiza sobre la instancia correcta de WorkManager.
+6. Si la configuración de `@Before` y `@After` permite que queden tareas pendientes o que una prueba contamine a otra.
+7. Si la misma causa explica los seis fallos, tanto en Mobile como en TV.
+
+No añadas `shadowOf(Looper.getMainLooper()).idle()` a ciegas. Úsalo solo si el análisis demuestra que corresponde y que no oculta un defecto de sincronización.
+
+### 4. Corrección mínima
+
+Una vez demostrada la causa:
+
+- Corrige solo la configuración o el código estrictamente necesario.
+- Conserva todas las comprobaciones de negocio.
+- No elimines pruebas ni reduzcas sus aserciones para conseguir un resultado exitoso.
+- No conviertas todos los trabajos en éxitos artificialmente.
+- Mantén las comprobaciones reales de cancelación de FFmpeg, limpieza de temporales, sanitización de URL, estados terminales e idempotencia.
+- No modifiques Media Sniffer, YouTube Hub, Shorts, Music Hub ni otros módulos funcionales.
+- No actualices dependencias ni versiones de Gradle o Kotlin.
+
+### 5. Validación
+
+Si puedes ejecutar pruebas en este entorno, valida primero la clase afectada y después las tareas Mobile y TV correspondientes.
+
+Si no puedes ejecutar pruebas, no afirmes que están corregidas.
+
+Entrega:
+- Causa raíz con evidencia y líneas concretas.
+- Cambios mínimos realizados.
+- Resultado real de cada prueba ejecutada.
+- Problemas pendientes.
+- Confirmación de que no modificaste módulos ajenos a Karaoke Studio.
+
+No hagas cambios especulativos ni reescribas todo el sistema de tareas.

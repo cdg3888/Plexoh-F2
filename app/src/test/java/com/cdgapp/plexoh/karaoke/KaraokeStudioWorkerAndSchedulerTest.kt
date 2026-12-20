@@ -2,6 +2,7 @@ package com.cdgapp.plexoh.karaoke
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -32,6 +33,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -48,8 +50,10 @@ class KaraokeStudioWorkerAndSchedulerTest {
         workManager = WorkManager.getInstance(context)
         runCatching {
             workManager.cancelAllWork().result.get()
+            awaitAllKaraokeWorkFinished()
             workManager.pruneWork().result.get()
         }
+        drainMainLooperIfNeeded()
         TestKaraokeEnvironment.reset(context)
 
         sampleAudioFile = File(context.cacheDir, "sample_track.mp3").apply {
@@ -62,8 +66,10 @@ class KaraokeStudioWorkerAndSchedulerTest {
         TestKaraokeEnvironment.ffmpegDelegate.releaseBlocker()
         runCatching {
             workManager.cancelAllWork().result.get()
+            awaitAllKaraokeWorkFinished()
             workManager.pruneWork().result.get()
         }
+        drainMainLooperIfNeeded()
         sampleAudioFile.delete()
     }
 
@@ -164,20 +170,18 @@ class KaraokeStudioWorkerAndSchedulerTest {
             assertEquals(KaraokeEnqueueOutcome.ENQUEUED_NEW, job.outcome)
 
             awaitWorkState(job.workId!!, setOf(WorkInfo.State.RUNNING))
-            assertTrue(TestKaraokeEnvironment.ffmpegDelegate.started.await())
+            assertTrue(awaitDeferredTrue(TestKaraokeEnvironment.ffmpegDelegate.started))
 
             workManager.cancelWorkById(job.workId!!).result.get()
 
             val cancelledInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.CANCELLED))
             assertEquals(WorkInfo.State.CANCELLED, cancelledInfo.state)
+            awaitCondition(timeoutMs = 3_000L) {
+                TestKaraokeEnvironment.ffmpegDelegate.wasCancelled && findTempLeftovers().isEmpty()
+            }
             assertTrue(TestKaraokeEnvironment.ffmpegDelegate.wasCancelled)
 
-            val leftovers = TestKaraokeEnvironment.effectiveCacheDir(context).listFiles().orEmpty().filter {
-                it.name.startsWith("karaoke_in_") ||
-                    it.name.startsWith("karaoke_proc_") ||
-                    it.name.startsWith("stem_input_") ||
-                    it.name.startsWith("stem_inst_")
-            }
+            val leftovers = findTempLeftovers()
             assertTrue("No deben quedar temporales tras cancelar: $leftovers", leftovers.isEmpty())
         }
     }
@@ -283,16 +287,70 @@ class KaraokeStudioWorkerAndSchedulerTest {
         val deadline = System.currentTimeMillis() + 10_000L
         var lastInfo: WorkInfo? = null
         while (System.currentTimeMillis() < deadline) {
+            drainMainLooperIfNeeded()
             val info = workManager.getWorkInfoById(workId).get()
             if (info != null) {
                 lastInfo = info
                 if (info.state in targetStates) {
+                    drainMainLooperIfNeeded()
                     return info
                 }
             }
             Thread.sleep(25L)
         }
         throw AssertionError("Timeout esperando estado $targetStates para $workId. Último estado: ${lastInfo?.state}")
+    }
+
+    private fun awaitDeferredTrue(deferred: CompletableDeferred<Boolean>, timeoutMs: Long = 10_000L): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            drainMainLooperIfNeeded()
+            if (deferred.isCompleted) {
+                return runBlocking { deferred.await() }
+            }
+            Thread.sleep(15L)
+        }
+        return false
+    }
+
+    private fun awaitCondition(timeoutMs: Long = 3_000L, predicate: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            drainMainLooperIfNeeded()
+            if (predicate()) return
+            Thread.sleep(20L)
+        }
+    }
+
+    private fun awaitAllKaraokeWorkFinished(timeoutMs: Long = 3_000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            drainMainLooperIfNeeded()
+            val active = runCatching {
+                workManager.getWorkInfosByTag(KaraokeStudioWorker.TAG_KARAOKE_WORK).get()
+                    .any { !it.state.isFinished }
+            }.getOrDefault(false)
+            if (!active) {
+                drainMainLooperIfNeeded()
+                return
+            }
+            Thread.sleep(20L)
+        }
+    }
+
+    private fun findTempLeftovers(): List<File> {
+        return TestKaraokeEnvironment.effectiveCacheDir(context).listFiles().orEmpty().filter {
+            it.name.startsWith("karaoke_in_") ||
+                it.name.startsWith("karaoke_proc_") ||
+                it.name.startsWith("stem_input_") ||
+                it.name.startsWith("stem_inst_")
+        }
+    }
+
+    private fun drainMainLooperIfNeeded() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 }
 
@@ -301,11 +359,12 @@ class TestKaraokeApplication :
     Configuration.Provider,
     KaraokeStudioWorker.KaraokeWorkerEntryPoint {
 
-    override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder()
+    override val workManagerConfiguration: Configuration by lazy {
+        Configuration.Builder()
             .setMinimumLoggingLevel(Log.DEBUG)
-            .setExecutor(Executors.newSingleThreadExecutor())
+            .setExecutor(Executors.newFixedThreadPool(2))
             .build()
+    }
 
     override fun stemSeparatorEngine(): OnnxStemSeparatorEngine {
         TestKaraokeEnvironment.bindWorkerApplication(this)
