@@ -222,8 +222,11 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     onProgress(24, "Cargando modelo IA...")
                     val t0 = System.currentTimeMillis()
                     val env = OrtEnvironment.getEnvironment()
+                    val intraOpThreads = recommendedIntraOpThreads()
+                    Log.i(TAG, "Configuración ONNX: hilos=$intraOpThreads, " +
+                        "núcleos=${Runtime.getRuntime().availableProcessors()}")
                     val sessionOptions = OrtSession.SessionOptions().apply {
-                        setIntraOpNumThreads(2)
+                        setIntraOpNumThreads(intraOpThreads)
                         setMemoryPatternOptimization(false)
                         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
                     }
@@ -356,8 +359,25 @@ class OnnxStemSeparatorEngine @Inject constructor(
         res
     }
 
+    /**
+     * Uses one ONNX worker thread on memory-constrained devices to reduce concurrent
+     * native work; allows two threads when the device has sufficient free memory and CPU.
+     * This is a conservative heuristic, not a guarantee of faster processing.
+     */
+    private fun recommendedIntraOpThreads(): Int {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val memoryInfo = android.app.ActivityManager.MemoryInfo()
+        activityManager?.getMemoryInfo(memoryInfo)
+        val availableCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val lowRamDevice = activityManager?.isLowRamDevice == true
+        val freeMemoryBytes = memoryInfo.availMem
+        val memoryConstrained = lowRamDevice || freeMemoryBytes < MIN_FREE_MEMORY_FOR_TWO_THREADS
+        return if (memoryConstrained || availableCores <= 2) 1 else 2
+    }
+
     companion object {
         private const val TAG = "KaraokeONNX"
+        private const val MIN_FREE_MEMORY_FOR_TWO_THREADS = 1_500_000_000L
         private const val MIN_VALID_MODEL_BYTES = 20_000_000L
     }
 }
