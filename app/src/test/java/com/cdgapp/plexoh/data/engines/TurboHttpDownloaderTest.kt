@@ -1,11 +1,11 @@
 package com.cdgapp.plexoh.data.engines
 
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class TurboHttpDownloaderTest {
@@ -121,7 +121,9 @@ class TurboHttpDownloaderTest {
         val server = okhttp3.mockwebserver.MockWebServer()
         val observedRequests = java.util.concurrent.CopyOnWriteArrayList<Pair<String?, String?>>()
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
-            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+            override fun dispatch(
+                request: okhttp3.mockwebserver.RecordedRequest
+            ): okhttp3.mockwebserver.MockResponse {
                 observedRequests += request.method to request.getHeader("Range")
                 if (request.method == "HEAD") {
                     // Replace MockWebServer's default Content-Length: 0; do not emit duplicate lengths.
@@ -154,5 +156,4 @@ class TurboHttpDownloaderTest {
             server.shutdown()
         }
     }
-
 }
