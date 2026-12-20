@@ -91,7 +91,8 @@ class SmartPlayerStrategyTest {
             "file:///storage/emulated/0/Download/Plexoh/clip.mkv",
             "content://media/external/video/media/42"
         ).forEach { local ->
-            val item = sampleItem(filePath = local, sourceUrl = "https://origin.example.com/clip.mp4")
+            val item =
+                sampleItem(filePath = local, sourceUrl = "https://origin.example.com/clip.mp4")
             assertEquals(
                 "Expected LIBVLC for $local",
                 VideoPlayerEngine.LIBVLC,
