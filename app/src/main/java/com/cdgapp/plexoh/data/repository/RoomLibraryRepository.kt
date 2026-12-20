@@ -583,6 +583,49 @@ class RoomLibraryRepository @Inject constructor(
         val needsFolderAccessGrant: Boolean
     )
 
+    private suspend fun repairThumbnailIfNeeded(
+        entity: DownloadItemEntity,
+        discoveredPath: String,
+        thumbsDir: File
+    ) {
+        val category = entity.category.trim().uppercase(Locale.US)
+        if (category != "MUSIC" && category != "AUDIO" && category != "VIDEO") return
+
+        val currentThumb = entity.thumbnailPath?.trim()?.removePrefix("file://")
+        val needsThumbnail = currentThumb.isNullOrBlank() ||
+            (category == "VIDEO" && VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumb))
+        if (!needsThumbnail) return
+
+        val newThumb = when (category) {
+            "MUSIC", "AUDIO" -> VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
+                context = context,
+                audioPathOrUri = discoveredPath,
+                thumbsDir = thumbsDir,
+                outputBaseName = entity.id
+            )
+            "VIDEO" -> VideoThumbnailExtractor.extractBestThumbnailFromVideo(
+                context = context,
+                videoPathOrUri = discoveredPath,
+                thumbsDir = thumbsDir,
+                outputBaseName = entity.id,
+                versionSuffix = "_rescan_${System.currentTimeMillis()}"
+            ).second
+            else -> null
+        }
+
+        if (!newThumb.isNullOrBlank()) {
+            downloadDao.updateThumbnailPath(entity.id, newThumb)
+            if (!currentThumb.isNullOrBlank() && currentThumb != newThumb) {
+                evictThumbnailCache(context.imageLoader, currentThumb)
+                runCatching {
+                    val oldFile = File(currentThumb)
+                    if (oldFile.isFile && oldFile.parentFile == thumbsDir) oldFile.delete()
+                }
+            }
+            evictThumbnailCache(context.imageLoader, newThumb)
+        }
+    }
+
     private suspend fun scanAndImportDownloadsFolderInternal(treeUriString: String?): FolderImportStats =
         folderScanMutex.withLock {
             val cleanIncomingTree = treeUriString?.trim()?.takeIf { it.isNotBlank() }
@@ -628,18 +671,24 @@ class RoomLibraryRepository @Inject constructor(
 
             for (discovered in outcome.files) {
                 val normalizedPath = discovered.pathOrUri.removePrefix("file://")
-                if (normalizedPath in existingPaths) continue
-
                 val signature = PlexohDownloadsFolderScanner.buildFileSignature(
                     discovered.displayName,
                     discovered.sizeBytes
                 )
                 val matchedExisting = existingBySignature[signature]
+
+                if (normalizedPath in existingPaths) {
+                    matchedExisting?.let { repairThumbnailIfNeeded(it, discovered.pathOrUri, thumbsDir) }
+                    continue
+                }
+
                 if (matchedExisting != null) {
                     if (!checkLocalFileExists(matchedExisting.localFilePath) && checkLocalFileExists(discovered.pathOrUri)) {
                         toUpsert += matchedExisting.copy(localFilePath = discovered.pathOrUri)
                         existingPaths.add(normalizedPath)
                         newlyImportedCount++
+                    } else {
+                        repairThumbnailIfNeeded(matchedExisting, discovered.pathOrUri, thumbsDir)
                     }
                     continue
                 }
