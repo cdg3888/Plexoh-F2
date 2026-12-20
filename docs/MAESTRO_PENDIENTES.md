@@ -27,7 +27,7 @@
 - [ ] Revisar memoria/heap y concurrencia de Gradle en Release para evitar el OOM observado anteriormente; no aumentar memoria a ciegas.
 - [ ] Ejecutar regresión de Release móvil cuando corresponda y haya secretos de firma disponibles; Debug Test no sustituye Release.
 - [ ] Revisar PR #2: diff, base/head, workflows y CI; mantenerlo en borrador hasta estar listo.
-- [ ] Buscar y eliminar o sustituir `System.err.println` temporales de Turbo HTTP por logging adecuado, si aún existen en el código activo.
+- [x] Eliminar los `System.err.println` diagnósticos temporales y `failure.printStackTrace(System.err)` de `TurboHttpDownloader.kt`; commit `599eef347c8a7e39f68f6fefd348daea7c2c567c`. Pendiente validar por CI.
 - [ ] Auditar workflows para confirmar que no publiquen releases ni modifiquen `main`.
 - [x] En la ejecución #7, los pasos de comprobación de secretos de firma, verificación de firma y limpieza del keystore temporal terminaron correctamente.
 - [ ] Revisar el workflow de firma para confirmar limpieza del keystore también ante fallos/cancelaciones.
@@ -79,7 +79,7 @@
 - [ ] Confirmar limpieza/reanudación de archivos parciales sin corromper el destino.
 - [ ] Revisar concurrencia, cancelación, timeout, cierre de conexiones y uso de memoria/almacenamiento.
 - [ ] Mantener/expandir pruebas Robolectric para evitar errores de Android framework no simulado.
-- [ ] Retirar mensajes temporales de `System.err` al terminar depuración, si siguen presentes.
+- [x] Retirar los mensajes temporales de `System.err` de `TurboHttpDownloader.kt`; commit `599eef347c8a7e39f68f6fefd348daea7c2c567c`. Pendiente validar por CI.
 
 ## F. DLNA, transcodificación y compatibilidad Android
 
@@ -116,6 +116,7 @@
 ## Historial de actualizaciones
 
 ### 2026-12-20
+- Se retiraron los mensajes de diagnóstico temporales de `System.err` y la impresión directa del stack trace de `TurboHttpDownloader.kt`; commit [`599eef3`](https://github.com/cdg3888/Plexoh-F2/commit/599eef347c8a7e39f68f6fefd348daea7c2c567c). La validación automática de este cambio queda pendiente hasta que termine el workflow disparado por el push.
 - Se creó el checklist en `remejora-karaoke`; el original en `docs/maestro-pendientes` se conserva sin modificar.
 - Debug Test #50692731669: pruebas unitarias, Robolectric, Lint/análisis estático y compilación del APK arm64-v8a: **todos los jobs ejecutados terminaron en éxito**. Release fue omitido por diseño.
 - Validación completa #50664151678: job principal en éxito, incluida la compilación y verificación de firma de Release móvil y la limpieza del keystore temporal. Sigue pendiente comprobar firma y SHA-256 inspeccionando el APK descargado.
