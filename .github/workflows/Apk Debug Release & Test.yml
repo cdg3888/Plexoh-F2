@@ -36,7 +36,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-ci-apk-release-test-${{ github.ref }}
   cancel-in-progress: true
 
 env:
