@@ -144,10 +144,14 @@ class YouTubeHubPlaybackService : MediaSessionService() {
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
                 ): MediaSession.ConnectionResult {
-                    val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
-                        .buildUpon()
-                        .add(closeCommand)
-                        .build()
+                    val sessionCommands = if (controller.packageName == packageName) {
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                            .buildUpon()
+                            .add(closeCommand)
+                            .build()
+                    } else {
+                        MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                    }
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(sessionCommands)
                         .build()
@@ -159,7 +163,7 @@ class YouTubeHubPlaybackService : MediaSessionService() {
                     customCommand: SessionCommand,
                     args: Bundle
                 ): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction == ACTION_CLOSE_YT_SESSION) {
+                    if (customCommand.customAction == ACTION_CLOSE_YT_SESSION && controller.packageName == packageName) {
                         playbackManager.closePlayback()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
