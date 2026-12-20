@@ -524,101 +524,127 @@ fun HomeScreen(
     }
 
     if (showKaraokeTasksSheet) {
-        AlertDialog(
-            onDismissRequest = { showKaraokeTasksSheet = false },
-            title = { Text("Tareas de Karaoke en curso") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (activeKaraokeTasks.isEmpty() && failedKaraokeTasks.isEmpty()) {
-                        Text("No hay procesos activos en este momento.")
-                    } else {
-                        activeKaraokeTasks.forEach { task ->
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = task.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (task.progress > 0) "${task.stage} (${task.progress}%)" else task.stage,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = PlexohColors.TextSecondary
-                                        )
-                                    }
-                                    TextButton(
-                                        onClick = { WorkManager.getInstance(context).cancelWorkById(task.id) }
-                                    ) {
-                                        Text("Cancelar")
-                                    }
-                                }
-                                if (task.progress > 0) {
-                                    LinearProgressIndicator(
-                                        progress = { task.progress / 100f },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                } else if (task.state == WorkInfo.State.RUNNING) {
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                }
-                            }
-                        }
-                        if (failedKaraokeTasks.isNotEmpty()) {
-                            failedKaraokeTasks.take(2).forEach { failed ->
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = "${failed.title} (Falló)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = PlexohColors.Error
-                                    )
-                                    Text(
-                                        text = failed.errorMessage.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = PlexohColors.TextSecondary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            TextButton(onClick = { WorkManager.getInstance(context).pruneWork() }) {
-                                Text("Limpiar errores")
-                            }
-                        }
-                    }
-                    HorizontalDivider()
-                    Text(
-                        text = "Destino: Download/Plexoh/Instrumental y Karaoke",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
+        KaraokeTasksDialog(
+            activeKaraokeTasks = activeKaraokeTasks,
+            failedKaraokeTasks = failedKaraokeTasks,
+            onCancelTask = { taskId -> WorkManager.getInstance(context).cancelWorkById(taskId) },
+            onPruneFailed = { WorkManager.getInstance(context).pruneWork() },
+            onOpenKaraokeStudio = {
+                showKaraokeTasksSheet = false
+                onOpenKaraokeStudio()
             },
-            confirmButton = {
-                TextButton(onClick = { showKaraokeTasksSheet = false; onOpenKaraokeStudio() }) {
-                    Text("Abrir Estudio")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showKaraokeTasksSheet = false }) {
-                    Text("Cerrar")
-                }
-            }
+            onDismiss = { showKaraokeTasksSheet = false }
         )
     }
 }
 
 @Composable
-private fun HomeHeader(
+internal fun KaraokeTasksDialog(
+    activeKaraokeTasks: List<com.cdgapp.plexoh.karaoke.data.worker.KaraokeJobUiItem>,
+    failedKaraokeTasks: List<com.cdgapp.plexoh.karaoke.data.worker.KaraokeJobUiItem>,
+    onCancelTask: (java.util.UUID) -> Unit,
+    onPruneFailed: () -> Unit,
+    onOpenKaraokeStudio: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tareas de Karaoke en curso") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (activeKaraokeTasks.isEmpty() && failedKaraokeTasks.isEmpty()) {
+                    Text("No hay procesos activos en este momento.")
+                } else {
+                    activeKaraokeTasks.forEach { task ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = task.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (task.progress > 0) "${task.stage} (${task.progress}%)" else task.stage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = PlexohColors.TextSecondary
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { onCancelTask(task.id) },
+                                    modifier = Modifier.testTag("karaoke_cancel_task_${task.id}")
+                                ) {
+                                    Text("Cancelar")
+                                }
+                            }
+                            if (task.progress > 0) {
+                                LinearProgressIndicator(
+                                    progress = { task.progress / 100f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else if (task.state == WorkInfo.State.RUNNING) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    if (failedKaraokeTasks.isNotEmpty()) {
+                        failedKaraokeTasks.take(2).forEach { failed ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "${failed.title} (Falló)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PlexohColors.Error
+                                )
+                                Text(
+                                    text = failed.errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PlexohColors.TextSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = onPruneFailed,
+                            modifier = Modifier.testTag("karaoke_prune_failed_button")
+                        ) {
+                            Text("Limpiar errores")
+                        }
+                    }
+                }
+                HorizontalDivider()
+                Text(
+                    text = "Destino: Download/Plexoh/Instrumental y Karaoke",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onOpenKaraokeStudio) {
+                Text("Abrir Estudio")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar")
+            }
+        }
+    )
+}
+
+@Composable
+internal fun HomeHeader(
     isAdBlockEnabled: Boolean,
     activeKaraokeCount: Int,
     onOpenKaraokeTasks: () -> Unit,
@@ -668,7 +694,9 @@ private fun HomeHeader(
             if (activeKaraokeCount > 0) {
                 IconButton(
                     onClick = onOpenKaraokeTasks,
-                    modifier = Modifier.plexohTvFocusable(shape = CircleShape)
+                    modifier = Modifier
+                        .plexohTvFocusable(shape = CircleShape)
+                        .testTag("home_karaoke_tasks_button")
                 ) {
                     BadgedBox(badge = { Badge { Text(activeKaraokeCount.toString()) } }) {
                         Icon(Icons.Rounded.GraphicEq, "Tareas de Karaoke", tint = PlexohColors.ElectricCyan)

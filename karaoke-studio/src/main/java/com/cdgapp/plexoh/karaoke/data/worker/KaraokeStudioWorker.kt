@@ -72,10 +72,11 @@ class KaraokeStudioWorker(
         val format = inputData.getString(KEY_FORMAT) ?: "wav"
         val title = inputData.getString(KEY_TITLE)?.trim()?.ifBlank { "Audio Local" } ?: "Audio Local"
 
-        val entryPoint = EntryPointAccessors.fromApplication(
-            applicationContext,
-            KaraokeWorkerEntryPoint::class.java
-        )
+        val entryPoint = (applicationContext as? KaraokeWorkerEntryPoint)
+            ?: EntryPointAccessors.fromApplication(
+                applicationContext,
+                KaraokeWorkerEntryPoint::class.java
+            )
         val engine = entryPoint.stemSeparatorEngine()
         val indexer = entryPoint.libraryIndexerBridge()
         val downloader = entryPoint.mediaDownloaderBridge()
