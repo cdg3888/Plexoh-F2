@@ -220,3 +220,38 @@ Se leyeron los 14 TXT que estaban en `public/assets/aistudio/`:
 - `revisar_3be55877.txt`
 
 Nota: los TXT mezclaban requisitos de Plexoh-F1 y Plexoh-F2, planes repetidos y propuestas que se contradicen entre sí (por ejemplo, distintos umbrales de tamaño del modelo y distintas políticas de trabajo). Por eso se consolidaron como tareas verificables y no se copiaron instrucciones contradictorias como hechos ni como cambios ya implementados.
+
+
+## 15. Registro reciente añadido: workflow completo sin publicar y seguimiento de ramas
+
+Este bloque incorpora el trabajo de CI comentado recientemente. El estado es una fotografía de la consulta del 2026-12-20 y debe actualizarse al volver a consultar GitHub Actions.
+
+### Workflow y ejecución #7
+- [x] Se creó en `main` el workflow manual `.github/workflows/Validación completa sin publicar.yml`, commit histórico `54ff1a8a316e32ffd3ad961b0b13e54040e92148`. Su finalidad es validar sin crear/publicar una Release.
+- [x] La ejecución [#7 — Validación completa sin publicar](https://github.com/cdg3888/Plexoh-F2/actions/runs/50664151678) usa la rama `fix/karaoke-workmanager-tests-clean` y SHA `0885237ea18f8e79ba50cdf29f443a806091c0ef`.
+- [x] Las pruebas unitarias Mobile/TV, incluidas las Robolectric configuradas, finalizaron con éxito.
+- [x] Android Lint Mobile/TV finalizó con éxito.
+- [x] APK Debug Mobile/TV compilados y artefacto subido.
+- [x] APK Release móvil firmado compilado; paso de verificación de firma completado.
+- [ ] En la última consulta, el paso de subir el APK Release móvil como artefacto privado seguía `in_progress`; el job no había terminado y la limpieza del keystore temporal aún figuraba pendiente. Volver a consultar el run antes de darlo por cerrado.
+- [ ] Confirmar que termina la subida de Release, que se ejecuta la limpieza del keystore y que el job finaliza con conclusión `success`.
+- [ ] Confirmar que el artefacto Release aparece en la lista de artefactos y descargar/verificar el paquete, firma, variante e identidad. La compilación y la firma correctas no significan que se haya publicado una Release.
+- [x] Artefactos ya visibles en la última consulta: `Plexoh-APK-Debug-Mobile-TV`, `Plexoh-Informes-Pruebas` y `Plexoh-Informes-Lint`; todos asociados al SHA `0885237ea18f8e79ba50cdf29f443a806091c0ef`.
+- [ ] Registrar también el artefacto Release cuando aparezca, su SHA-256, tamaño y fecha de expiración.
+
+Enlaces:
+- Run #7: https://github.com/cdg3888/Plexoh-F2/actions/runs/50664151678
+- PR #2 (borrador; no fusionar sin autorización): https://github.com/cdg3888/Plexoh-F2/pull/2
+- Workflow en el repositorio: https://github.com/cdg3888/Plexoh-F2/tree/main/.github/workflows
+
+### Ramas y cambios de Turbo HTTP
+- [ ] Revisar la solicitud previa de trasladar los cambios de `fix/turbo-http-range-test-head` a la rama de trabajo Karaoke/WorkManager; verificar primero los nombres exactos de las ramas y los commits exclusivos para no perder cambios ni sobrescribir trabajo.
+- [ ] Comparar los commits de ambas ramas y determinar qué cambios de Turbo HTTP ya están incluidos en `fix/karaoke-workmanager-tests-clean`.
+- [ ] Si aún faltan cambios, integrarlos con el método más seguro y mínimo, resolver conflictos preservando pruebas, y ejecutar el workflow completo sin publicar.
+- [ ] Mantener separados los resultados de tests, Lint, APK Debug y Release; no asumir que una ejecución anterior cubrió tareas que su workflow omitió.
+- [ ] No cancelar ejecuciones, fusionar PR ni publicar una Release como parte de esta lista sin autorización explícita.
+
+### Historial de ejecuciones anterior que requiere contexto
+- [ ] El run `50653241591` había sido descrito anteriormente con JVM bloqueada por HTTP 429 de Maven Central al descargar Gson 2.10.1 y con Release/Robolectric omitidas. Tratarlo como antecedente histórico, no como estado actual; comprobar si el workflow completo posterior ya cubrió esos casos.
+- [ ] Si reaparece HTTP 429, distinguir limitación temporal del repositorio Maven de un fallo de código. Usar reintento controlado o caché cuando el workflow lo permita; no cambiar dependencias para ocultar el problema.
+
