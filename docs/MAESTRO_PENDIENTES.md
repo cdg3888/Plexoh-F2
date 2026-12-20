@@ -24,6 +24,7 @@
 - [x] Verificar que Debug Test genera únicamente APK `arm64-v8a` para la prueba del dispositivo del usuario y no empaqueta APKs Mobile/TV de otras arquitecturas. Artefacto actual: [Debug-Test-arm64-v8a](https://github.com/cdg3888/Plexoh-F2/actions/runs/50692731669).
 - [x] Verificar que el Debug Test publica reportes de Robolectric, Lint y análisis estático/cobertura como artefactos separados.
 - [x] Corregir las condiciones de ejecución de jobs para que las comprobaciones Debug Test corran en eventos `push` de la rama; commit `63752566fe3efa6368f14e7b4d4179dd36d168ad`.
+- [x] Hacer que un fallo de Android Lint haga fallar el job, quitando `continue-on-error` del paso principal de Lint; commit `69b87eb7fd95952e8cdbef22acb6f462b4edc167`. Pendiente confirmar el comportamiento en CI.
 - [ ] Revisar memoria/heap y concurrencia de Gradle en Release para evitar el OOM observado anteriormente; no aumentar memoria a ciegas.
 - [ ] Ejecutar regresión de Release móvil cuando corresponda y haya secretos de firma disponibles; Debug Test no sustituye Release.
 - [ ] Revisar PR #2: diff, base/head, workflows y CI; mantenerlo en borrador hasta estar listo.
@@ -116,6 +117,8 @@
 ## Historial de actualizaciones
 
 ### 2026-12-20
+- Se corrigió el workflow Debug Test para que Android Lint sea una verificación obligatoria y no quede verde si falla el comando principal; commit [`69b87eb`](https://github.com/cdg3888/Plexoh-F2/commit/69b87eb7fd95952e8cdbef22acb6f462b4edc167). La nueva ejecución debe validar este cambio.
+- La ejecución de Debug Test asociada al commit de limpieza del downloader (`50694725808`) aparece cancelada; la ejecución anterior (`50694385585`) seguía en curso al consultarla. No se considera validado el cambio de downloader hasta ver un workflow completo sobre el estado actual.
 - Se retiraron los mensajes de diagnóstico temporales de `System.err` y la impresión directa del stack trace de `TurboHttpDownloader.kt`; commit [`599eef3`](https://github.com/cdg3888/Plexoh-F2/commit/599eef347c8a7e39f68f6fefd348daea7c2c567c). La validación automática de este cambio queda pendiente hasta que termine el workflow disparado por el push.
 - Se creó el checklist en `remejora-karaoke`; el original en `docs/maestro-pendientes` se conserva sin modificar.
 - Debug Test #50692731669: pruebas unitarias, Robolectric, Lint/análisis estático y compilación del APK arm64-v8a: **todos los jobs ejecutados terminaron en éxito**. Release fue omitido por diseño.
