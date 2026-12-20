@@ -104,7 +104,7 @@ jobs:
     name: Pruebas Robolectric
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    if: inputs.tarea == 'pruebas-robolectric' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
+    if: github.event_name == 'pull_request' || inputs.tarea == 'pruebas-robolectric' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
