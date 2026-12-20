@@ -63,7 +63,7 @@ class MdxNetAudioProcessor(
     private val convImag = FloatArray(BLUESTEIN_M)
 
     // Reusable STFT/ISTFT & ONNX tensor buffers (1 chunk at a time)
-    private val stftFrames = ((CHUNK_SAMPLES - N_FFT) / HOP_LENGTH + 1).coerceAtLeast(1)
+    private val stftFrames = DIM_T
     private val stftRealL = FloatArray(DIM_F * stftFrames)
     private val stftImagL = FloatArray(DIM_F * stftFrames)
     private val stftRealR = FloatArray(DIM_F * stftFrames)
@@ -292,20 +292,23 @@ class MdxNetAudioProcessor(
     }
 
     private fun computeStft(samples: FloatArray, outReal: FloatArray, outImag: FloatArray) {
-        val numFrames = stftFrames
-        for (t in 0 until numFrames) {
-            val start = t * HOP_LENGTH
+        // The MDX-Net input expects DIM_T centered STFT frames. Centering the
+        // window (with zero-padding at the boundaries) yields exactly DIM_T
+        // frames for CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH.
+        for (t in 0 until DIM_T) {
+            val frameStart = t * HOP_LENGTH - N_FFT / 2
             fftBuffer.fill(0f)
             for (i in 0 until N_FFT) {
-                if (start + i < samples.size) {
-                    fftBuffer[i] = samples[start + i] * hannWindow[i]
+                val sampleIndex = frameStart + i
+                if (sampleIndex in samples.indices) {
+                    fftBuffer[i] = samples[sampleIndex] * hannWindow[i]
                 }
             }
             fftZeroImag.fill(0f)
             radix2Fft(fftBuffer, fftZeroImag, fftOutReal, fftOutImag)
 
             for (f in 0 until DIM_F) {
-                val idx = f * numFrames + t
+                val idx = f * DIM_T + t
                 outReal[idx] = fftOutReal[f]
                 outImag[idx] = fftOutImag[f]
             }
@@ -333,26 +336,30 @@ class MdxNetAudioProcessor(
                 }
             }
 
+            // Inverse FFT via conjugation, preserving the model's 6144-point grid.
             for (k in 0 until FFT_SIZE) {
                 fftInImag[k] = -fftInImag[k]
             }
 
             radix2Fft(fftInReal, fftInImag, ifftOutReal, ifftOutImag)
             val scale = 1.0f / FFT_SIZE
-            val start = t * HOP_LENGTH
+            val frameStart = t * HOP_LENGTH - N_FFT / 2
 
+            // Centered inverse STFT: discard the padded samples outside this chunk.
             for (i in 0 until N_FFT) {
-                if (start + i < targetSize) {
-                    val sample = ifftOutReal[i] * scale * hannWindow[i]
-                    output[start + i] += sample
-                    istftWeightSum[start + i] += hannWindow[i] * hannWindow[i]
+                val outputIndex = frameStart + i
+                if (outputIndex in 0 until targetSize) {
+                    val window = hannWindow[i]
+                    output[outputIndex] += ifftOutReal[i] * scale * window
+                    istftWeightSum[outputIndex] += window * window
                 }
             }
         }
 
         for (i in 0 until targetSize) {
-            if (istftWeightSum[i] > 1e-8f) {
-                output[i] /= istftWeightSum[i]
+            val weight = istftWeightSum[i]
+            if (weight > 1e-8f) {
+                output[i] /= weight
             }
         }
     }
