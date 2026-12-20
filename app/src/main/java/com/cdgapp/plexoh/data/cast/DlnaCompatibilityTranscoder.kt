@@ -12,6 +12,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal object DlnaCompatibilityTranscoder {
@@ -19,6 +21,9 @@ internal object DlnaCompatibilityTranscoder {
 
     @Volatile
     private var activeProcess: Process? = null
+
+    // Only one FFmpeg process may own activeProcess at a time.
+    private val transcodeMutex = Mutex()
 
     suspend fun prepareCompatibleFile(context: Context, rawPath: String): String = withContext(Dispatchers.IO) {
         val uri = Uri.parse(rawPath)
@@ -103,7 +108,12 @@ internal object DlnaCompatibilityTranscoder {
         }
     }
 
-    private fun runTranscode(context: Context, inputFile: File, outputFile: File): Boolean {
+    private suspend fun runTranscode(context: Context, inputFile: File, outputFile: File): Boolean =
+        transcodeMutex.withLock {
+            runTranscodeLocked(context, inputFile, outputFile)
+        }
+
+    private fun runTranscodeLocked(context: Context, inputFile: File, outputFile: File): Boolean {
         runCatching { YoutubeDL.getInstance().init(context) }
         runCatching { FFmpeg.getInstance().init(context) }
 
@@ -124,6 +134,7 @@ internal object DlnaCompatibilityTranscoder {
             outputFile.absolutePath
         )
 
+        var process: Process? = null
         return try {
             val pb = ProcessBuilder(command).redirectErrorStream(true)
             val env = pb.environment()
@@ -131,23 +142,27 @@ internal object DlnaCompatibilityTranscoder {
             env["LD_LIBRARY_PATH"] = libPathList.joinToString(":")
             env["TMPDIR"] = context.cacheDir.absolutePath
 
-            val process = pb.start()
+            process = pb.start()
             activeProcess = process
 
             val outputLog = process.inputStream.bufferedReader().use { it.readText() }
             val exitCode = process.waitFor()
-            activeProcess = null
-
             val success = exitCode == 0 && outputFile.isFile && outputFile.length() > 0L
             if (!success) {
+                runCatching { outputFile.delete() }
                 DiagnosticLogger.record("CastTranscoder", "Transcodificación falló exit=$exitCode out=${outputLog.take(300)}")
             }
             success
         } catch (e: Exception) {
-            activeProcess = null
+            process?.let { runCatching { it.destroyForcibly() } }
+            runCatching { outputFile.delete() }
             Log.w(TAG, "Transcode command failed: $command", e)
             DiagnosticLogger.record("CastTranscoder", "Excepción en transcodificación", e)
             false
+        } finally {
+            if (activeProcess === process) {
+                activeProcess = null
+            }
         }
     }
 
