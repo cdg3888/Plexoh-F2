@@ -9,7 +9,8 @@
 - [x] Añadir informe técnico TXT junto al destino del audio exportado: dispositivo/Android/ABI, procesadores, heap, duración y tamaño de entrada, tiempos STFT/ONNX/ISTFT por fragmento, totales, memoria y duración del procesamiento.
 - [x] Registrar errores ocurridos dentro del procesamiento de fragmentos y escribir métricas a medida que avanzan los fragmentos.
 - [x] Mostrar tiempo transcurrido y estimación restante en el mensaje de progreso que recibe la interfaz durante la separación ONNX.
-- [ ] Compilar y validar en GitHub Actions; comprobar que el informe se genera correctamente, que sus líneas se separan correctamente y que el progreso/ETA no rompe la UI.
+- [x] GitHub Actions Debug Test #115 aprobó compilación APK Debug arm64-v8a, pruebas JVM, Robolectric, Android Lint, detekt, ktlint y Kover para commit `e6601a3ae9e1c81466c4297ecea315f5d49b20c3`. Artefacto `Debug-Test-arm64-v8a`: https://github.com/cdg3888/Plexoh-F2/actions/runs/50815203654. Release omitido intencionalmente.
+- [ ] Validar en dispositivo que el informe se genera con saltos de línea correctos y que el progreso/ETA funciona durante una separación real.
 - [ ] Probar en dispositivo real con un audio de 20–30 s y otro de varios minutos; revisar el TXT para decidir la optimización de rendimiento.
 - [ ] Integrar una acción visible de “Diagnóstico / Compartir informe” en la pantalla de Karaoke; de momento el informe se crea como archivo lateral junto al destino de exportación, no se añadió todavía un botón de compartir.
 
