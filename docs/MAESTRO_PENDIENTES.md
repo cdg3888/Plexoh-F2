@@ -81,7 +81,8 @@
 
 ## E. Gestor de descargas y Turbo HTTP Downloader
 
-- [ ] Revisar la precisión del tamaño y el pulido del progreso en las tarjetas de descargas activas de la biblioteca. El usuario confirma que la descarga funciona; mantener el alcance en detalles de presentación/estado, sin reescribir el motor.
+- [ ] Validar por CI y dispositivo real la precisión del tamaño y el progreso de las tarjetas de descargas activas. La descarga funciona; mantener el alcance en presentación/estado, sin reescribir el motor.
+- [x] Corregir el tamaño activo mostrado por yt-dlp: no usar el tamaño estimado del formato como si fuera un total real cuando el motor aún no informa longitud; actualizar el total desde el progreso reportado por el motor. Commit [`85f4b8a`](https://github.com/cdg3888/Plexoh-F2/commit/85f4b8ac41c4b32debb2dbf098555b6184c358ac). Pendiente validar por CI y comprobar casos de tamaño desconocido/multistream.
 - [x] Corregir el tamaño final guardado: `MediaDownloadWorker` ahora usa `finalFile.length()` como tamaño real al completar, en vez de preferir un `progress.totalBytes` mayor que el archivo generado. Commit [`0fb94dc`](https://github.com/cdg3888/Plexoh-F2/commit/0fb94dc83355746ebfa4f9b987441a383adb6e21). Pendiente validar por CI.
 - [ ] Auditar respuestas HTTP 206, `Content-Range`, longitud y cantidad de bytes.
 - [ ] Verificar rangos inválidos, respuestas parciales inconsistentes, servidor sin Range, reintentos y fallback secuencial.
