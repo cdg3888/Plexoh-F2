@@ -12,6 +12,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -579,6 +583,7 @@ internal fun LibraryItemCard(
         item.category == MediaCategory.BATCH -> Icons.Rounded.FolderZip
         else -> Icons.Rounded.VideoFile
     }
+    var thumbnailLoadFailed by remember(item.id, item.thumbnailPath) { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -612,12 +617,13 @@ internal fun LibraryItemCard(
                     .background(PlexohColors.SurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                if (!item.thumbnailPath.isNullOrBlank()) {
+                if (!item.thumbnailPath.isNullOrBlank() && !thumbnailLoadFailed) {
                     AsyncImage(
                         model = item.thumbnailPath,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Crop,
+                        onError = { thumbnailLoadFailed = true }
                     )
                 } else {
                     Icon(
