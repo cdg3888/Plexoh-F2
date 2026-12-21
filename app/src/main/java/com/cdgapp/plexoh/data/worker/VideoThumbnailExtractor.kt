@@ -63,6 +63,20 @@ object VideoThumbnailExtractor {
             (darkRatio >= DARK_RATIO_THRESHOLD && mean < 22.0)
     }
 
+    fun isImageFileReadable(rawPath: String?): Boolean {
+        val clean = rawPath?.trim()?.removePrefix("file://").orEmpty()
+        if (clean.isBlank()) return false
+        val file = File(clean)
+        if (!file.isFile || file.length() <= 0L) return false
+        val options = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        return runCatching {
+            BitmapFactory.decodeFile(file.absolutePath, options)
+            options.outWidth > 0 && options.outHeight > 0
+        }.getOrDefault(false)
+    }
+
     fun isImageFileMostlyBlack(rawPath: String?): Boolean {
         val clean = rawPath?.trim()?.removePrefix("file://").orEmpty()
         if (clean.isBlank()) return true
