@@ -1,6 +1,7 @@
 package com.cdgapp.plexoh.karaoke.data.ai
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -28,6 +29,11 @@ class OnnxStemSeparatorEngine @Inject constructor(
     @ApplicationContext private val context: Context,
     private val ffmpegBridge: FfmpegBridge
 ) {
+    private fun formatDurationMs(milliseconds: Long): String {
+        val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+        return "%02d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+    }
+
     private val httpClient = OkHttpClient.Builder()
         .followRedirects(true)
         .followSslRedirects(true)
@@ -237,14 +243,31 @@ class OnnxStemSeparatorEngine @Inject constructor(
                         val session = env.createSession(modelFile.absolutePath, sessionOptions)
                         Log.i(TAG, "Sesión ONNX creada en ${System.currentTimeMillis() - t0} ms")
                         try {
+                            val processingStartedAt = SystemClock.elapsedRealtime()
+                            val diagnosticDirectory = outputInstrumentalFile.parentFile ?: context.filesDir
+                            val diagnosticName = outputInstrumentalFile.nameWithoutExtension + "_diagnostico.txt"
+                            val diagnosticFile = File(diagnosticDirectory, diagnosticName)
+                            runCatching { diagnosticFile.delete() }
                             onProgress(25, "Separando voces con IA...")
                             val processor = MdxNetAudioProcessor(
                                 session = session,
                                 env = env,
                                 shouldStop = shouldStop,
+                                diagnosticFile = diagnosticFile,
                                 onProgress = { fraction ->
                                     val pct = (25 + (fraction * 60f)).toInt().coerceIn(25, 85)
-                                    onProgress(pct, "Separando voces con IA ($pct%)")
+                                    val elapsedMs = SystemClock.elapsedRealtime() - processingStartedAt
+                                    val etaMs = if (fraction > 0.01f) {
+                                        (elapsedMs * (1.0f - fraction) / fraction).toLong().coerceAtLeast(0L)
+                                    } else {
+                                        -1L
+                                    }
+                                    val elapsedText = formatDurationMs(elapsedMs)
+                                    val etaText = if (etaMs >= 0L) formatDurationMs(etaMs) else "calculando"
+                                    onProgress(
+                                        pct,
+                                        "Separando IA ($pct%) · transcurrido $elapsedText · restante aprox. $etaText"
+                                    )
                                 }
                             )
                             processor.processWav(tempWav, tempInstrumentalWav)
