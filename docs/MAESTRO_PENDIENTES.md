@@ -266,4 +266,12 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Hallazgo en el código: cada fragmento ejecuta STFT estéreo, una inferencia ONNX y dos ISTFT; el FFT personalizado en Kotlin puede ser un cuello de botella, pero no se debe concluir sin mediciones.
 - Se añadieron mediciones por fragmento para separar el tiempo de STFT, inferencia ONNX e ISTFT en el log `MdxNetAudioProcessor`. No cambia el modelo, los parámetros de separación ni el audio generado.
 - Commit: `5b99fc0e55a2c0cdfe57425178d6daf31c1a8098`.
-- Pendiente: compilar y ejecutar CI en `Remejoras-Cambios`; después, hacer una prueba corta en el teléfono y revisar Logcat para identificar la etapa dominante antes de optimizar algoritmos. No declarar resuelta la velocidad ni cambiar el modelo/calidad sin evidencia.
+- [x] CI del perfilado validado en Debug Test #109, commit `4c229fa0194d96a355677d87870cff28e6b9e54b`: APK Debug arm64-v8a, pruebas JVM, Robolectric, Android Lint, detekt, ktlint y Kover finalizaron correctamente. Artefacto `Debug-Test-arm64-v8a` (116.195.421 bytes): https://github.com/cdg3888/Plexoh-F2/actions/runs/50809947895. Release omitido por diseño.
+- [ ] Prueba física pendiente con el APK de Debug Test #109: procesar 20–30 segundos y recoger `Perfil chunk: STFT=...ms, ONNX=...ms, ISTFT=...ms` desde Logcat. Con esos datos decidir qué etapa optimizar; no declarar resuelta la velocidad ni cambiar modelo/parámetros/calidad sin evidencia.
+
+
+### Validación de CI del perfilado Karaoke — 2026-12-21
+- Debug Test #109 terminó con éxito en commit `4c229fa0194d96a355677d87870cff28e6b9e54b`: compilación APK Debug arm64-v8a, pruebas JVM Mobile/TV, Robolectric Mobile/TV, Android Lint, detekt, ktlint y Kover aprobados.
+- Artefacto `Debug-Test-arm64-v8a`: 116.195.421 bytes, SHA-256 del ZIP `8b1594797481fae6fff4f594bf964b5f2046a9c1d35ad3e408f9a85e3e86af99`, disponible en https://github.com/cdg3888/Plexoh-F2/actions/runs/50809947895.
+- La ejecución #108 quedó cancelada, pero #109 validó el commit posterior que incluye la documentación del perfilado. Release se omitió intencionalmente.
+- El perfilado solo registra tiempos; todavía no se ha identificado el cuello de botella ni demostrado una mejora de velocidad. La siguiente evidencia necesaria es una prueba corta en dispositivo y sus líneas Logcat `Perfil chunk`.
