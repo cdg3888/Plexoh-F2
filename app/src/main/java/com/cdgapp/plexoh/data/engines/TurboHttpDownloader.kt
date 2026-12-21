@@ -222,7 +222,6 @@ class TurboHttpDownloader @Inject constructor(
                             currentCoroutineContext().ensureActive()
                             val read = input.read(buffer)
                             if (read == -1) break
-                            val maxWritable = (window.end - writePos + 1L).toInt().coerceAtLeast(0)
                             if (read.toLong() > (window.end - writePos + 1L).coerceAtLeast(0L)) {
                                 throw IOException("El servidor envió más bytes de los declarados para el segmento ${window.index}")
                             }
