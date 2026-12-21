@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -417,20 +418,44 @@ class MediaDownloadWorker @AssistedInject constructor(
 
     private fun extractMediaMetadata(file: File): Pair<Long, String?> {
         val ext = file.extension.lowercase(java.util.Locale.ROOT)
-        val thumbsDir = File(appContext.filesDir, "thumbnails").apply { mkdirs() }
         if (ext in IMAGE_EXTENSIONS) {
             val thumbPath = runCatching {
-                val thumbFile = File(thumbsDir, "thumb_${file.nameWithoutExtension}.$ext")
+                val thumbFile = File(
+                    VideoThumbnailExtractor.imageThumbnailsDir(appContext),
+                    "thumb_image_${VideoThumbnailExtractor.sha256(file.absolutePath)}.$ext"
+                )
                 file.copyTo(thumbFile, overwrite = true)
                 thumbFile.absolutePath
             }.getOrNull()
             return 0L to thumbPath
         }
+
+        if (ext in AUDIO_EXTENSIONS) {
+            val retriever = MediaMetadataRetriever()
+            val durationSeconds = try {
+                retriever.setDataSource(file.absolutePath)
+                (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L) / 1000L
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo leer la duración del audio ${file.name}", e)
+                0L
+            } finally {
+                runCatching { retriever.release() }
+            }
+            val artwork = VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
+                context = appContext,
+                audioPathOrUri = file.absolutePath,
+                thumbsDir = VideoThumbnailExtractor.audioThumbnailsDir(appContext),
+                outputBaseName = file.absolutePath
+            )
+            return durationSeconds to artwork
+        }
+
         return VideoThumbnailExtractor.extractBestThumbnailFromVideo(
             context = appContext,
             videoPathOrUri = file.absolutePath,
-            thumbsDir = thumbsDir,
-            outputBaseName = file.nameWithoutExtension
+            thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(appContext),
+            outputBaseName = file.absolutePath
         )
     }
 
@@ -603,6 +628,9 @@ class MediaDownloadWorker @AssistedInject constructor(
         private val INVALID_FOLDER_CHARS_REGEX = Regex("""[\\/:*?"<>|]""")
         private val BULK_INDEX_TITLE_REGEX = Regex("""^.+\s+#\d+$""")
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif")
+        private val AUDIO_EXTENSIONS = setOf(
+            "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "aiff", "alac", "ape", "amr", "3gp"
+        )
         const val STATUS_QUEUED = "QUEUED"
         const val STATUS_DOWNLOADING = "DOWNLOADING"
         const val STATUS_PAUSED = "PAUSED"
