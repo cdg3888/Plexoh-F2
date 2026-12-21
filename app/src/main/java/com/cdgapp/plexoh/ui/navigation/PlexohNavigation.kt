@@ -798,10 +798,62 @@ fun PlexohApp(shellViewModel: AppShellViewModel = hiltViewModel()) {
                                     }
                                 },
                                 dismissButton = {
-                                    androidx.compose.material3.TextButton(
-                                        onClick = { showKaraokeFormatDialog = false; selectedUriForKaraokeRaw = null }
-                                    ) {
-                                        Text("Cancelar")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = {
+                                                val reportUri = runCatching {
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                        context.contentResolver.query(
+                                                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                                            arrayOf(android.provider.MediaStore.Downloads._ID),
+                                                            "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND ${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
+                                                            arrayOf("diagnostico_karaoke.txt", "${android.os.Environment.DIRECTORY_DOWNLOADS}/Plexoh/Diagnosticos/"),
+                                                            null
+                                                        )?.use { cursor ->
+                                                            if (cursor.moveToFirst()) {
+                                                                android.content.ContentUris.withAppendedId(
+                                                                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                                                    cursor.getLong(cursor.getColumnIndexOrThrow(android.provider.MediaStore.Downloads._ID))
+                                                                )
+                                                            } else null
+                                                        }
+                                                    } else {
+                                                        val reportFile = java.io.File(
+                                                            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                                                            "Plexoh/Diagnosticos/diagnostico_karaoke.txt"
+                                                        )
+                                                        if (reportFile.isFile) {
+                                                            androidx.core.content.FileProvider.getUriForFile(
+                                                                context,
+                                                                "${context.packageName}.fileprovider",
+                                                                reportFile
+                                                            )
+                                                        } else null
+                                                    }
+                                                }.getOrNull()
+                                                if (reportUri != null) {
+                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_STREAM, reportUri)
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    context.startActivity(Intent.createChooser(shareIntent, "Compartir diagnóstico Karaoke"))
+                                                } else {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            "Todavía no hay informe. Ejecuta una separación de Karaoke primero."
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        ) {
+                                            Text("Compartir diagnóstico")
+                                        }
+                                        androidx.compose.material3.TextButton(
+                                            onClick = { showKaraokeFormatDialog = false; selectedUriForKaraokeRaw = null }
+                                        ) {
+                                            Text("Cancelar")
+                                        }
                                     }
                                 }
                             )
