@@ -184,3 +184,16 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - **3GP no es una prioridad funcional** para el usuario. La corrección que evita clasificar archivos 3GP como audio se conserva como ajuste defensivo de clasificación, pero no se invertirán tareas de desarrollo o pruebas manuales específicas en ese formato.
 - La validación pendiente de biblioteca/miniaturas debe comprobar que las miniaturas de audio y vídeo se almacenan y resuelven por separado, sin colisiones, y priorizar MP4 y contenido HLS/M3U8 cuando aplique. Para HLS, distinguir la lista de reproducción de sus segmentos y no asumir que una URL .m3u8 siempre se comporta como un archivo de vídeo local.
 - El workflow [Debug Test #50737441680](https://github.com/cdg3888/Plexoh-F2/actions/runs/50737441680), sobre el commit `15939153fb3b0f1bc391c9b54a0e328ed84acf40`, terminó con éxito: pruebas JVM Mobile/TV, Robolectric Mobile/TV, Lint/análisis estático y APK Debug arm64-v8a. El job Release fue omitido. Esto valida CI, pero no sustituye la comprobación visual de miniaturas ni garantiza soporte de cada códec en cada dispositivo.
+
+
+### Informe de ejecución y revisión — 2026-12-21 (Debug Test #77)
+
+- [x] La ejecución final [Debug Test #50776028816](https://github.com/cdg3888/Plexoh-F2/actions/runs/50776028816), run #77, terminó en **success** sobre el HEAD de `remejora-karaoke`, commit `8a94c268dbd6ac36c3d302e962d26595776d4910`.
+- [x] Jobs ejecutados: **Compilar APK Debug**, **Pruebas Unitarias (JVM)**, **Lint y Análisis Estático** y **Pruebas Robolectric**: todos terminaron en éxito.
+- [x] Artefactos publicados sin expirar al momento de la revisión: `Debug-Test-arm64-v8a` (116.192.810 bytes), `Plexoh-Lint-Report-Debug` (74.809 bytes), `Plexoh-Robolectric-Reports-Debug` (67.213 bytes) y `Plexoh-StaticAnalysis-And-Coverage` (836.980 bytes).
+- [ ] El job **Compilar APK Release** fue omitido por diseño. El resultado verde de #77 no valida Release ni firma.
+- [x] Los runs #75 (commit `4ff8354`) y #76 (commit `3934800`) fueron cancelados por pushes posteriores; la ejecución #77 valida el HEAD que contiene ambos cambios, aunque no valida comportamiento funcional de 3GP ni miniaturas.
+- [x] Revisión del código actual: las miniaturas se dirigen a carpetas separadas `thumbnails/audio`, `thumbnails/video` y `thumbnails/images`; la reparación de miniaturas se ejecuta al volver a descubrir archivos existentes. No se encontraron tests dedicados para `PlexohDownloadsFolderScanner`, `VideoThumbnailExtractor` ni la reparación en `RoomLibraryRepository`; agregar pruebas específicas sigue pendiente.
+- [ ] Hallazgo para auditoría siguiente: el escáner de archivos locales no incluye `m3u8` en `VIDEO_EXTENSIONS`. No debe agregarse automáticamente sin distinguir una playlist HLS de un archivo multimedia local; hay que revisar por separado la resolución y reproducción de URLs HLS/M3U8 y evitar tratar segmentos como vídeos independientes.
+- [ ] No se verificó la presentación visual en dispositivo físico; CI verde no prueba que las miniaturas se vean correctas ni que AV1/VP9/H.264 funcionen en todos los dispositivos.
+- No se fusionó PR #2, no se publicó Release y no se modificó `main`.
