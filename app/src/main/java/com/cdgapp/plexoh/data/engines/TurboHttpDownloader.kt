@@ -78,7 +78,7 @@ class TurboHttpDownloader @Inject constructor(
                 )
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
                 metaFile.delete()
                 partFile.delete()
                 downloadSequentialWithResume(
@@ -223,7 +223,7 @@ class TurboHttpDownloader @Inject constructor(
                             val read = input.read(buffer)
                             if (read == -1) break
                             val maxWritable = (window.end - writePos + 1L).toInt().coerceAtLeast(0)
-                            if (read > maxWritable) {
+                            if (read.toLong() > (window.end - writePos + 1L).coerceAtLeast(0L)) {
                                 throw IOException("El servidor envió más bytes de los declarados para el segmento ${window.index}")
                             }
                             val toWrite = read
