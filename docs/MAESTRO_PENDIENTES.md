@@ -174,3 +174,10 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Se incorporó `ShortsPaginationPolicy` para centralizar el corte por offset, la decisión de continuar y la deduplicación por identidad del vídeo entre URLs de YouTube equivalentes; para URLs no YouTube, normaliza host/ruta e ignora query y fragmento.
 - Se añadieron pruebas unitarias para páginas de 15 elementos, límites/offsets, decisión de cursor y deduplicación de URLs equivalentes entre proveedores.
 - La implementación y las pruebas quedan pendientes de validación por GitHub Actions. Estas pruebas de política no sustituyen la prueba funcional real con respuestas de YouTube ni demuestran todavía que no haya omisiones en todos los proveedores.
+
+
+### Prioridades de formatos multimedia — 2026-12-21
+- Criterio confirmado por el usuario: priorizar los formatos de uso real **MP4** y **HLS/M3U8**, y revisar compatibilidad de vídeo **H.264/AVC, VP9 y AV1** según el contenedor, el dispositivo y el decodificador disponible.
+- **3GP no es una prioridad funcional** para el usuario. La corrección que evita clasificar archivos 3GP como audio se conserva como ajuste defensivo de clasificación, pero no se invertirán tareas de desarrollo o pruebas manuales específicas en ese formato.
+- La validación pendiente de biblioteca/miniaturas debe comprobar que las miniaturas de audio y vídeo se almacenan y resuelven por separado, sin colisiones, y priorizar MP4 y contenido HLS/M3U8 cuando aplique. Para HLS, distinguir la lista de reproducción de sus segmentos y no asumir que una URL .m3u8 siempre se comporta como un archivo de vídeo local.
+- El workflow [Debug Test #50737441680](https://github.com/cdg3888/Plexoh-F2/actions/runs/50737441680), sobre el commit `15939153fb3b0f1bc391c9b54a0e328ed84acf40`, terminó con éxito: pruebas JVM Mobile/TV, Robolectric Mobile/TV, Lint/análisis estático y APK Debug arm64-v8a. El job Release fue omitido. Esto valida CI, pero no sustituye la comprobación visual de miniaturas ni garantiza soporte de cada códec en cada dispositivo.
