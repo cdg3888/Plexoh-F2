@@ -515,7 +515,10 @@ class NewPipeMediaEngine @Inject constructor(
                         availableCount = allFallback.size,
                         requestedCount = requestedCount,
                         maxResults = MAX_YTDLP_SHORTS_RESULTS
-                    )?.let { nextOffset -> state.copy(ytDlpOffset = nextOffset) }
+                    )?.let { nextOffset ->
+                        // Si NewPipe ya agotó sus páginas, no reutilizar su cursor anterior.
+                        state.copy(page = null, ytDlpOffset = nextOffset)
+                    }
                 }
 
                 mappedItems = ShortsPaginationPolicy.mergeProviderResults(newPipeItems, ytDlpItems)
@@ -525,7 +528,8 @@ class NewPipeMediaEngine @Inject constructor(
                             ytDlpSearchQuery = ytDlpContinuation.ytDlpSearchQuery,
                             ytDlpOffset = ytDlpContinuation.ytDlpOffset
                         )
-                    newPipeContinuation != null -> newPipeContinuation
+                    newPipeContinuation != null ->
+                        newPipeContinuation.copy(ytDlpSearchQuery = null, ytDlpOffset = 0)
                     ytDlpContinuation != null -> ytDlpContinuation
                     else -> null
                 }
