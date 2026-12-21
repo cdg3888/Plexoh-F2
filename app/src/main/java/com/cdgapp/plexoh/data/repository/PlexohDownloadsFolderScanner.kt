@@ -38,6 +38,9 @@ internal object PlexohDownloadsFolderScanner {
     private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "avi", "mov", "flv", "ts", "m3u8")
     private val TEMP_EXTENSIONS = setOf("part", "tmp", "temp", "crdownload", "nomedia")
 
+    internal fun isHlsPlaylist(fileNameOrExtension: String): Boolean =
+        fileNameOrExtension.substringAfterLast('.', fileNameOrExtension).equals("m3u8", ignoreCase = true)
+
     fun sanitizeSubfolderName(raw: String): String =
         raw.trim().replace(Regex("""[\\/:*?"<>|]"""), "_").ifBlank { "Plexoh" }
 
@@ -143,7 +146,7 @@ internal object PlexohDownloadsFolderScanner {
 
         when (category) {
             "VIDEO" -> {
-                if (resolvedExt == "m3u8") {
+                if (isHlsPlaylist(resolvedExt)) {
                     // A playlist is not a video container; attempting frame extraction on it
                     // creates needless FFmpeg work and can leave a misleading thumbnail.
                     resolutionLabel = "HLS"
