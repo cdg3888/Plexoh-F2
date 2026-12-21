@@ -8,6 +8,13 @@ import org.junit.Test
 class ShortsPaginationPolicyTest {
 
     @Test
+    fun initialYtDlpOffsetCountsOnlyItemsFromYtDlpFallback() {
+        assertEquals(4, ShortsPaginationPolicy.initialYtDlpOffset(fallbackWasYtDlp = true, fallbackItemCount = 4))
+        assertEquals(0, ShortsPaginationPolicy.initialYtDlpOffset(fallbackWasYtDlp = false, fallbackItemCount = 12))
+        assertEquals(0, ShortsPaginationPolicy.initialYtDlpOffset(fallbackWasYtDlp = true, fallbackItemCount = -3))
+    }
+
+    @Test
     fun pagesUseOffsetsWithoutRepeatingOrSkippingItems() {
         val items = (1..40).map { short("video$it".padEnd(11, 'x')) }
 
