@@ -288,3 +288,10 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Artefacto `Debug-Test-arm64-v8a`: 116.195.421 bytes, SHA-256 del ZIP `8b1594797481fae6fff4f594bf964b5f2046a9c1d35ad3e408f9a85e3e86af99`, disponible en https://github.com/cdg3888/Plexoh-F2/actions/runs/50809947895.
 - La ejecución #108 quedó cancelada, pero #109 validó el commit posterior que incluye la documentación del perfilado. Release se omitió intencionalmente.
 - El perfilado solo registra tiempos; todavía no se ha identificado el cuello de botella ni demostrado una mejora de velocidad. La siguiente evidencia necesaria es una prueba corta en dispositivo y sus líneas Logcat `Perfil chunk`.
+
+
+### Corrección de visibilidad del diagnóstico durante el procesamiento — 2026-12-21
+- El informe se escribía en el directorio privado de la aplicación, pero la copia pública a Descargas se hacía solo al retornar `separateStems()`. En trabajos Karaoke de duración muy larga, el usuario no podía ver el TXT mientras seguía procesando.
+- `KaraokeStudioWorker` ahora publica una instantánea del diagnóstico en `Descargas/Plexoh/Diagnosticos/diagnostico_karaoke.txt` al primer progreso y luego como máximo cada 30 segundos durante la separación; conserva la publicación al finalizar y ante errores críticos.
+- Esto mejora la disponibilidad del informe, no acelera por sí mismo la separación. La publicación real y el comportamiento en Android siguen pendientes de validación física tras instalar el APK nuevo.
+- Commit de código: `11fb6567e60bf3caaf9b99f563c67e6aa02630ef`. No se modificó el modelo ONNX ni los parámetros de separación.
