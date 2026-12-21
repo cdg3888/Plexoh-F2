@@ -15,11 +15,11 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.roundToInt
 
 class MdxNetAudioProcessor(
     private val session: OrtSession,
@@ -27,7 +27,12 @@ class MdxNetAudioProcessor(
     private val shouldStop: () -> Boolean = { false },
     private val onProgress: (Float) -> Unit = {},
     private val diagnosticFile: File? = null,
-    private val diagnosticInfo: String = ""
+    private val diagnosticInfo: String = "",
+    private val nFft: Int = N_FFT,
+    private val hopLength: Int = HOP_LENGTH,
+    private val dimF: Int = DIM_F,
+    private val dimT: Int = DIM_T,
+    private val overlapRatio: Float = 0.5f
 ) {
     companion object {
         private const val TAG = "MdxNetAudioProcessor"
@@ -40,17 +45,23 @@ class MdxNetAudioProcessor(
         const val CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH // 261120 samples per chunk
     }
 
-    private val hannWindow = FloatArray(N_FFT) { i ->
-        (0.5 * (1.0 - cos(2.0 * PI * i / N_FFT))).toFloat()
+    private val fftSize = nFft
+    private val chunkSamples = (dimT - 1) * hopLength
+    private val chunkStepSamples = (chunkSamples * (1f - overlapRatio)).roundToInt()
+        .coerceIn(1, chunkSamples)
+    private val overlapSamples = chunkSamples - chunkStepSamples
+
+    private val hannWindow = FloatArray(nFft) { i ->
+        (0.5 * (1.0 - cos(2.0 * PI * i / nFft))).toFloat()
     }
 
     // 6144 = 3 * 2048. Mixed-radix avoids Bluestein's 16384-point convolutions.
-    private val fftSizeRadix2 = FFT_SIZE / 3
-    private val fftTwiddleReal = FloatArray(FFT_SIZE)
-    private val fftTwiddleImag = FloatArray(FFT_SIZE)
-    private val twiddleStepReal = FloatArray(11)
-    private val twiddleStepImagFwd = FloatArray(11)
-    private val twiddleStepImagInv = FloatArray(11)
+    private val fftSizeRadix2 = if (fftSize % 3 == 0) fftSize / 3 else fftSize
+    private val fftTwiddleReal = FloatArray(fftSize)
+    private val fftTwiddleImag = FloatArray(fftSize)
+    private val twiddleStepReal = FloatArray(13)
+    private val twiddleStepImagFwd = FloatArray(13)
+    private val twiddleStepImagInv = FloatArray(13)
     private val fftPart0Real = FloatArray(fftSizeRadix2)
     private val fftPart0Imag = FloatArray(fftSizeRadix2)
     private val fftPart1Real = FloatArray(fftSizeRadix2)
@@ -59,43 +70,53 @@ class MdxNetAudioProcessor(
     private val fftPart2Imag = FloatArray(fftSizeRadix2)
 
     // Reusable scratch buffers to eliminate ~20GB+ GC churn
-    private val fftBuffer = FloatArray(FFT_SIZE)
-    private val fftZeroImag = FloatArray(FFT_SIZE)
-    private val fftOutReal = FloatArray(FFT_SIZE)
-    private val fftOutImag = FloatArray(FFT_SIZE)
-    private val fftInReal = FloatArray(FFT_SIZE)
-    private val fftInImag = FloatArray(FFT_SIZE)
-    private val ifftOutReal = FloatArray(FFT_SIZE)
-    private val ifftOutImag = FloatArray(FFT_SIZE)
+    private val fftBuffer = FloatArray(fftSize)
+    private val fftZeroImag = FloatArray(fftSize)
+    private val fftOutReal = FloatArray(fftSize)
+    private val fftOutImag = FloatArray(fftSize)
+    private val fftInReal = FloatArray(fftSize)
+    private val fftInImag = FloatArray(fftSize)
+    private val ifftOutReal = FloatArray(fftSize)
+    private val ifftOutImag = FloatArray(fftSize)
 
     // Reusable STFT/ISTFT & ONNX tensor buffers (1 chunk at a time)
-    private val stftFrames = DIM_T
-    private val stftRealL = FloatArray(DIM_F * stftFrames)
-    private val stftImagL = FloatArray(DIM_F * stftFrames)
-    private val stftRealR = FloatArray(DIM_F * stftFrames)
-    private val stftImagR = FloatArray(DIM_F * stftFrames)
+    private val stftFrames = dimT
+    private val stftRealL = FloatArray(dimF * stftFrames)
+    private val stftImagL = FloatArray(dimF * stftFrames)
+    private val stftRealR = FloatArray(dimF * stftFrames)
+    private val stftImagR = FloatArray(dimF * stftFrames)
 
     // Reusable direct buffer avoids keeping the 12 MiB input tensor in the Java heap.
     // Every tensor element is overwritten before each inference call.
     private val tensorData = ByteBuffer
-        .allocateDirect(4 * 4 * DIM_F * DIM_T)
+        .allocateDirect(4 * 4 * dimF * dimT)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
     private var nativeHeapPeakBytes = 0L
-    private val outRealL = FloatArray(DIM_F * DIM_T)
-    private val outImagL = FloatArray(DIM_F * DIM_T)
-    private val outRealR = FloatArray(DIM_F * DIM_T)
-    private val outImagR = FloatArray(DIM_F * DIM_T)
+    private val outRealL = FloatArray(dimF * dimT)
+    private val outImagL = FloatArray(dimF * dimT)
+    private val outRealR = FloatArray(dimF * dimT)
+    private val outImagR = FloatArray(dimF * dimT)
     @Volatile private var activeDiagnosticFile: File? = null
     private val diagnosticTotals = longArrayOf(0L, 0L, 0L)
     private var diagnosticChunkCount = 0
-    private val istftWeightSum = FloatArray(CHUNK_SAMPLES)
-    private val chunkResL = FloatArray(CHUNK_SAMPLES)
-    private val chunkResR = FloatArray(CHUNK_SAMPLES)
+    private val istftWeightSum = FloatArray(chunkSamples)
+    private val chunkResL = FloatArray(chunkSamples)
+    private val chunkResR = FloatArray(chunkSamples)
 
     init {
-        for (k in 0 until FFT_SIZE) {
-            val angle = -2.0 * PI * k / FFT_SIZE
+        require(nFft > 0 && nFft % 2 == 0 && dimF == nFft / 2) {
+            "Dimensiones MDX incompatibles: n_fft=$nFft dim_f=$dimF"
+        }
+        require(dimT > 1 && hopLength > 0) { "dim_t y hop_length deben ser positivos" }
+        require(overlapRatio == 0.25f || overlapRatio == 0.5f) {
+            "Solapamiento no soportado: $overlapRatio"
+        }
+        require(fftSize % 3 == 0 || Integer.bitCount(fftSize) == 1) {
+            "FFT no soportada por el motor: $fftSize"
+        }
+        for (k in 0 until fftSize) {
+            val angle = -2.0 * PI * k / fftSize
             fftTwiddleReal[k] = cos(angle).toFloat()
             fftTwiddleImag[k] = sin(angle).toFloat()
         }
@@ -156,15 +177,15 @@ class MdxNetAudioProcessor(
                 "DuracionEntradaSeg=${"%.3f".format(java.util.Locale.US, totalSamples.toDouble() / header.sampleRate.coerceAtLeast(1))}\n"
         )
 
-        val chunkHop = CHUNK_SAMPLES / 2 // Existing 50% overlap; model profile support is added separately
-        val chunkLeft = FloatArray(CHUNK_SAMPLES)
-        val chunkRight = FloatArray(CHUNK_SAMPLES)
-        val prevTailL = FloatArray(chunkHop)
-        val prevTailR = FloatArray(chunkHop)
+        val chunkHop = chunkStepSamples
+        val chunkLeft = FloatArray(chunkSamples)
+        val chunkRight = FloatArray(chunkSamples)
+        val prevTailL = FloatArray(overlapSamples)
+        val prevTailR = FloatArray(overlapSamples)
         var hasPrevTail = false
 
         val readBuffer = ByteArray(chunkHop * bytesPerFrame)
-        val writeBuffer = ByteArray(CHUNK_SAMPLES * 4)
+        val writeBuffer = ByteArray(chunkSamples * 4)
 
         var totalWrittenBytes = 0L
         var processedSamples = 0
@@ -181,7 +202,7 @@ class MdxNetAudioProcessor(
                     input = input,
                     byteBuffer = readBuffer,
                     channels = channels,
-                    maxSamples = chunkHop,
+                    maxSamples = overlapSamples,
                     remainingDataBytes = header.dataSize,
                     outLeft = chunkLeft,
                     outRight = chunkRight,
@@ -216,9 +237,9 @@ class MdxNetAudioProcessor(
                     }
 
                     val chunkLen = carrySamples + newSamples
-                    if (chunkLen < CHUNK_SAMPLES) {
-                        chunkLeft.fill(0f, chunkLen, CHUNK_SAMPLES)
-                        chunkRight.fill(0f, chunkLen, CHUNK_SAMPLES)
+                    if (chunkLen < chunkSamples) {
+                        chunkLeft.fill(0f, chunkLen, chunkSamples)
+                        chunkRight.fill(0f, chunkLen, chunkSamples)
                     }
 
                     val chunkStartedAt = SystemClock.elapsedRealtime()
@@ -259,14 +280,15 @@ class MdxNetAudioProcessor(
                             "heapLibreMiB=${runtime.freeMemory() / MIB}"
                     )
 
-                    val overlapCount = if (hasPrevTail) minOf(chunkHop, chunkLen) else 0
+                    val overlapCount = if (hasPrevTail) minOf(overlapSamples, chunkLen) else 0
                     val directStart = overlapCount
-                    val writeCount = if (chunkLen < CHUNK_SAMPLES) chunkLen else chunkHop
+                    val writeCount = if (chunkLen < chunkSamples) chunkLen else chunkHop
 
                     var outByteIdx = 0
                     for (i in 0 until overlapCount) {
-                        val lVal = ((prevTailL[i] + chunkResL[i]) * 0.5f).coerceIn(-1.0f, 1.0f)
-                        val rVal = ((prevTailR[i] + chunkResR[i]) * 0.5f).coerceIn(-1.0f, 1.0f)
+                        val fade = (i + 1).toFloat() / (overlapSamples + 1).toFloat()
+                        val lVal = (prevTailL[i] * (1f - fade) + chunkResL[i] * fade).coerceIn(-1.0f, 1.0f)
+                        val rVal = (prevTailR[i] * (1f - fade) + chunkResR[i] * fade).coerceIn(-1.0f, 1.0f)
                         val lShort = (lVal * 32767.0f).toInt()
                         val rShort = (rVal * 32767.0f).toInt()
                         writeBuffer[outByteIdx++] = (lShort and 0xFF).toByte()
@@ -290,18 +312,18 @@ class MdxNetAudioProcessor(
                     processedSamples += writeCount
                     onProgress((processedSamples.toFloat() / totalSamples.toFloat()).coerceIn(0f, 1f))
 
-                    if (chunkLen < CHUNK_SAMPLES) {
+                    if (chunkLen < chunkSamples) {
                         break
                     }
 
                     // Save second half for overlap averaging with next chunk and shift input window
-                    System.arraycopy(chunkResL, chunkHop, prevTailL, 0, chunkHop)
-                    System.arraycopy(chunkResR, chunkHop, prevTailR, 0, chunkHop)
+                    System.arraycopy(chunkResL, chunkHop, prevTailL, 0, overlapSamples)
+                    System.arraycopy(chunkResR, chunkHop, prevTailR, 0, overlapSamples)
                     hasPrevTail = true
 
-                    System.arraycopy(chunkLeft, chunkHop, chunkLeft, 0, chunkHop)
-                    System.arraycopy(chunkRight, chunkHop, chunkRight, 0, chunkHop)
-                    carrySamples = chunkHop
+                    System.arraycopy(chunkLeft, chunkHop, chunkLeft, 0, overlapSamples)
+                    System.arraycopy(chunkRight, chunkHop, chunkRight, 0, overlapSamples)
+                    carrySamples = overlapSamples
                 }
                 output.flush()
             }
@@ -333,13 +355,13 @@ class MdxNetAudioProcessor(
         computeStft(chunkRight, stftRealR, stftImagR)
         val stftMs = SystemClock.elapsedRealtime() - stftStartedAt
 
-        val planeSize = DIM_F * DIM_T
+        val planeSize = dimF * dimT
         tensorData.position(0)
 
-        val activeFrames = minOf(stftFrames, DIM_T)
-        for (f in 0 until DIM_F) {
+        val activeFrames = minOf(stftFrames, dimT)
+        for (f in 0 until dimF) {
             val stftRowOffset = f * stftFrames
-            val tensorRowOffset = f * DIM_T
+            val tensorRowOffset = f * dimT
             for (t in 0 until activeFrames) {
                 val srcIdx = stftRowOffset + t
                 val dstIdx = tensorRowOffset + t
@@ -351,7 +373,7 @@ class MdxNetAudioProcessor(
         }
 
         if (shouldStop()) throw CancellationException("Procesamiento ONNX cancelado")
-        val shape = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
+        val shape = longArrayOf(1, 4, dimF.toLong(), dimT.toLong())
         tensorData.position(0)
 
         val inferenceStartedAt = SystemClock.elapsedRealtime()
@@ -398,13 +420,13 @@ class MdxNetAudioProcessor(
     }
 
     private fun computeStft(samples: FloatArray, outReal: FloatArray, outImag: FloatArray) {
-        // The MDX-Net input expects DIM_T centered STFT frames. Centering the
-        // window (with zero-padding at the boundaries) yields exactly DIM_T
-        // frames for CHUNK_SAMPLES = (DIM_T - 1) * HOP_LENGTH.
-        for (t in 0 until DIM_T) {
-            val frameStart = t * HOP_LENGTH - N_FFT / 2
+        // The MDX-Net input expects dimT centered STFT frames. Centering the
+        // window (with zero-padding at the boundaries) yields exactly dimT
+        // frames for chunkSamples = (dimT - 1) * hopLength.
+        for (t in 0 until dimT) {
+            val frameStart = t * hopLength - nFft / 2
             fftBuffer.fill(0f)
-            for (i in 0 until N_FFT) {
+            for (i in 0 until nFft) {
                 val sampleIndex = frameStart + i
                 if (sampleIndex in samples.indices) {
                     fftBuffer[i] = samples[sampleIndex] * hannWindow[i]
@@ -413,8 +435,8 @@ class MdxNetAudioProcessor(
             fftZeroImag.fill(0f)
             radix2Fft(fftBuffer, fftZeroImag, fftOutReal, fftOutImag)
 
-            for (f in 0 until DIM_F) {
-                val idx = f * DIM_T + t
+            for (f in 0 until dimF) {
+                val idx = f * dimT + t
                 outReal[idx] = fftOutReal[f]
                 outImag[idx] = fftOutImag[f]
             }
@@ -426,33 +448,33 @@ class MdxNetAudioProcessor(
         output.fill(0f)
         istftWeightSum.fill(0f)
 
-        for (t in 0 until DIM_T) {
+        for (t in 0 until dimT) {
             fftInReal.fill(0f)
             fftInImag.fill(0f)
 
-            for (f in 0 until DIM_F) {
-                val idx = f * DIM_T + t
+            for (f in 0 until dimF) {
+                val idx = f * dimT + t
                 val r = real[idx]
                 val im = imag[idx]
                 fftInReal[f] = r
                 fftInImag[f] = im
-                if (f > 0 && f < FFT_SIZE / 2) {
-                    fftInReal[FFT_SIZE - f] = r
-                    fftInImag[FFT_SIZE - f] = -im
+                if (f > 0 && f < fftSize / 2) {
+                    fftInReal[fftSize - f] = r
+                    fftInImag[fftSize - f] = -im
                 }
             }
 
             // Inverse FFT via conjugation, preserving the model's 6144-point grid.
-            for (k in 0 until FFT_SIZE) {
+            for (k in 0 until fftSize) {
                 fftInImag[k] = -fftInImag[k]
             }
 
             radix2Fft(fftInReal, fftInImag, ifftOutReal, ifftOutImag)
-            val scale = 1.0f / FFT_SIZE
-            val frameStart = t * HOP_LENGTH - N_FFT / 2
+            val scale = 1.0f / fftSize
+            val frameStart = t * hopLength - nFft / 2
 
             // Centered inverse STFT: discard the padded samples outside this chunk.
-            for (i in 0 until N_FFT) {
+            for (i in 0 until nFft) {
                 val outputIndex = frameStart + i
                 if (outputIndex in 0 until targetSize) {
                     val window = hannWindow[i]
@@ -471,7 +493,15 @@ class MdxNetAudioProcessor(
     }
 
     private fun radix2Fft(inReal: FloatArray, inImag: FloatArray, outReal: FloatArray, outImag: FloatArray) {
-        // Decimation-in-time decomposition for N = 3 * 2048.
+        if (fftSize % 3 != 0) {
+            // The FAST MDX model uses a 4096-point power-of-two FFT.
+            System.arraycopy(inReal, 0, outReal, 0, fftSize)
+            System.arraycopy(inImag, 0, outImag, 0, fftSize)
+            fftPowerOfTwo(outReal, outImag, fftSize, inverse = false)
+            return
+        }
+
+        // Mixed-radix decomposition for the 6144-point HQ model.
         for (j in 0 until fftSizeRadix2) {
             val inputIndex = j * 3
             fftPart0Real[j] = inReal[inputIndex]
@@ -486,11 +516,11 @@ class MdxNetAudioProcessor(
         fftPowerOfTwo(fftPart1Real, fftPart1Imag, fftSizeRadix2, inverse = false)
         fftPowerOfTwo(fftPart2Real, fftPart2Imag, fftSizeRadix2, inverse = false)
 
-        for (k in 0 until FFT_SIZE) {
+        for (k in 0 until fftSize) {
             val q = k % fftSizeRadix2
             val w1r = fftTwiddleReal[k]
             val w1i = fftTwiddleImag[k]
-            val w2Index = (k * 2) % FFT_SIZE
+            val w2Index = (k * 2) % fftSize
             val w2r = fftTwiddleReal[w2Index]
             val w2i = fftTwiddleImag[w2Index]
 
