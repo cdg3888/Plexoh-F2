@@ -207,7 +207,7 @@ class RoomLibraryRepository @Inject constructor(
             val category = when {
                 resolvedMime.startsWith("audio/") || resolvedExt in AUDIO_EXTENSIONS -> "MUSIC"
                 resolvedMime.startsWith("image/") || resolvedExt in IMAGE_EXTENSIONS -> "IMAGE"
-                resolvedMime.startsWith("video/") || resolvedExt in setOf("mp4", "mkv", "webm", "avi", "mov", "flv") -> "VIDEO"
+                resolvedMime.startsWith("video/") || resolvedExt in setOf("mp4", "mkv", "webm", "avi", "mov", "flv", "m3u8") -> "VIDEO"
                 else -> "OTHERS"
             }
             val id = UUID.randomUUID().toString()
@@ -223,7 +223,11 @@ class RoomLibraryRepository @Inject constructor(
                 title = baseTitle,
                 localFilePath = finalLocation,
                 format = resolvedExt,
-                resolution = if (category == "IMAGE") "IMG" else resolvedExt.uppercase(Locale.US),
+                resolution = when {
+                    category == "IMAGE" -> "IMG"
+                    resolvedExt == "m3u8" -> "HLS"
+                    else -> resolvedExt.uppercase(Locale.US)
+                },
                 sizeBytes = bytes.size.toLong(),
                 category = category,
                 status = MediaDownloadWorker.STATUS_COMPLETED,
