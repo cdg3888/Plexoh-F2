@@ -60,9 +60,9 @@
 - [ ] Investigar el cierre por falta de memoria después de descargar el modelo IA y comenzar el trabajo; se observó «Proceso de Karaoke interrumpido».
 - [ ] Trazar el ciclo del modelo ONNX: carga, inferencia, buffers/tensores, resultados, cancelación y liberación.
 - [x] Auditoría inicial: `MdxNetAudioProcessor` mantenía una copia completa adicional de la salida ONNX (`outArray`, ~12 MiB) antes de copiarla a los cuatro planos reutilizables. Se eliminó esa copia y ahora se lee directamente en los planos; se valida que la salida tenga suficientes valores. Commit `26da01db2d7a72f42b44a4868c4f3e67fa22480f`. Pendiente CI y prueba real.
-- [ ] Instrumentar duración y memoria disponible antes/después de crear la sesión ONNX y por fragmento, sin registrar datos privados del audio.
+- [x] Añadir instrumentación de duración por fragmento y heap libre/total/máximo en `MdxNetAudioProcessor`, sin registrar contenido ni rutas del audio. Commit `2398031af12f489d365a7498e1eb9f241f6c58ba`. Pendiente CI y lectura de logs de una ejecución real.
 - [ ] Determinar si la lentitud está dominada por creación/carga de sesión, inferencia ONNX o FFT/STFT/ISTFT; no cambiar parámetros de audio ni el modelo hasta tener medidas.
-- [ ] Revisar el manejo de `OutOfMemoryError`: evitar tratarlo como un fallo ONNX recuperable y continuar con fallback pesado en un proceso con memoria agotada.
+- [x] `OnnxStemSeparatorEngine` ahora propaga `OutOfMemoryError` en vez de intentar el fallback FFmpeg después de agotar memoria. Commit `5c7d0f3d9ee50dbb5c892794d3c0df963f2feb22`. Pendiente CI; validar también que Worker notifique el fallo sin volver a presionar la memoria.
 - [ ] Buscar más copias innecesarias y picos de memoria; medir antes de cambiar arquitectura.
 - [ ] Verificar liberación de sesiones, tensores, streams, archivos temporales y recursos nativos en éxito/error/cancelación.
 - [ ] Revisar concurrencia y tamaño de fragmentos para dispositivos con RAM limitada.
@@ -128,6 +128,9 @@
 - [ ] Esperar autorización explícita antes de publicar cualquier Release.
 
 ## Historial de actualizaciones
+
+### 2026-12-21
+- Se registró la prueba del segundo audio (~3 min): eliminación de voz excelente, pero progreso extremadamente lento (25–28% tras ~30 min) y proceso interrumpido por memoria. Se eliminó la copia redundante de salida ONNX (~12 MiB), se añadió validación de tamaño de salida, medición de duración/heap por fragmento y se impide el fallback FFmpeg después de `OutOfMemoryError`. Commits `26da01d`, `2398031`, `5c7d0f3`. CI Debug Test en curso tras la actualización del maestro.
 
 ### 2026-12-20
 - Se corrigió el workflow Debug Test para que Android Lint sea una verificación obligatoria y no quede verde si falla el comando principal; commit [`69b87eb`](https://github.com/cdg3888/Plexoh-F2/commit/69b87eb7fd95952e8cdbef22acb6f462b4edc167). La nueva ejecución debe validar este cambio.
