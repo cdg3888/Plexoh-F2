@@ -70,6 +70,18 @@ class VideoThumbnailExtractorTest {
     }
 
     @Test
+    fun jpegThumbnailValidatorRejectsTruncatedJpegEvenWithSignature() {
+        val truncated = File(context.cacheDir, "thumbnail-truncated-" + System.nanoTime() + ".jpg")
+        try {
+            // SOI/EOI markers alone are not a decodable JPEG image.
+            truncated.writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+            assertFalse(VideoThumbnailExtractor.isValidJpegThumbnail(truncated))
+        } finally {
+            truncated.delete()
+        }
+    }
+
+    @Test
     fun managedThumbnailCheckAcceptsNestedAudioVideoAndLegacyFilesOnlyInsideRoot() {
         val root = File(context.filesDir, "thumbnail-root").apply { mkdirs() }
         val audio = File(root, "audio/thumb_audio_123.jpg")
