@@ -4,15 +4,18 @@
 **Última actualización:** 2026-12-21  
 **Objetivo:** mantener un checklist único de trabajo, con evidencia real de código, CI y pruebas. No marcar como terminado solo porque compile o pasen pruebas unitarias. No fusionar a `main`, no publicar releases ni cancelar ejecuciones sin autorización explícita.
 
-## Diagnóstico de Karaoke — implementación en curso
+## Diagnóstico de Karaoke — informe accesible y mediciones
 
-- [x] Añadir informe técnico TXT junto al destino del audio exportado: dispositivo/Android/ABI, procesadores, heap, duración y tamaño de entrada, tiempos STFT/ONNX/ISTFT por fragmento, totales, memoria y duración del procesamiento.
+- [x] Añadir informe técnico TXT con dispositivo/Android/ABI, procesadores, heap, duración y tamaño de entrada, tiempos STFT/ONNX/ISTFT por fragmento, totales, memoria y duración del procesamiento.
 - [x] Registrar errores ocurridos dentro del procesamiento de fragmentos y escribir métricas a medida que avanzan los fragmentos.
-- [x] Mostrar tiempo transcurrido y estimación restante en el mensaje de progreso que recibe la interfaz durante la separación ONNX.
-- [x] GitHub Actions Debug Test #115 aprobó compilación APK Debug arm64-v8a, pruebas JVM, Robolectric, Android Lint, detekt, ktlint y Kover para commit `e6601a3ae9e1c81466c4297ecea315f5d49b20c3`. Artefacto `Debug-Test-arm64-v8a`: https://github.com/cdg3888/Plexoh-F2/actions/runs/50815203654. Release omitido intencionalmente.
-- [ ] Validar en dispositivo que el informe se genera con saltos de línea correctos y que el progreso/ETA funciona durante una separación real.
-- [ ] Probar en dispositivo real con un audio de 20–30 s y otro de varios minutos; revisar el TXT para decidir la optimización de rendimiento.
-- [ ] Integrar una acción visible de “Diagnóstico / Compartir informe” en la pantalla de Karaoke; de momento el informe se crea como archivo lateral junto al destino de exportación, no se añadió todavía un botón de compartir.
+- [x] Mostrar tiempo transcurrido y estimación restante en el mensaje de progreso durante la separación ONNX.
+- [x] Corregir la ubicación del TXT: deja de depender de `cacheDir`, que Android puede limpiar; se genera en el directorio de documentos específico de Plexoh.
+- [x] Publicar el último informe automáticamente en `Descargas/Plexoh/Diagnosticos/diagnostico_karaoke.txt` mediante MediaStore en Android 10+, sin pedir permisos amplios de almacenamiento. En Android anteriores se usa la ruta pública/fallback compatible.
+- [x] Copiar el informe tras una separación normal o fallida, incluida una excepción capturada por el worker, para conservar datos útiles del error.
+- [ ] Validar por CI que el APK Debug arm64-v8a compila y que las pruebas, Lint y análisis estático pasan.
+- [ ] Validar en el teléfono que el TXT aparece en Descargas y contiene líneas completas; ejecutar un audio corto y otro de varios minutos y compartir el informe para analizar las métricas reales.
+- [ ] Añadir una acción integrada en la interfaz para abrir/compartir el informe; como primer acceso sin Android Studio, el TXT queda en la carpeta pública de Descargas indicada arriba.
+- [ ] No cambiar el modelo ni los parámetros de separación hasta contar con mediciones reales; conservar la calidad de eliminación de voz.
 
 ## Estado actual verificado
 
