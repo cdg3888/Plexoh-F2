@@ -258,3 +258,12 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 
 - Continuación de auditoría del downloader: `loadOrInitWindows()` antes aceptaba metadatos JSON parseables sin verificar que las ventanas fueran contiguas, cubrieran exactamente el archivo o tuvieran contadores `downloaded` válidos. Ahora valida índices, límites, continuidad, cobertura completa y progreso dentro de cada ventana; metadatos inválidos hacen que se reconstruyan las ventanas en vez de confiar en el estado corrupto.
 - Se añadieron pruebas para huecos, solapamientos, progreso imposible y total distinto. Commits: `d4b0aba9` y `7ba4641c`. Validación por CI aún pendiente; no afirmar que la suite pase hasta obtener una ejecución completada.
+
+
+### Karaoke — diagnóstico de rendimiento en dispositivo (2026-12-21)
+
+- Prueba física reportada tras las optimizaciones de memoria: el progreso avanzó del 25 % al 26 % en unos 5 minutos y, tras 10 minutos, apenas llegó al 28 % con una pista de 3 minutos. La mejora de memoria no ha resuelto la lentitud percibida.
+- Hallazgo en el código: cada fragmento ejecuta STFT estéreo, una inferencia ONNX y dos ISTFT; el FFT personalizado en Kotlin puede ser un cuello de botella, pero no se debe concluir sin mediciones.
+- Se añadieron mediciones por fragmento para separar el tiempo de STFT, inferencia ONNX e ISTFT en el log `MdxNetAudioProcessor`. No cambia el modelo, los parámetros de separación ni el audio generado.
+- Commit: `5b99fc0e55a2c0cdfe57425178d6daf31c1a8098`.
+- Pendiente: compilar y ejecutar CI en `Remejoras-Cambios`; después, hacer una prueba corta en el teléfono y revisar Logcat para identificar la etapa dominante antes de optimizar algoritmos. No declarar resuelta la velocidad ni cambiar el modelo/calidad sin evidencia.
