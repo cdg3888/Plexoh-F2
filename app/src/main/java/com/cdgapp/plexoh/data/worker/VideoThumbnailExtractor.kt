@@ -142,8 +142,15 @@ object VideoThumbnailExtractor {
 
     /** Checks both JPEG dimensions and that Android can actually decode image pixels. */
     internal fun isValidJpegThumbnail(file: File): Boolean {
-        if (!file.isFile || file.length() <= 0L) return false
+        if (!file.isFile || file.length() < 4L) return false
         return runCatching {
+            // Robolectric and some decoders can be permissive with arbitrary bytes.
+            // Require the JPEG SOI marker before asking Android to decode the image.
+            val hasJpegSignature = file.inputStream().use { input ->
+                input.read() == 0xFF && input.read() == 0xD8
+            }
+            if (!hasJpegSignature) return@runCatching false
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
