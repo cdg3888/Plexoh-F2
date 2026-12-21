@@ -417,7 +417,7 @@ class MediaDownloadWorker @AssistedInject constructor(
 
     private fun extractMediaMetadata(file: File): Pair<Long, String?> {
         val ext = file.extension.lowercase(java.util.Locale.ROOT)
-        val thumbsDir = File(appContext.cacheDir, "thumbnails").apply { mkdirs() }
+        val thumbsDir = File(appContext.filesDir, "thumbnails").apply { mkdirs() }
         if (ext in IMAGE_EXTENSIONS) {
             val thumbPath = runCatching {
                 val thumbFile = File(thumbsDir, "thumb_${file.nameWithoutExtension}.$ext")
