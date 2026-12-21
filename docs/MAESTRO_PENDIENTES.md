@@ -4,6 +4,15 @@
 **Última actualización:** 2026-12-21  
 **Objetivo:** mantener un checklist único de trabajo, con evidencia real de código, CI y pruebas. No marcar como terminado solo porque compile o pasen pruebas unitarias. No fusionar a `main`, no publicar releases ni cancelar ejecuciones sin autorización explícita.
 
+## Diagnóstico de Karaoke — implementación en curso
+
+- [x] Añadir informe técnico TXT junto al destino del audio exportado: dispositivo/Android/ABI, procesadores, heap, duración y tamaño de entrada, tiempos STFT/ONNX/ISTFT por fragmento, totales, memoria y duración del procesamiento.
+- [x] Registrar errores ocurridos dentro del procesamiento de fragmentos y escribir métricas a medida que avanzan los fragmentos.
+- [x] Mostrar tiempo transcurrido y estimación restante en el mensaje de progreso que recibe la interfaz durante la separación ONNX.
+- [ ] Compilar y validar en GitHub Actions; comprobar que el informe se genera correctamente, que sus líneas se separan correctamente y que el progreso/ETA no rompe la UI.
+- [ ] Probar en dispositivo real con un audio de 20–30 s y otro de varios minutos; revisar el TXT para decidir la optimización de rendimiento.
+- [ ] Integrar una acción visible de “Diagnóstico / Compartir informe” en la pantalla de Karaoke; de momento el informe se crea como archivo lateral junto al destino de exportación, no se añadió todavía un botón de compartir.
+
 ## Estado actual verificado
 
 - [x] Se creó este archivo de seguimiento en `remejora-karaoke`, para que acompañe la rama de trabajo.
