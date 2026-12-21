@@ -54,6 +54,22 @@ class TurboHttpDownloaderTest {
     }
 
     @Test
+    fun rejectsResumptionWindowsWithGapsOverlapsOrInvalidProgress() {
+        val valid = TurboHttpDownloader.computeByteWindows(100L, 4)
+        assertTrue(TurboHttpDownloader.isValidByteWindows(valid, 100L))
+
+        val gap = valid.toMutableList().apply { this[1] = this[1].copy(start = this[1].start + 1L) }
+        assertTrue(!TurboHttpDownloader.isValidByteWindows(gap, 100L))
+
+        val overlap = valid.toMutableList().apply { this[1] = this[1].copy(start = this[1].start - 1L) }
+        assertTrue(!TurboHttpDownloader.isValidByteWindows(overlap, 100L))
+
+        val impossibleProgress = valid.toMutableList().apply { this[0].downloaded = this[0].length + 1L }
+        assertTrue(!TurboHttpDownloader.isValidByteWindows(impossibleProgress, 100L))
+        assertTrue(!TurboHttpDownloader.isValidByteWindows(valid, 101L))
+    }
+
+    @Test
     fun byteWindowsSupportFilesLargerThanIntMaxWithoutLosingCoverage() {
         val totalBytes = 5L * 1024L * 1024L * 1024L
         val windows = TurboHttpDownloader.computeByteWindows(totalBytes, 4)
