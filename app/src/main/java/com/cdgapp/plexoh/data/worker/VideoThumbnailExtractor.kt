@@ -420,7 +420,7 @@ object VideoThumbnailExtractor {
             }
             val child = process.start()
             child.inputStream.bufferedReader().use { it.readText() }
-            child.waitFor() == 0 && thumbFile.isFile && thumbFile.length() > 0L
+            child.waitFor() == 0 && isValidJpegThumbnail(thumbFile)
         }.getOrDefault(false)
 
         return try {
