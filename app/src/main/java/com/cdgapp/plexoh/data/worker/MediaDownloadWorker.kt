@@ -629,7 +629,7 @@ class MediaDownloadWorker @AssistedInject constructor(
         private val BULK_INDEX_TITLE_REGEX = Regex("""^.+\s+#\d+$""")
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif")
         private val AUDIO_EXTENSIONS = setOf(
-            "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "aiff", "alac", "ape", "amr", "3gp"
+            "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "aiff", "alac", "ape", "amr"
         )
         const val STATUS_QUEUED = "QUEUED"
         const val STATUS_DOWNLOADING = "DOWNLOADING"
