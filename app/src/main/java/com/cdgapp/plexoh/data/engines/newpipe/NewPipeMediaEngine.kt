@@ -545,7 +545,7 @@ class NewPipeMediaEngine @Inject constructor(
                             continuation = HubContinuation(
                                 page = null,
                                 ytDlpSearchQuery = "#shorts",
-                                ytDlpOffset = mappedItems.size
+                                ytDlpOffset = 0
                             )
                         }
                     }

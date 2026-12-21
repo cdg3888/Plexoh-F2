@@ -42,6 +42,7 @@
 - [ ] Localizar e integrar/verificar `fetchRelatedRecommendations(...)` donde corresponda.
 - [ ] Auditar e implementar `preload(...)` real para reducir espera sin consumo excesivo de memoria/red.
 - [ ] Resolver paginación que se detiene en 60 elementos: páginas adicionales, deduplicación, posición y errores/reintentos.
+  - Segundo hallazgo: la primera página híbrida (web/InnerTube) inicializaba el offset del fallback yt-dlp con el número de elementos híbridos. Como ambas fuentes no garantizan el mismo orden ni los mismos IDs, ese offset podía saltarse Shorts del resultado yt-dlp. El cursor ahora comienza en 0; la deduplicación del ViewModel evita añadir URLs ya presentes. Falta validar en CI y probar la paginación completa.
   - Hallazgo de auditoría: la ruta alternativa yt-dlp limitaba explícitamente la recuperación a 60 resultados. Se amplió a 300 como límite de seguridad; todavía falta validar paginación/deduplicación en CI y revisar una estrategia de páginas que no vuelva a recuperar todos los resultados anteriores.
 - [ ] Revisar feed/estado al cambiar de pantalla, volver atrás, rotar, reanudar y cerrar.
 - [ ] Revisar `YouTubeHubMiniBar`: progreso, botón Siguiente, visibilidad y sincronización.
@@ -152,3 +153,5 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Se confirmó que `NewPipeMediaEngine.fetchYouTubeHubCategory()` limitaba el fallback de Shorts basado en yt-dlp a 60 resultados. Se amplió el tope a 300, manteniendo un límite explícito de seguridad; la tarea de paginación sigue abierta hasta validar el comportamiento y deduplicación en CI.
 - La revisión detectó que todavía no hay pruebas unitarias dedicadas a `NewPipeMediaEngine`, `ShortsViewModel` ni `YouTubeHubPlaybackManager`; añadir cobertura de paginación, precarga y ciclo de vida sigue pendiente.
 - No se tocó `main`, no se creó ninguna rama nueva y no se fusionó ni publicó nada.
+
+- Corrección adicional de paginación Shorts: el cursor de yt-dlp comienza en offset 0 cuando la primera página procede del fallback híbrido, evitando asumir que ambos proveedores devuelven los mismos elementos/orden. Commit pendiente de validación por CI.
