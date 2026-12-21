@@ -2530,7 +2530,7 @@ private data class CachedSearch(
 
 internal object ShortsPaginationPolicy {
     private val youtubeVideoIdRegex = Regex(
-        """(?:youtube\\.com/(?:shorts/|watch\\?(?:[^#]*&)?v=)|youtu\\.be/)([A-Za-z0-9_-]{11})""",
+        """(?:youtube\.com/(?:shorts/|watch\?(?:[^#]*&)?v=)|youtu\.be/)([A-Za-z0-9_-]{11})""",
         RegexOption.IGNORE_CASE
     )
 
