@@ -279,7 +279,13 @@ class OnnxStemSeparatorEngine @Inject constructor(
                                 ?: error("El modelo no expone un tensor de salida válido")
                             val inputShape = inputTensorInfo.shape
                             val outputShape = outputTensorInfo.shape
-                            require(inputShape.size == 4 && inputShape[0] == 1L && inputShape[1] == 4L) {
+                            require(
+                                inputShape.size == 4 &&
+                                    (inputShape[0] == -1L || inputShape[0] == 1L) &&
+                                    inputShape[1] == 4L &&
+                                    inputShape[2] > 0L &&
+                                    inputShape[3] > 0L
+                            ) {
                                 "Forma de entrada MDX incompatible: ${inputShape.contentToString()}"
                             }
                             val modelDimF = inputShape[2].toInt()
@@ -303,7 +309,13 @@ class OnnxStemSeparatorEngine @Inject constructor(
                                 "El modelo descargado no coincide con el perfil ${profile.name}: " +
                                     "dim_f=$modelDimF dim_t=$modelDimT"
                             }
-                            require(outputShape.contentEquals(inputShape)) {
+                            require(
+                                outputShape.size == 4 &&
+                                    (outputShape[0] == -1L || outputShape[0] == 1L) &&
+                                    outputShape[1] == 4L &&
+                                    outputShape[2] == modelDimF.toLong() &&
+                                    outputShape[3] == modelDimT.toLong()
+                            ) {
                                 "Forma de salida MDX incompatible: ${outputShape.contentToString()}"
                             }
                             Log.i(TAG, "Modelo validado: perfil=${profile.name}, archivo=${profile.modelFileName}, " +
