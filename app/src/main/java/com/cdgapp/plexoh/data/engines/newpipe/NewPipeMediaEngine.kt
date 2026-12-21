@@ -484,14 +484,15 @@ class NewPipeMediaEngine @Inject constructor(
                 // Un cursor híbrido conserva y avanza ambos proveedores por separado.
                 var newPipeItems: List<ShortVideoItem> = emptyList()
                 var newPipeContinuation: HubContinuation? = null
-                if (state.page != null) {
+                val newPipePage = state.page
+                if (newPipePage != null) {
                     val resultPage = when {
-                        state.kioskId != null -> KioskInfo.getMoreItems(service, state.kioskId, state.page)
+                        state.kioskId != null -> KioskInfo.getMoreItems(service, state.kioskId, newPipePage)
                         state.channelTabHandler != null -> ChannelTabInfo.getMoreItems(
-                            service, state.channelTabHandler, state.page
+                            service, state.channelTabHandler, newPipePage
                         )
                         else -> SearchInfo.getMoreItems(
-                            service, requireNotNull(state.searchHandler), state.page
+                            service, requireNotNull(state.searchHandler), newPipePage
                         )
                     }
                     newPipeItems = mapHubItems(
