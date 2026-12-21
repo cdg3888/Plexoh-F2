@@ -19,6 +19,15 @@ object VideoThumbnailExtractor {
     private const val DARK_PIXEL_LUMA_THRESHOLD = 24.0
     private const val DARK_RATIO_THRESHOLD = 0.94
 
+    fun audioThumbnailsDir(context: Context): File =
+        File(context.filesDir, "thumbnails/audio").apply { mkdirs() }
+
+    fun videoThumbnailsDir(context: Context): File =
+        File(context.filesDir, "thumbnails/video").apply { mkdirs() }
+
+    fun imageThumbnailsDir(context: Context): File =
+        File(context.filesDir, "thumbnails/images").apply { mkdirs() }
+
     fun isFrameMostlyBlack(bitmap: Bitmap): Boolean {
         val width = bitmap.width
         val height = bitmap.height
