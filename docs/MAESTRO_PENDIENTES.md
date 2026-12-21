@@ -56,18 +56,22 @@
 
 ## C. Karaoke — calidad, rendimiento y memoria en dispositivo real
 
-- [ ] Mantener pendiente la prueba manual del segundo audio del usuario antes de modificar de nuevo el algoritmo de separación.
+- [x] El usuario completó la prueba del segundo audio (~3 minutos): la eliminación de voz fue excelente, pero el trabajo avanzó solo del 25–28% durante unos 30 minutos y terminó interrumpido por falta de memoria. La calidad de separación debe preservarse; el foco inmediato es reducir el pico de RAM y medir el coste de cada etapa.
 - [ ] Investigar el cierre por falta de memoria después de descargar el modelo IA y comenzar el trabajo; se observó «Proceso de Karaoke interrumpido».
 - [ ] Trazar el ciclo del modelo ONNX: carga, inferencia, buffers/tensores, resultados, cancelación y liberación.
-- [ ] Buscar copias innecesarias y picos de memoria; medir antes de cambiar arquitectura.
+- [x] Auditoría inicial: `MdxNetAudioProcessor` mantenía una copia completa adicional de la salida ONNX (`outArray`, ~12 MiB) antes de copiarla a los cuatro planos reutilizables. Se eliminó esa copia y ahora se lee directamente en los planos; se valida que la salida tenga suficientes valores. Commit `26da01db2d7a72f42b44a4868c4f3e67fa22480f`. Pendiente CI y prueba real.
+- [ ] Instrumentar duración y memoria disponible antes/después de crear la sesión ONNX y por fragmento, sin registrar datos privados del audio.
+- [ ] Determinar si la lentitud está dominada por creación/carga de sesión, inferencia ONNX o FFT/STFT/ISTFT; no cambiar parámetros de audio ni el modelo hasta tener medidas.
+- [ ] Revisar el manejo de `OutOfMemoryError`: evitar tratarlo como un fallo ONNX recuperable y continuar con fallback pesado en un proceso con memoria agotada.
+- [ ] Buscar más copias innecesarias y picos de memoria; medir antes de cambiar arquitectura.
 - [ ] Verificar liberación de sesiones, tensores, streams, archivos temporales y recursos nativos en éxito/error/cancelación.
 - [ ] Revisar concurrencia y tamaño de fragmentos para dispositivos con RAM limitada.
 - [ ] Mejorar estado/notificación ante cancelación o fallo, sin confundirlo con éxito.
 - [ ] Probar en teléfono Android real de recursos limitados; los tests unitarios no sustituyen esta prueba.
 - [ ] Añadir pruebas de cancelación, limpieza y errores de memoria cuando puedan simularse.
-- [ ] **Tarea posterior solicitada:** acelerar significativamente la separación de stems/karaoke conservando la eliminación de voz, la calidad y la ausencia de artefactos.
+- [ ] Acelerar significativamente la separación de stems/karaoke conservando la eliminación de voz, la calidad y la ausencia de artefactos; priorizar el audio de 3 minutos y no degradar el resultado excelente obtenido en clips cortos.
 - [ ] **Tarea posterior solicitada:** mostrar en la interfaz el tiempo transcurrido desde el inicio y una estimación del tiempo restante.
-- [ ] No comenzar la optimización de rendimiento hasta que el usuario termine la prueba del segundo audio, salvo nueva instrucción explícita.
+- [x] La condición de esperar la prueba del segundo audio quedó satisfecha el 2026-12-21; ya se puede optimizar rendimiento/memoria con la calidad como criterio de aceptación.
 
 ## D. WorkManager y pruebas
 
