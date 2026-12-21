@@ -295,3 +295,13 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - `KaraokeStudioWorker` ahora publica una instantánea del diagnóstico en `Descargas/Plexoh/Diagnosticos/diagnostico_karaoke.txt` al primer progreso y luego como máximo cada 30 segundos durante la separación; conserva la publicación al finalizar y ante errores críticos.
 - Esto mejora la disponibilidad del informe, no acelera por sí mismo la separación. La publicación real y el comportamiento en Android siguen pendientes de validación física tras instalar el APK nuevo.
 - Commit de código: `11fb6567e60bf3caaf9b99f563c67e6aa02630ef`. No se modificó el modelo ONNX ni los parámetros de separación.
+
+### Resultado del diagnóstico físico Karaoke — 2026-12-21
+- Informe aportado desde Samsung SM-A750G, Android 10, ABI arm64-v8a, 8 procesadores visibles, heap máximo JVM 512 MiB.
+- Audio de 20,256 s: procesamiento completo en 436.707 ms (7 min 16,7 s), seis fragmentos; factor de tiempo real 0,0464x, equivalente a unas 21,6 veces más lento que tiempo real.
+- Acumulados: STFT 2.945 ms (0,67 %), ONNX 429.846 ms (98,43 %), ISTFT 2.879 ms (0,66 %). La inferencia ONNX es inequívocamente el cuello de botella; optimizar primero STFT/ISTFT no resolverá el problema principal.
+- Cada inferencia ONNX tardó aproximadamente 68,6–76,9 s por fragmento. Heap libre reportado: 11 MiB con heap total 146 MiB (máximo 512 MiB); esto justifica vigilar memoria, pero no prueba por sí solo que haya ocurrido OOM.
+- Resultado funcional: `RESULTADO=OK`, salida de 3.573.156 bytes y duración procesada de 20,256 s. El informe no mide calidad perceptual ni demuestra ausencia de artefactos.
+- Próxima investigación: medir/registrar configuración real de ONNX (número de hilos, optimización y proveedores disponibles) y comparar una variante controlada de concurrencia CPU sin cambiar modelo, formato, ventanas, solapamiento ni parámetros de separación. No activar NNAPI ni sustituir el modelo sin prueba comparativa de calidad y rendimiento.
+- Validación de CI del código de publicación periódica del diagnóstico: ejecución #50874935017 completada con éxito; pruebas JVM, Robolectric, Lint/análisis estático y APK Debug aprobados; Release omitido intencionalmente. https://github.com/cdg3888/Plexoh-F2/actions/runs/50874935017
+- Pendiente: instalar el APK de esa ejecución si la prueba física se hizo con una versión anterior. No pedir más audios de prueba hasta tener una hipótesis de optimización verificable.
