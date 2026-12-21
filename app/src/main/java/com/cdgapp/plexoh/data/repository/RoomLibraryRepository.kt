@@ -827,10 +827,12 @@ class RoomLibraryRepository @Inject constructor(
                     currentThumbClean.startsWith(context.cacheDir.absolutePath + File.separator)
                 val invalidLocalThumb = !currentThumbClean.isNullOrBlank() && !isRemoteThumb &&
                     !VideoThumbnailExtractor.isImageFileReadable(currentThumbClean)
+                val isLegacySharedThumb = !currentThumbClean.isNullOrBlank() &&
+                    File(currentThumbClean).parentFile?.absolutePath == thumbsDir.absolutePath
                 val needsRegen = if (!onlyMissingOrBlack) {
                     true
                 } else {
-                    currentThumbClean.isNullOrBlank() ||
+                    currentThumbClean.isNullOrBlank() || isLegacySharedThumb ||
                         (!isRemoteThumb && (isVolatileCacheThumb || invalidLocalThumb)) ||
                         (category == MediaCategory.VIDEO && !isRemoteThumb &&
                             VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumbClean))
