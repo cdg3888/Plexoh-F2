@@ -178,7 +178,13 @@ class MdxNetAudioProcessor(
                 var remainingBytes = (header.dataSize - carrySamples.toLong() * bytesPerFrame).coerceAtLeast(0L)
 
                 while (carrySamples > 0) {
-                    if (shouldStop()) throw CancellationException("Procesamiento ONNX cancelado")
+                    if (shouldStop()) {
+                        writeDiagnostic(
+                            "RESULTADO=CANCELADO procesadas=$processedSamples/$totalSamples " +
+                                "transcurridoMs=${SystemClock.elapsedRealtime() - startedAt}\n"
+                        )
+                        throw CancellationException("Procesamiento ONNX cancelado")
+                    }
 
                     val newSamples = if (remainingBytes > 0L) {
                         val readCount = readPcmSamples(
