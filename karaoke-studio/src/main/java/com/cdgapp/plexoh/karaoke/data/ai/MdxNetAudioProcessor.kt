@@ -244,8 +244,12 @@ class MdxNetAudioProcessor(
     }
 
     private fun processChunkStereo(chunkLeft: FloatArray, chunkRight: FloatArray) {
+        // Separate CPU timings so device logs reveal whether the bottleneck is
+        // our Kotlin STFT/ISTFT implementation or ONNX model inference.
+        val stftStartedAt = SystemClock.elapsedRealtime()
         computeStft(chunkLeft, stftRealL, stftImagL)
         computeStft(chunkRight, stftRealR, stftImagR)
+        val stftMs = SystemClock.elapsedRealtime() - stftStartedAt
 
         val planeSize = DIM_F * DIM_T
         tensorData.fill(0f)
@@ -268,6 +272,7 @@ class MdxNetAudioProcessor(
         val shape = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
         val floatBuffer = FloatBuffer.wrap(tensorData)
 
+        val inferenceStartedAt = SystemClock.elapsedRealtime()
         OnnxTensor.createTensor(env, floatBuffer, shape).use { inputTensor ->
             val inputs = mapOf(session.inputNames.iterator().next() to inputTensor)
             session.run(inputs).use { result ->
@@ -288,9 +293,13 @@ class MdxNetAudioProcessor(
             }
         }
 
+        val inferenceMs = SystemClock.elapsedRealtime() - inferenceStartedAt
         if (shouldStop()) throw CancellationException("Procesamiento ONNX cancelado")
+        val istftStartedAt = SystemClock.elapsedRealtime()
         computeIstft(outRealL, outImagL, chunkResL)
         computeIstft(outRealR, outImagR, chunkResR)
+        val istftMs = SystemClock.elapsedRealtime() - istftStartedAt
+        Log.i(TAG, "Perfil chunk: STFT=${stftMs}ms, ONNX=${inferenceMs}ms, ISTFT=${istftMs}ms")
     }
 
     private fun computeStft(samples: FloatArray, outReal: FloatArray, outImag: FloatArray) {
