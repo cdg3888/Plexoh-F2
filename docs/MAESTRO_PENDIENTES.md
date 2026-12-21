@@ -35,6 +35,9 @@
 - [x] Revisar el workflow de firma: el keystore temporal se limpia con un paso `if: always()`. Se endureció la verificación para que la ausencia de `apksigner` sea un error fatal, no una advertencia que permita subir un APK sin validar; commit `abe43dc849a6308330ba8a73f04f2aafc6969409`. Pendiente confirmar el nuevo workflow en CI.
 - [ ] Revisar workflows de cancelación/limpieza y sus errores; no ejecutar acciones destructivas automáticamente.
 
+
+- [x] Se retiró `3gp` de la clasificación por extensión en el escáner y en la importación local; se priorizan los formatos usados por el usuario (MP4 y HLS/M3U8) sin tocar el soporte de códecs. Commits [`4ff8354`](https://github.com/cdg3888/Plexoh-F2/commit/4ff83544a30fadbde646fbcf5056866e16b4052b) y [`3934800`](https://github.com/cdg3888/Plexoh-F2/commit/3934800e977bff2a22b875335e538e9b28428079). Pendiente validar con CI.
+
 ## B. YouTube Hub y Shorts
 
 - [ ] Auditar inicialización de yt-dlp, versiones/componentes, caché y resolución de URLs para explicar la carga lenta.
