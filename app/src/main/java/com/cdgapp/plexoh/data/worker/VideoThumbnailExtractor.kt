@@ -101,6 +101,13 @@ object VideoThumbnailExtractor {
         }
     }
 
+
+    /** Returns true only when a generated thumbnail path is inside the managed thumbnail tree. */
+    fun isThumbnailWithinRoot(candidate: File, root: File): Boolean = runCatching {
+        val rootPath = root.canonicalPath.trimEnd(File.separatorChar) + File.separator
+        candidate.canonicalPath.startsWith(rootPath)
+    }.getOrDefault(false)
+
     fun sha256(input: String): String {
         return runCatching {
             val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray())

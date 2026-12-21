@@ -628,7 +628,7 @@ class RoomLibraryRepository @Inject constructor(
                 evictThumbnailCache(context.imageLoader, currentThumb)
                 runCatching {
                     val oldFile = File(currentThumb)
-                    if (oldFile.isFile && oldFile.parentFile == thumbsDir) oldFile.delete()
+                    if (oldFile.isFile && VideoThumbnailExtractor.isThumbnailWithinRoot(oldFile, thumbsDir)) oldFile.delete()
                 }
             }
             evictThumbnailCache(context.imageLoader, newThumb)
@@ -866,7 +866,7 @@ class RoomLibraryRepository @Inject constructor(
                         evictThumbnailCache(imageLoader, currentThumbClean)
                         runCatching {
                             val oldFile = File(currentThumbClean)
-                            if (oldFile.isFile && oldFile.parentFile == thumbsDir) {
+                            if (oldFile.isFile && VideoThumbnailExtractor.isThumbnailWithinRoot(oldFile, thumbsDir)) {
                                 oldFile.delete()
                             }
                         }
@@ -978,7 +978,7 @@ class RoomLibraryRepository @Inject constructor(
                     evictThumbnailCache(imageLoader, oldThumb)
                     runCatching {
                         val oldThumbFile = File(oldThumb)
-                        if (oldThumbFile.isFile && oldThumbFile.parentFile == thumbsDir) {
+                        if (oldThumbFile.isFile && VideoThumbnailExtractor.isThumbnailWithinRoot(oldThumbFile, thumbsDir)) {
                             oldThumbFile.delete()
                         }
                     }

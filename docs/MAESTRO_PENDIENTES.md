@@ -197,3 +197,12 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Hallazgo para auditoría siguiente: el escáner de archivos locales no incluye `m3u8` en `VIDEO_EXTENSIONS`. No debe agregarse automáticamente sin distinguir una playlist HLS de un archivo multimedia local; hay que revisar por separado la resolución y reproducción de URLs HLS/M3U8 y evitar tratar segmentos como vídeos independientes.
 - [ ] No se verificó la presentación visual en dispositivo físico; CI verde no prueba que las miniaturas se vean correctas ni que AV1/VP9/H.264 funcionen en todos los dispositivos.
 - No se fusionó PR #2, no se publicó Release y no se modificó `main`.
+
+
+### Auditoría de miniaturas — corrección de limpieza de archivos antiguos (2026-12-21)
+
+- [x] Hallazgo confirmado: la reparación y regeneración comparaban `oldFile.parentFile == thumbnailsDir`. Desde que las miniaturas se separaron en `thumbnails/audio`, `thumbnails/video` y `thumbnails/images`, esa condición no detectaba los archivos dentro de subdirectorios y podía dejar miniaturas antiguas huérfanas tras reemplazarlas.
+- [x] Se centralizó una comprobación de contención por ruta canónica (`isThumbnailWithinRoot`) y se aplicó a los puntos de reemplazo/eliminación de miniaturas generadas. La comprobación limita el borrado al árbol administrado de miniaturas y acepta tanto rutas antiguas en la raíz como rutas actuales anidadas.
+- [x] Se añadieron pruebas Robolectric para verificar que los directorios audio/vídeo/imágenes permanecen separados y que la comprobación acepta rutas anidadas dentro de la raíz, pero rechaza rutas externas y la propia raíz.
+- [ ] Ejecutar Debug Test y revisar los resultados de unit tests, Robolectric, Lint y APK Debug arm64-v8a. Hasta que termine CI, los nuevos tests y el cambio de limpieza no se consideran validados.
+- [ ] Sigue pendiente una prueba funcional en teléfono físico con varias pistas de audio con/sin portada y vídeos MP4, incluyendo regeneración y limpieza; no afirmar validación visual solo por CI.
