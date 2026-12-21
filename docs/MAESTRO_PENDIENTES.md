@@ -245,3 +245,6 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Commits: `0a9098d2`, `328f75d5`, `77aba053`, `6c444cc8`.
 - **Validación pendiente:** no hay ejecución Actions confirmada para estos commits. Mantener pendientes las pruebas de reanudación, respuestas parciales, cancelación, temporales y concurrencia hasta CI.
 - Siguiente punto de auditoría del downloader: validar estrictamente el archivo de metadatos de reanudación (límites/índices/cobertura de ventanas) antes de reutilizarlo; no confiar solo en que el JSON se pueda parsear.
+
+- Continuación de auditoría del downloader: `loadOrInitWindows()` antes aceptaba metadatos JSON parseables sin verificar que las ventanas fueran contiguas, cubrieran exactamente el archivo o tuvieran contadores `downloaded` válidos. Ahora valida índices, límites, continuidad, cobertura completa y progreso dentro de cada ventana; metadatos inválidos hacen que se reconstruyan las ventanas en vez de confiar en el estado corrupto.
+- Se añadieron pruebas para huecos, solapamientos, progreso imposible y total distinto. Commits: `d4b0aba9` y `7ba4641c`. Validación por CI aún pendiente; no afirmar que la suite pase hasta obtener una ejecución completada.
