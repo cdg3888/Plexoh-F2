@@ -237,3 +237,11 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - En `VideoThumbnailExtractor.kt`, el fallback FFmpeg ahora valida firma JPEG, dimensiones y decodificación antes de aceptar la ruta; commit `eb2907cd`. Se añadió una prueba para rechazar JPEG truncado con firma SOI/EOI; commit `e34d158c`.
 - **Validación pendiente:** no se encontró una ejecución de Actions asociada a los commits creados mediante el conector; la ejecución #85 fue cancelada antes de validar el cambio FFmpeg. No marcar estas pruebas como aprobadas hasta disponer de una ejecución no cancelada.
 - **Prueba de dispositivo pendiente:** verificar reproducción real de una playlist HLS con sus segmentos accesibles; clasificarla como `VIDEO/HLS` no demuestra por sí solo que todos los casos de reproducción local funcionen.
+
+### Auditoría Turbo HTTP Downloader — 2026-12-21 (rango grande y fallback)
+- Hallazgo: la comprobación de capacidad restante de cada segmento convertía bytes restantes a `Int`; en rangos de más de 2 GiB esa conversión podía desbordarse y rechazar segmentos válidos. Se reemplazó por una comparación `Long` sin conversión.
+- Hallazgo: el fallback de descarga paralela capturaba `Throwable`, lo que incluía errores fatales de la JVM como `OutOfMemoryError`. Ahora captura `Exception`; las cancelaciones siguen propagándose por su captura explícita anterior.
+- Se añadió prueba de cobertura de ventanas para un archivo de 5 GiB. Esto verifica particionado/cobertura, pero no sustituye una transferencia real de varios GiB.
+- Commits: `0a9098d2`, `328f75d5`, `77aba053`, `6c444cc8`.
+- **Validación pendiente:** no hay ejecución Actions confirmada para estos commits. Mantener pendientes las pruebas de reanudación, respuestas parciales, cancelación, temporales y concurrencia hasta CI.
+- Siguiente punto de auditoría del downloader: validar estrictamente el archivo de metadatos de reanudación (límites/índices/cobertura de ventanas) antes de reutilizarlo; no confiar solo en que el JSON se pueda parsear.
