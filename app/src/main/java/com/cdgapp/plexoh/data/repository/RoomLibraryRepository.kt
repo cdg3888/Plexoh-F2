@@ -207,7 +207,7 @@ class RoomLibraryRepository @Inject constructor(
             val category = when {
                 resolvedMime.startsWith("audio/") || resolvedExt in AUDIO_EXTENSIONS -> "MUSIC"
                 resolvedMime.startsWith("image/") || resolvedExt in IMAGE_EXTENSIONS -> "IMAGE"
-                resolvedMime.startsWith("video/") || resolvedExt in setOf("mp4", "mkv", "webm", "avi", "mov", "flv", "m3u8") -> "VIDEO"
+                resolvedMime.startsWith("video/") || resolvedExt in setOf("mp4", "mkv", "webm", "avi", "mov", "flv") || PlexohDownloadsFolderScanner.isHlsPlaylist(resolvedExt) -> "VIDEO"
                 else -> "OTHERS"
             }
             val id = UUID.randomUUID().toString()
@@ -225,7 +225,7 @@ class RoomLibraryRepository @Inject constructor(
                 format = resolvedExt,
                 resolution = when {
                     category == "IMAGE" -> "IMG"
-                    resolvedExt == "m3u8" -> "HLS"
+                    PlexohDownloadsFolderScanner.isHlsPlaylist(resolvedExt) -> "HLS"
                     else -> resolvedExt.uppercase(Locale.US)
                 },
                 sizeBytes = bytes.size.toLong(),
