@@ -207,7 +207,7 @@ class RoomLibraryRepository @Inject constructor(
             val category = when {
                 resolvedMime.startsWith("audio/") || resolvedExt in AUDIO_EXTENSIONS -> "MUSIC"
                 resolvedMime.startsWith("image/") || resolvedExt in IMAGE_EXTENSIONS -> "IMAGE"
-                resolvedMime.startsWith("video/") || resolvedExt in setOf("mp4", "mkv", "webm", "avi", "mov", "flv", "3gp") -> "VIDEO"
+                resolvedMime.startsWith("video/") || resolvedExt in setOf("mp4", "mkv", "webm", "avi", "mov", "flv") -> "VIDEO"
                 else -> "OTHERS"
             }
             val id = UUID.randomUUID().toString()
