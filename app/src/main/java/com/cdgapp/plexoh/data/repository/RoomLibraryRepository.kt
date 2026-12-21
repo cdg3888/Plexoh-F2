@@ -592,8 +592,17 @@ class RoomLibraryRepository @Inject constructor(
         if (category != "MUSIC" && category != "AUDIO" && category != "VIDEO") return
 
         val currentThumb = entity.thumbnailPath?.trim()?.removePrefix("file://")
+        val isRemoteThumb = currentThumb?.startsWith("http://", true) == true ||
+            currentThumb?.startsWith("https://", true) == true ||
+            currentThumb?.startsWith("content://", true) == true
+        val isVolatileCacheThumb = !currentThumb.isNullOrBlank() &&
+            currentThumb.startsWith(context.cacheDir.absolutePath + File.separator)
+        val invalidLocalThumb = !currentThumb.isNullOrBlank() && !isRemoteThumb &&
+            !VideoThumbnailExtractor.isImageFileReadable(currentThumb)
         val needsThumbnail = currentThumb.isNullOrBlank() ||
-            (category == "VIDEO" && VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumb))
+            (!isRemoteThumb && (isVolatileCacheThumb || invalidLocalThumb)) ||
+            (category == "VIDEO" && !isRemoteThumb &&
+                VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumb))
         if (!needsThumbnail) return
 
         val newThumb = when (category) {
@@ -665,7 +674,7 @@ class RoomLibraryRepository @Inject constructor(
                 )
             }
 
-            val thumbsDir = File(context.cacheDir, "thumbnails").apply { mkdirs() }
+            val thumbsDir = File(context.filesDir, "thumbnails").apply { mkdirs() }
             val toUpsert = mutableListOf<DownloadItemEntity>()
             var newlyImportedCount = 0
 
@@ -790,7 +799,7 @@ class RoomLibraryRepository @Inject constructor(
     override suspend fun regenerateThumbnails(onlyMissingOrBlack: Boolean): ThumbnailRegenerationResult =
         withContext(Dispatchers.IO) {
             val completed = downloadDao.getCompletedDownloadsSnapshot()
-            val thumbsDir = File(context.cacheDir, "thumbnails").apply { mkdirs() }
+            val thumbsDir = File(context.filesDir, "thumbnails").apply { mkdirs() }
             val imageLoader = context.imageLoader
 
             var scannedCount = 0
@@ -811,11 +820,19 @@ class RoomLibraryRepository @Inject constructor(
 
                 scannedCount++
                 val currentThumbClean = entity.thumbnailPath?.trim()?.removePrefix("file://")
+                val isRemoteThumb = currentThumbClean?.startsWith("http://", true) == true ||
+                    currentThumbClean?.startsWith("https://", true) == true ||
+                    currentThumbClean?.startsWith("content://", true) == true
+                val isVolatileCacheThumb = !currentThumbClean.isNullOrBlank() &&
+                    currentThumbClean.startsWith(context.cacheDir.absolutePath + File.separator)
+                val invalidLocalThumb = !currentThumbClean.isNullOrBlank() && !isRemoteThumb &&
+                    !VideoThumbnailExtractor.isImageFileReadable(currentThumbClean)
                 val needsRegen = if (!onlyMissingOrBlack) {
                     true
                 } else {
                     currentThumbClean.isNullOrBlank() ||
-                        (category == MediaCategory.VIDEO &&
+                        (!isRemoteThumb && (isVolatileCacheThumb || invalidLocalThumb)) ||
+                        (category == MediaCategory.VIDEO && !isRemoteThumb &&
                             VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumbClean))
                 }
 
@@ -915,7 +932,7 @@ class RoomLibraryRepository @Inject constructor(
                 UUID.randomUUID().toString()
             }
 
-            val thumbsDir = File(context.cacheDir, "thumbnails").apply { mkdirs() }
+            val thumbsDir = File(context.filesDir, "thumbnails").apply { mkdirs() }
             val newThumbPath = if (targetCategory == "VIDEO") {
                 val (_, extractedThumb) = VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                     context = context,
