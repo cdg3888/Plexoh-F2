@@ -609,13 +609,13 @@ class RoomLibraryRepository @Inject constructor(
             "MUSIC", "AUDIO" -> VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
                 context = context,
                 audioPathOrUri = discoveredPath,
-                thumbsDir = thumbsDir,
+                thumbsDir = VideoThumbnailExtractor.audioThumbnailsDir(context),
                 outputBaseName = entity.id
             )
             "VIDEO" -> VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                 context = context,
                 videoPathOrUri = discoveredPath,
-                thumbsDir = thumbsDir,
+                thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(context),
                 outputBaseName = entity.id,
                 versionSuffix = "_rescan_${System.currentTimeMillis()}"
             ).second
@@ -846,13 +846,13 @@ class RoomLibraryRepository @Inject constructor(
                     MediaCategory.AUDIO -> VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
                         context = context,
                         audioPathOrUri = localPath,
-                        thumbsDir = thumbsDir,
+                        thumbsDir = VideoThumbnailExtractor.audioThumbnailsDir(context),
                         outputBaseName = entity.id
                     )
                     MediaCategory.VIDEO -> VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                         context = context,
                         videoPathOrUri = localPath,
-                        thumbsDir = thumbsDir,
+                        thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(context),
                         outputBaseName = entity.id,
                         versionSuffix = versionSuffix
                     ).second
@@ -879,12 +879,10 @@ class RoomLibraryRepository @Inject constructor(
                 }
             }
 
-            // Clean orphaned thumbnails left in filesDir/thumbnails
-            thumbsDir.listFiles()?.forEach { file ->
-                if (file.isFile && file.absolutePath !in activeOrCompletedThumbs) {
-                    runCatching { file.delete() }
-                }
-            }
+            // Clean orphaned generated thumbnails recursively, preserving every path still referenced by the library.
+            thumbsDir.walkTopDown()
+                .filter { it.isFile && it.absolutePath !in activeOrCompletedThumbs }
+                .forEach { file -> runCatching { file.delete() } }
 
             ThumbnailRegenerationResult(
                 scannedCount = scannedCount,
@@ -937,7 +935,7 @@ class RoomLibraryRepository @Inject constructor(
                 val (_, extractedThumb) = VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                     context = context,
                     videoPathOrUri = trimmedTempFile.absolutePath,
-                    thumbsDir = thumbsDir,
+                    thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(context),
                     outputBaseName = targetEntityId,
                     versionSuffix = "_t${System.currentTimeMillis()}"
                 )
@@ -952,7 +950,7 @@ class RoomLibraryRepository @Inject constructor(
                 VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                     context = context,
                     videoPathOrUri = trimmedTempFile.absolutePath,
-                    thumbsDir = thumbsDir,
+                    thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(context),
                     outputBaseName = targetEntityId,
                     versionSuffix = "_d${System.currentTimeMillis()}"
                 ).first
