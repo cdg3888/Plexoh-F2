@@ -2,6 +2,8 @@ package com.cdgapp.plexoh.data.worker
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -31,6 +33,40 @@ class VideoThumbnailExtractorTest {
         assertTrue(audio.name == "audio")
         assertTrue(video.name == "video")
         assertTrue(images.name == "images")
+    }
+
+    @Test
+    fun jpegThumbnailWriterProducesDecodableImageBeforeAcceptingPath() {
+        val output = File(context.cacheDir, "thumbnail-valid-" + System.nanoTime() + ".jpg")
+        val bitmap = Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(35, 120, 210))
+        }
+
+        try {
+            assertTrue(VideoThumbnailExtractor.writeJpegThumbnail(bitmap, output, 82))
+            assertTrue(output.isFile)
+            assertTrue(output.length() > 0L)
+            assertTrue(VideoThumbnailExtractor.isValidJpegThumbnail(output))
+        } finally {
+            bitmap.recycle()
+            output.delete()
+        }
+    }
+
+    @Test
+    fun jpegThumbnailValidatorRejectsEmptyAndNonImageFiles() {
+        val empty = File(context.cacheDir, "thumbnail-empty.jpg")
+        val invalid = File(context.cacheDir, "thumbnail-invalid.jpg")
+        try {
+            empty.writeBytes(byteArrayOf())
+            invalid.writeText("not a jpeg image")
+
+            assertFalse(VideoThumbnailExtractor.isValidJpegThumbnail(empty))
+            assertFalse(VideoThumbnailExtractor.isValidJpegThumbnail(invalid))
+        } finally {
+            empty.delete()
+            invalid.delete()
+        }
     }
 
     @Test
