@@ -206,3 +206,13 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [x] Se añadieron pruebas Robolectric para verificar que los directorios audio/vídeo/imágenes permanecen separados y que la comprobación acepta rutas anidadas dentro de la raíz, pero rechaza rutas externas y la propia raíz.
 - [ ] Ejecutar Debug Test y revisar los resultados de unit tests, Robolectric, Lint y APK Debug arm64-v8a. Hasta que termine CI, los nuevos tests y el cambio de limpieza no se consideran validados.
 - [ ] Sigue pendiente una prueba funcional en teléfono físico con varias pistas de audio con/sin portada y vídeos MP4, incluyendo regeneración y limpieza; no afirmar validación visual solo por CI.
+
+
+### Miniaturas — validar compresión JPEG y archivo generado (2026-12-21)
+
+- [x] Hallazgo confirmado en `VideoThumbnailExtractor.kt`: las rutas de fotograma de `MediaMetadataRetriever` y fallback `ThumbnailUtils` ignoraban el booleano devuelto por `Bitmap.compress()` y asignaban la ruta sin validar que el JPEG pudiera decodificarse.
+- [x] Se centralizó la escritura JPEG: comprueba el retorno de compresión, vacía/sincroniza el archivo, valida dimensiones y decodificación real de píxeles, y elimina el archivo ante fallo.
+- [x] Se aplicó el mismo escritor validado a portada incrustada de audio, extracción principal de vídeo y fallback `ThumbnailUtils`. FFmpeg ya tenía una comprobación básica de existencia/tamaño; su validación de contenido queda como posible mejora posterior.
+- [x] Se añadieron pruebas Robolectric para JPEG válido y rechazo de archivos vacíos/no-imagen.
+- [ ] Pendiente validar los nuevos tests y el cambio con GitHub Actions; la ejecución anterior tuvo un fallo previo en `:app:checkMobileDebugAarMetadata`, por lo que no se debe atribuir a aserciones de miniaturas sin evidencia.
+- [ ] Pendiente prueba funcional en teléfono físico con MP4 y audios con artwork. No afirmar validación visual por CI únicamente.
