@@ -664,7 +664,10 @@ class NewPipeMediaEngine @Inject constructor(
                                     continuation = HubContinuation(
                                         page = null,
                                         ytDlpSearchQuery = normalizedQuery,
-                                        ytDlpOffset = mappedItems.size
+                                        ytDlpOffset = ShortsPaginationPolicy.initialYtDlpOffset(
+                                            fallbackWasYtDlp = didRunInnerTubeForTopic,
+                                            fallbackItemCount = hybridShorts.size
+                                        )
                                     )
                                 }
                             }
