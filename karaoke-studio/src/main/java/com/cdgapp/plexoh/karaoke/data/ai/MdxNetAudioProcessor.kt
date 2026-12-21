@@ -1,6 +1,7 @@
 package com.cdgapp.plexoh.karaoke.data.ai
 
 import android.os.Build
+import android.os.Debug
 import android.os.SystemClock
 import android.util.Log
 import ai.onnxruntime.OnnxTensor
@@ -74,7 +75,13 @@ class MdxNetAudioProcessor(
     private val stftRealR = FloatArray(DIM_F * stftFrames)
     private val stftImagR = FloatArray(DIM_F * stftFrames)
 
-    private val tensorData = FloatArray(1 * 4 * DIM_F * DIM_T)
+    // Reusable direct buffer avoids keeping the 12 MiB input tensor in the Java heap.
+    // Every tensor element is overwritten before each inference call.
+    private val tensorData = ByteBuffer
+        .allocateDirect(4 * 4 * DIM_F * DIM_T)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+    private var nativeHeapPeakBytes = 0L
     private val outRealL = FloatArray(DIM_F * DIM_T)
     private val outImagL = FloatArray(DIM_F * DIM_T)
     private val outRealR = FloatArray(DIM_F * DIM_T)
@@ -118,6 +125,7 @@ class MdxNetAudioProcessor(
         activeDiagnosticFile = diagnosticFile
         diagnosticTotals.fill(0L)
         diagnosticChunkCount = 0
+        nativeHeapPeakBytes = Debug.getNativeHeapAllocatedSize()
         writeDiagnostic(
             "=== DIAGNOSTICO KARAOKE PLEXOH ===\n" +
                 "InicioEpochMs=${System.currentTimeMillis()}\n" +
@@ -126,6 +134,8 @@ class MdxNetAudioProcessor(
                 "ABI=${Build.SUPPORTED_ABIS.joinToString(",")}\n" +
                 "Procesadores=${Runtime.getRuntime().availableProcessors()}\n" +
                 "HeapMaxMiB=${Runtime.getRuntime().maxMemory() / MIB}\n" +
+                "NativeHeapInicialMiB=${Debug.getNativeHeapAllocatedSize() / MIB}\n" +
+                "NativeHeapSizeInicialMiB=${Debug.getNativeHeapSize() / MIB}\n" +
                 "EntradaBytes=${inputFile.length()}\n" +
                 "Salida=${outputFile.name}\n" +
                 "Modelo=UVR-MDX-NET-Inst_HQ_3 (ONNX)\n" +
@@ -146,7 +156,7 @@ class MdxNetAudioProcessor(
                 "DuracionEntradaSeg=${"%.3f".format(java.util.Locale.US, totalSamples.toDouble() / header.sampleRate.coerceAtLeast(1))}\n"
         )
 
-        val chunkHop = CHUNK_SAMPLES / 2 // 50% overlap
+        val chunkHop = CHUNK_SAMPLES / 2 // Existing 50% overlap; model profile support is added separately
         val chunkLeft = FloatArray(CHUNK_SAMPLES)
         val chunkRight = FloatArray(CHUNK_SAMPLES)
         val prevTailL = FloatArray(chunkHop)
@@ -236,10 +246,12 @@ class MdxNetAudioProcessor(
                         -1L
                     }
                     val freeMiB = runtime.freeMemory() / MIB
+                    nativeHeapPeakBytes = maxOf(nativeHeapPeakBytes, Debug.getNativeHeapAllocatedSize())
                     writeDiagnostic(
                         "CHUNK ${diagnosticChunkCount} muestras=$processedSamples/$totalSamples " +
                             "transcurridoMs=$elapsedMs etaMs=$etaMs heapLibreMiB=$freeMiB " +
-                            "heapTotalMiB=${runtime.totalMemory() / MIB} heapMaxMiB=${runtime.maxMemory() / MIB}\n"
+                            "heapTotalMiB=${runtime.totalMemory() / MIB} heapMaxMiB=${runtime.maxMemory() / MIB} " +
+                            "nativeHeapMiB=${Debug.getNativeHeapAllocatedSize() / MIB}\n"
                     )
                     Log.i(
                         TAG,
@@ -302,7 +314,11 @@ class MdxNetAudioProcessor(
         writeDiagnostic(
             "RESULTADO=OK\nChunks=$diagnosticChunkCount\nTiempoTotalMs=$elapsedMs\n" +
                 "STFTTotalMs=${diagnosticTotals[0]}\nONNXTotalMs=${diagnosticTotals[1]}\n" +
-                "ISTFTTotalMs=${diagnosticTotals[2]}\nSalidaBytes=$totalWrittenBytes\n" +
+                "ISTFTTotalMs=${diagnosticTotals[2]}\n" +
+                "NativeHeapPicoObservadoMiB=${nativeHeapPeakBytes / MIB}\n" +
+                "NativeHeapFinalMiB=${Debug.getNativeHeapAllocatedSize() / MIB}\n" +
+                "NativeHeapSizeFinalMiB=${Debug.getNativeHeapSize() / MIB}\n" +
+                "SalidaBytes=$totalWrittenBytes\n" +
                 "DuracionProcesadaSeg=${"%.3f".format(java.util.Locale.US, processedDurationSec)}\n" +
                 "FactorTiempoReal=${"%.4f".format(java.util.Locale.US, realtimeFactor)}\n"
         )
@@ -318,7 +334,7 @@ class MdxNetAudioProcessor(
         val stftMs = SystemClock.elapsedRealtime() - stftStartedAt
 
         val planeSize = DIM_F * DIM_T
-        tensorData.fill(0f)
+        tensorData.position(0)
 
         val activeFrames = minOf(stftFrames, DIM_T)
         for (f in 0 until DIM_F) {
@@ -327,19 +343,19 @@ class MdxNetAudioProcessor(
             for (t in 0 until activeFrames) {
                 val srcIdx = stftRowOffset + t
                 val dstIdx = tensorRowOffset + t
-                tensorData[0 * planeSize + dstIdx] = stftRealL[srcIdx]
-                tensorData[1 * planeSize + dstIdx] = stftImagL[srcIdx]
-                tensorData[2 * planeSize + dstIdx] = stftRealR[srcIdx]
-                tensorData[3 * planeSize + dstIdx] = stftImagR[srcIdx]
+                tensorData.put(0 * planeSize + dstIdx, stftRealL[srcIdx])
+                tensorData.put(1 * planeSize + dstIdx, stftImagL[srcIdx])
+                tensorData.put(2 * planeSize + dstIdx, stftRealR[srcIdx])
+                tensorData.put(3 * planeSize + dstIdx, stftImagR[srcIdx])
             }
         }
 
         if (shouldStop()) throw CancellationException("Procesamiento ONNX cancelado")
         val shape = longArrayOf(1, 4, DIM_F.toLong(), DIM_T.toLong())
-        val floatBuffer = FloatBuffer.wrap(tensorData)
+        tensorData.position(0)
 
         val inferenceStartedAt = SystemClock.elapsedRealtime()
-        OnnxTensor.createTensor(env, floatBuffer, shape).use { inputTensor ->
+        OnnxTensor.createTensor(env, tensorData, shape).use { inputTensor ->
             val inputs = mapOf(session.inputNames.iterator().next() to inputTensor)
             session.run(inputs).use { result ->
                 val outputTensor = result.get(0) as OnnxTensor
