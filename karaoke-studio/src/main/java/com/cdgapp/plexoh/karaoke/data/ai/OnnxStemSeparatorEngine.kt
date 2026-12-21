@@ -2,6 +2,7 @@ package com.cdgapp.plexoh.karaoke.data.ai
 
 import android.content.Context
 import android.os.SystemClock
+import android.os.Environment
 import android.util.Log
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -244,9 +245,14 @@ class OnnxStemSeparatorEngine @Inject constructor(
                         Log.i(TAG, "Sesión ONNX creada en ${System.currentTimeMillis() - t0} ms")
                         try {
                             val processingStartedAt = SystemClock.elapsedRealtime()
-                            val diagnosticDirectory = outputInstrumentalFile.parentFile ?: context.filesDir
-                            val diagnosticName = outputInstrumentalFile.nameWithoutExtension + "_diagnostico.txt"
-                            val diagnosticFile = File(diagnosticDirectory, diagnosticName)
+                            // Keep diagnostics outside cacheDir: cache files may be deleted by Android.
+                            // The worker publishes this report to Download/Plexoh/Diagnosticos.
+                            val diagnosticDirectory = File(
+                                context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                                    ?: context.filesDir,
+                                "Plexoh/Diagnosticos"
+                            ).apply { mkdirs() }
+                            val diagnosticFile = File(diagnosticDirectory, "diagnostico_karaoke.txt")
                             runCatching { diagnosticFile.delete() }
                             onProgress(25, "Separando voces con IA...")
                             val processor = MdxNetAudioProcessor(
