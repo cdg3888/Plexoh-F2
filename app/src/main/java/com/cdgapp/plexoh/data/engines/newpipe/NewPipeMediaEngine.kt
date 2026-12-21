@@ -478,48 +478,55 @@ class NewPipeMediaEngine @Inject constructor(
                 require(cursor.cacheKey == cacheKey) {
                     "El cursor de paginación no corresponde a la categoría actual."
                 }
-                val ytDlpQuery = cursor.continuation.ytDlpSearchQuery
-                if (ytDlpQuery != null) {
-                    val requestedCount = (cursor.continuation.ytDlpOffset + 15).coerceAtMost(MAX_YTDLP_SHORTS_RESULTS)
-                    val allFallback = fetchShortsViaYtDlp(ytDlpQuery, count = requestedCount)
-                    val newSlice = ShortsPaginationPolicy.page(
-                        items = allFallback,
-                        offset = cursor.continuation.ytDlpOffset,
-                        pageSize = 15
+                val state = cursor.continuation
+                pageCursors.remove(pageToken, cursor)
+
+                // Un cursor híbrido conserva y avanza ambos proveedores por separado.
+                var newPipeItems: List<ShortVideoItem> = emptyList()
+                var newPipeContinuation: HubContinuation? = null
+                if (state.page != null) {
+                    val resultPage = when {
+                        state.kioskId != null -> KioskInfo.getMoreItems(service, state.kioskId, state.page)
+                        state.channelTabHandler != null -> ChannelTabInfo.getMoreItems(
+                            service, state.channelTabHandler, state.page
+                        )
+                        else -> SearchInfo.getMoreItems(
+                            service, requireNotNull(state.searchHandler), state.page
+                        )
+                    }
+                    newPipeItems = mapHubItems(
+                        resultPage.items.filterIsInstance<StreamInfoItem>(), filterShorts
                     )
-                    pageCursors.remove(pageToken, cursor)
-                    mappedItems = newSlice
-                    continuation = ShortsPaginationPolicy.nextOffset(
+                    newPipeContinuation = resultPage.nextPage?.let { state.copy(page = it) }
+                }
+
+                var ytDlpItems: List<ShortVideoItem> = emptyList()
+                var ytDlpContinuation: HubContinuation? = null
+                val ytDlpQuery = state.ytDlpSearchQuery
+                if (ytDlpQuery != null) {
+                    val requestedCount = (state.ytDlpOffset + 15)
+                        .coerceAtMost(MAX_YTDLP_SHORTS_RESULTS)
+                    val allFallback = fetchShortsViaYtDlp(ytDlpQuery, count = requestedCount)
+                    ytDlpItems = ShortsPaginationPolicy.page(
+                        items = allFallback, offset = state.ytDlpOffset, pageSize = 15
+                    )
+                    ytDlpContinuation = ShortsPaginationPolicy.nextOffset(
                         availableCount = allFallback.size,
                         requestedCount = requestedCount,
                         maxResults = MAX_YTDLP_SHORTS_RESULTS
-                    )?.let { nextOffset ->
-                        cursor.continuation.copy(ytDlpOffset = nextOffset)
-                    }
-                } else {
-                    val kioskId = cursor.continuation.kioskId
-                    val channelHandler = cursor.continuation.channelTabHandler
-                    val resultPage = when {
-                        kioskId != null -> KioskInfo.getMoreItems(
-                            service,
-                            kioskId,
-                            requireNotNull(cursor.continuation.page)
+                    )?.let { nextOffset -> state.copy(ytDlpOffset = nextOffset) }
+                }
+
+                mappedItems = ShortsPaginationPolicy.mergeProviderResults(newPipeItems, ytDlpItems)
+                continuation = when {
+                    newPipeContinuation != null && ytDlpContinuation != null ->
+                        newPipeContinuation.copy(
+                            ytDlpSearchQuery = ytDlpContinuation.ytDlpSearchQuery,
+                            ytDlpOffset = ytDlpContinuation.ytDlpOffset
                         )
-                        channelHandler != null -> ChannelTabInfo.getMoreItems(
-                            service,
-                            channelHandler,
-                            requireNotNull(cursor.continuation.page)
-                        )
-                        else -> SearchInfo.getMoreItems(
-                            service,
-                            requireNotNull(cursor.continuation.searchHandler),
-                            requireNotNull(cursor.continuation.page)
-                        )
-                    }
-                    val pageItems = resultPage.items.filterIsInstance<StreamInfoItem>()
-                    continuation = resultPage.nextPage?.let { cursor.continuation.copy(page = it) }
-                    pageCursors.remove(pageToken, cursor)
-                    mappedItems = mapHubItems(pageItems, filterShorts)
+                    newPipeContinuation != null -> newPipeContinuation
+                    ytDlpContinuation != null -> ytDlpContinuation
+                    else -> null
                 }
             } else {
                 val isTrending = categoryQuery == "#trending" || categoryQuery == "trending"
@@ -660,16 +667,18 @@ class NewPipeMediaEngine @Inject constructor(
                             }
                             if (hybridShorts.isNotEmpty()) {
                                 mappedItems = ShortsPaginationPolicy.mergeProviderResults(mappedItems, hybridShorts)
-                                if (continuation == null) {
-                                    continuation = HubContinuation(
-                                        page = null,
-                                        ytDlpSearchQuery = normalizedQuery,
-                                        ytDlpOffset = ShortsPaginationPolicy.initialYtDlpOffset(
-                                            fallbackWasYtDlp = didRunInnerTubeForTopic,
-                                            fallbackItemCount = hybridShorts.size
-                                        )
-                                    )
-                                }
+                                val ytDlpOffset = ShortsPaginationPolicy.initialYtDlpOffset(
+                                    fallbackWasYtDlp = didRunInnerTubeForTopic,
+                                    fallbackItemCount = hybridShorts.size
+                                )
+                                continuation = continuation?.copy(
+                                    ytDlpSearchQuery = normalizedQuery,
+                                    ytDlpOffset = ytDlpOffset
+                                ) ?: HubContinuation(
+                                    page = null,
+                                    ytDlpSearchQuery = normalizedQuery,
+                                    ytDlpOffset = ytDlpOffset
+                                )
                             }
                         }
                     }
