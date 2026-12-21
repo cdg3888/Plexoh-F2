@@ -238,15 +238,16 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     activityManager?.getMemoryInfo(memoryInfo)
                     val lowRamDevice = activityManager?.isLowRamDevice == true
                     val availableMemoryMiB = memoryInfo.availMem / (1024L * 1024L)
-                    val graphOptimization = OrtSession.SessionOptions.OptLevel.ALL_OPT
+                    // El benchmark en SM-A750G mostró ALL_OPT casi 1,92x más lento que BASIC_OPT.
+                    // Volvemos a BASIC_OPT para recuperar la referencia; no cambiamos los hilos.
+                    val graphOptimization = OrtSession.SessionOptions.OptLevel.BASIC_OPT
                     Log.i(TAG, "Configuración ONNX: hilos=$intraOpThreads, " +
                         "núcleos=${Runtime.getRuntime().availableProcessors()}, lowRam=$lowRamDevice, " +
                         "memoriaSistemaLibreMiB=$availableMemoryMiB, optimización=$graphOptimization")
                     val sessionOptions = OrtSession.SessionOptions().apply {
                         setIntraOpNumThreads(intraOpThreads)
                         setMemoryPatternOptimization(false)
-                        // BASIC_OPT left graph-level fusions disabled. ALL_OPT enables
-                        // the CPU graph optimizations intended for inference performance.
+                        // Mantener BASIC_OPT hasta medir una configuración alternativa en el dispositivo.
                         setOptimizationLevel(graphOptimization)
                     }
                     try {
