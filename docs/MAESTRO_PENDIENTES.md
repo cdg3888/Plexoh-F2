@@ -216,3 +216,7 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [x] Se añadieron pruebas Robolectric para JPEG válido y rechazo de archivos vacíos/no-imagen.
 - [ ] Pendiente validar los nuevos tests y el cambio con GitHub Actions; la ejecución anterior tuvo un fallo previo en `:app:checkMobileDebugAarMetadata`, por lo que no se debe atribuir a aserciones de miniaturas sin evidencia.
 - [ ] Pendiente prueba funcional en teléfono físico con MP4 y audios con artwork. No afirmar validación visual por CI únicamente.
+
+
+- [x] Resultado de GitHub Actions #82: APK Debug arm64-v8a y Lint pasaron; las pruebas JVM/Robolectric sí llegaron a ejecutar y detectaron que Robolectric aceptaba como decodificable un archivo de texto arbitrario. Se reforzó el validador exigiendo la firma JPEG SOI `FF D8` antes de decodificar.
+- [ ] Revalidar el commit `88f4932b` en CI; la ejecución #82 queda como fallo real de la prueba de contenido inválido, no como fallo de dependencias ni de `checkMobileDebugAarMetadata`.
