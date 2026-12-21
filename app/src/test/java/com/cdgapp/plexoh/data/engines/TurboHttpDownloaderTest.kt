@@ -110,6 +110,52 @@ class TurboHttpDownloaderTest {
         }
     }
 
+    @Test
+    fun rejectsMismatchedContentRangeWhenResumingSequentialDownload() = kotlinx.coroutines.runBlocking {
+        val bytes = ByteArray(128) { it.toByte() }
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(
+                request: okhttp3.mockwebserver.RecordedRequest
+            ): okhttp3.mockwebserver.MockResponse {
+                if (request.method == "HEAD") {
+                    return okhttp3.mockwebserver.MockResponse()
+                        .setResponseCode(200)
+                        .setHeader("Content-Length", bytes.size)
+                        .setHeader("Accept-Ranges", "bytes")
+                }
+                return okhttp3.mockwebserver.MockResponse()
+                    .setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-${bytes.lastIndex}/${bytes.size}")
+                    .setBody(okio.Buffer().write(bytes))
+            }
+        }
+        server.start()
+        try {
+            val destination = temporaryFolder.newFile("invalid-resume.bin")
+            destination.delete()
+            val partial = java.io.File("${destination.absolutePath}.part")
+            partial.writeBytes(bytes.copyOfRange(0, 10))
+
+            var failed = false
+            try {
+                TurboHttpDownloader().downloadFile(
+                    server.url("/media").toString(),
+                    destination,
+                    threads = 1
+                ) { _, _, _ -> }
+            } catch (_: java.io.IOException) {
+                failed = true
+            }
+
+            assertTrue("A mismatched Content-Range must not be accepted", failed)
+            assertTrue("An invalid partial download must not be promoted to the destination", !destination.exists())
+            assertEquals(10L, partial.length())
+        } finally {
+            server.shutdown()
+        }
+    }
+
     private suspend fun withRangeServer(
         bytes: ByteArray,
         ignoreRange: Boolean,
