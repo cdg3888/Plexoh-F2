@@ -146,7 +146,7 @@ internal object PlexohDownloadsFolderScanner {
                 val (duration, extractedThumb) = VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                     context = context,
                     videoPathOrUri = discovered.pathOrUri,
-                    thumbsDir = thumbsDir,
+                    thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(context),
                     outputBaseName = entityId
                 )
                 durationSeconds = duration
@@ -160,7 +160,7 @@ internal object PlexohDownloadsFolderScanner {
                 thumbPath = VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
                     context = context,
                     audioPathOrUri = discovered.pathOrUri,
-                    thumbsDir = thumbsDir,
+                    thumbsDir = VideoThumbnailExtractor.audioThumbnailsDir(context),
                     outputBaseName = entityId
                 )
             }
