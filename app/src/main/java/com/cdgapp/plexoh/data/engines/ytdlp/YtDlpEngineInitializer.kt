@@ -83,7 +83,6 @@ class YtDlpEngineInitializer @Inject constructor(
                 val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim() ?: "NIGHTLY"
                 return@withLock YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE to currentVersion
             }
-            updateCheckedInSession = true
             ensureInitialized(triggerBackgroundUpdate = false)
             val channel = resolveUpdateChannel()
             val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim()
@@ -98,6 +97,7 @@ class YtDlpEngineInitializer @Inject constructor(
             }
             try {
                 val status = performResilientUpdate(channel)
+                updateCheckedInSession = true
                 val installedVersion = YoutubeDL.getInstance().versionName(context)?.trim()
                 val newVer = installedVersion ?: "NIGHTLY"
                 _versionName.value = newVer
