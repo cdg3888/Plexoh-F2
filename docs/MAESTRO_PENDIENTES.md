@@ -220,3 +220,10 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 
 - [x] Resultado de GitHub Actions #82: APK Debug arm64-v8a y Lint pasaron; las pruebas JVM/Robolectric sí llegaron a ejecutar y detectaron que Robolectric aceptaba como decodificable un archivo de texto arbitrario. Se reforzó el validador exigiendo la firma JPEG SOI `FF D8` antes de decodificar.
 - [ ] Revalidar el commit `88f4932b` en CI; la ejecución #82 queda como fallo real de la prueba de contenido inválido, no como fallo de dependencias ni de `checkMobileDebugAarMetadata`.
+
+### Auditoría de miniaturas — 2026-12-21 (validación del fallback FFmpeg)
+- Hallazgo: `VideoThumbnailExtractor.extractThumbnailWithFfmpeg()` aceptaba la salida cuando el proceso terminaba con código 0 y el archivo tenía longitud mayor que cero; no verificaba que fuera una imagen JPEG decodificable.
+- Corrección aplicada en `app/src/main/java/com/cdgapp/plexoh/data/worker/VideoThumbnailExtractor.kt`: ahora la salida FFmpeg debe superar `isValidJpegThumbnail()`, que comprueba firma JPEG SOI, dimensiones y decodificación de píxeles. La comprobación reutiliza el validador existente y no añade dependencias.
+- Commit: `eb2907cda8bf6adfe1ee1d34654d3bdcf34704f6`. Pendiente validar por CI después de este cambio.
+- Sigue pendiente la prueba funcional en teléfono real con MP4 y archivos de audio con portada; CI no demuestra el resultado visual.
+- Próxima auditoría: localizar la implementación activa del escáner local y verificar si reconoce playlists HLS `.m3u8` sin confundirlas con segmentos multimedia ni archivos descargables independientes.
