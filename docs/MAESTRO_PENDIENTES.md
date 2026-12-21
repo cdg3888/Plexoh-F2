@@ -1,6 +1,6 @@
 # Lista maestra de tareas pendientes — Plexoh-F2
 
-**Rama de seguimiento:** `remejora-karaoke`  
+**Rama de seguimiento:** `Remejoras-Cambios`  
 **Última actualización:** 2026-12-21  
 **Objetivo:** mantener un checklist único de trabajo, con evidencia real de código, CI y pruebas. No marcar como terminado solo porque compile o pasen pruebas unitarias. No fusionar a `main`, no publicar releases ni cancelar ejecuciones sin autorización explícita.
 
@@ -79,8 +79,10 @@
 - [ ] Mantener expectativas de `runAttemptCount` alineadas con el comportamiento real de retry.
 - [ ] Repetir pruebas relevantes para detectar flakiness y registrar tareas omitidas/fallidas por separado.
 
-## E. Turbo HTTP Downloader
+## E. Gestor de descargas y Turbo HTTP Downloader
 
+- [ ] Revisar la precisión del tamaño y el pulido del progreso en las tarjetas de descargas activas de la biblioteca. El usuario confirma que la descarga funciona; mantener el alcance en detalles de presentación/estado, sin reescribir el motor.
+- [x] Corregir el tamaño final guardado: `MediaDownloadWorker` ahora usa `finalFile.length()` como tamaño real al completar, en vez de preferir un `progress.totalBytes` mayor que el archivo generado. Commit [`0fb94dc`](https://github.com/cdg3888/Plexoh-F2/commit/0fb94dc83355746ebfa4f9b987441a383adb6e21). Pendiente validar por CI.
 - [ ] Auditar respuestas HTTP 206, `Content-Range`, longitud y cantidad de bytes.
 - [ ] Verificar rangos inválidos, respuestas parciales inconsistentes, servidor sin Range, reintentos y fallback secuencial.
 - [ ] Confirmar limpieza/reanudación de archivos parciales sin corromper el destino.
