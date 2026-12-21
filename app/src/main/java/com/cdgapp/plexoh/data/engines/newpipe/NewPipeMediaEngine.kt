@@ -482,17 +482,19 @@ class NewPipeMediaEngine @Inject constructor(
                 if (ytDlpQuery != null) {
                     val requestedCount = (cursor.continuation.ytDlpOffset + 15).coerceAtMost(MAX_YTDLP_SHORTS_RESULTS)
                     val allFallback = fetchShortsViaYtDlp(ytDlpQuery, count = requestedCount)
-                    val newSlice = if (allFallback.size > cursor.continuation.ytDlpOffset) {
-                        allFallback.drop(cursor.continuation.ytDlpOffset)
-                    } else {
-                        emptyList()
-                    }
+                    val newSlice = ShortsPaginationPolicy.page(
+                        items = allFallback,
+                        offset = cursor.continuation.ytDlpOffset,
+                        pageSize = 15
+                    )
                     pageCursors.remove(pageToken, cursor)
                     mappedItems = newSlice
-                    continuation = if (allFallback.size >= requestedCount && requestedCount < MAX_YTDLP_SHORTS_RESULTS) {
-                        cursor.continuation.copy(ytDlpOffset = allFallback.size)
-                    } else {
-                        null
+                    continuation = ShortsPaginationPolicy.nextOffset(
+                        availableCount = allFallback.size,
+                        requestedCount = requestedCount,
+                        maxResults = MAX_YTDLP_SHORTS_RESULTS
+                    )?.let { nextOffset ->
+                        cursor.continuation.copy(ytDlpOffset = nextOffset)
                     }
                 } else {
                     val kioskId = cursor.continuation.kioskId
@@ -708,11 +710,14 @@ class NewPipeMediaEngine @Inject constructor(
                 .getOrDefault(emptyList())
         }
 
-        val combined = linkedMapOf<String, ShortVideoItem>()
-        webShortsDeferred?.await()?.forEach { combined.putIfAbsent(it.sourceUrl, it) }
-        innerTubeDeferred.await().forEach { combined.putIfAbsent(it.sourceUrl, it) }
+        val combined = ShortsPaginationPolicy.uniqueByVideo(
+            buildList {
+                webShortsDeferred?.await()?.let(::addAll)
+                addAll(innerTubeDeferred.await())
+            }
+        )
 
-        if (combined.isNotEmpty()) return@coroutineScope combined.values.toList()
+        if (combined.isNotEmpty()) return@coroutineScope combined
 
         runCatching { fetchShortsViaYtDlp(normalizedQuery) }
             .onFailure { DiagnosticLogger.record("NewPipe/Shorts", "Fallback yt-dlp Shorts falló", it) }
@@ -2521,6 +2526,48 @@ private data class CachedSearch(
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun isFresh(): Boolean = System.currentTimeMillis() - createdAt < 5 * 60 * 1000L
+}
+
+internal object ShortsPaginationPolicy {
+    private val youtubeVideoIdRegex = Regex(
+        """(?:youtube\\.com/(?:shorts/|watch\\?(?:[^#]*&)?v=)|youtu\\.be/)([A-Za-z0-9_-]{11})""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun page(
+        items: List<ShortVideoItem>,
+        offset: Int,
+        pageSize: Int = 15
+    ): List<ShortVideoItem> = items.drop(offset.coerceAtLeast(0)).take(pageSize.coerceAtLeast(0))
+
+    fun nextOffset(
+        availableCount: Int,
+        requestedCount: Int,
+        maxResults: Int
+    ): Int? = if (
+        availableCount >= requestedCount &&
+        requestedCount < maxResults &&
+        requestedCount > 0
+    ) {
+        availableCount
+    } else {
+        null
+    }
+
+    fun uniqueByVideo(items: Iterable<ShortVideoItem>): List<ShortVideoItem> {
+        val unique = linkedMapOf<String, ShortVideoItem>()
+        items.forEach { item ->
+            unique.putIfAbsent(identityKey(item.sourceUrl), item)
+        }
+        return unique.values.toList()
+    }
+
+    private fun identityKey(url: String): String {
+        val normalized = url.trim()
+        val videoId = youtubeVideoIdRegex.find(normalized)?.groupValues?.getOrNull(1)
+        if (!videoId.isNullOrBlank()) return "youtube:${videoId.lowercase(Locale.ROOT)}"
+        return normalized.substringBefore('#').substringBefore('?').trimEnd('/').lowercase(Locale.ROOT)
+    }
 }
 
 internal object NewPipeDownloadPolicy {

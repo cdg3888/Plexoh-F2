@@ -1,7 +1,7 @@
 # Lista maestra de tareas pendientes — Plexoh-F2
 
 **Rama de seguimiento:** `remejora-karaoke`  
-**Última actualización:** 2026-12-20  
+**Última actualización:** 2026-12-21  
 **Objetivo:** mantener un checklist único de trabajo, con evidencia real de código, CI y pruebas. No marcar como terminado solo porque compile o pasen pruebas unitarias. No fusionar a `main`, no publicar releases ni cancelar ejecuciones sin autorización explícita.
 
 ## Estado actual verificado
@@ -168,3 +168,9 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Se añadió un mutex por consulta normalizada en `fetchShortsViaYtDlp`. Tras esperar el bloqueo, la función vuelve a revisar la caché; así, una segunda llamada concurrente puede reutilizar el resultado recién calculado en vez de lanzar otra búsqueda idéntica.
 - Los fallos de transporte/JSON no se guardan en caché, para no conservar errores transitorios. Las consultas diferentes no se bloquean entre sí.
 - La limitación de paginación permanece: si la siguiente página requiere un límite mayor, yt-dlp vuelve a consultar con ese límite. CI y pruebas funcionales quedan pendientes tras este commit.
+
+
+### YouTube Shorts — pruebas de política de paginación y deduplicación
+- Se incorporó `ShortsPaginationPolicy` para centralizar el corte por offset, la decisión de continuar y la deduplicación por identidad del vídeo entre URLs de YouTube equivalentes; para URLs no YouTube, normaliza host/ruta e ignora query y fragmento.
+- Se añadieron pruebas unitarias para páginas de 15 elementos, límites/offsets, decisión de cursor y deduplicación de URLs equivalentes entre proveedores.
+- La implementación y las pruebas quedan pendientes de validación por GitHub Actions. Estas pruebas de política no sustituyen la prueba funcional real con respuestas de YouTube ni demuestran todavía que no haya omisiones en todos los proveedores.
