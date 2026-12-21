@@ -1142,7 +1142,7 @@ class YoutubeDLMediaEngine @Inject constructor(
         val stderr = BoundedOutput(MAX_CAPTURED_PROCESS_OUTPUT)
         val readFailure = AtomicReference<Exception?>()
         val lastReportedBytes = AtomicLong(0L)
-        val knownTotalBytes = AtomicLong(estimatedSizeBytes.coerceAtLeast(0L))
+        val knownTotalBytes = AtomicLong(0L)
         val lastEventTimestamp = AtomicLong(System.currentTimeMillis())
         val parser = YtDlpProgressParser()
         val stdoutReader = Thread({
@@ -1150,7 +1150,7 @@ class YoutubeDLMediaEngine @Inject constructor(
                 lastEventTimestamp.set(System.currentTimeMillis())
                 val progress = parser.parse(line)
                 if (progress.totalBytes > 0L) {
-                    knownTotalBytes.accumulateAndGet(progress.totalBytes, ::maxOf)
+                    knownTotalBytes.set(progress.totalBytes)
                 }
                 if (progress.downloadedBytes > 0L) {
                     lastReportedBytes.accumulateAndGet(progress.downloadedBytes, ::maxOf)
@@ -1405,7 +1405,7 @@ class YoutubeDLMediaEngine @Inject constructor(
         line: String,
         isAria: Boolean
     ) {
-        val totalBytes = parsed.totalBytes.takeIf { it > 0L } ?: req.selectedFormat.estimatedSizeBytes
+        val totalBytes = parsed.totalBytes.coerceAtLeast(0L)
         val downloadedBytes = parsed.downloadedBytes.takeIf { it > 0L }
             ?: if (parsed.percent >= 0f && totalBytes > 0L) {
                 (totalBytes * (parsed.percent.coerceIn(0f, 100f) / 100f)).toLong()
