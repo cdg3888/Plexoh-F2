@@ -35,7 +35,7 @@ internal object PlexohDownloadsFolderScanner {
 
     private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "weba")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg")
-    private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "avi", "mov", "flv", "ts")
+    private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "avi", "mov", "flv", "ts", "m3u8")
     private val TEMP_EXTENSIONS = setOf("part", "tmp", "temp", "crdownload", "nomedia")
 
     fun sanitizeSubfolderName(raw: String): String =
@@ -143,16 +143,22 @@ internal object PlexohDownloadsFolderScanner {
 
         when (category) {
             "VIDEO" -> {
-                val (duration, extractedThumb) = VideoThumbnailExtractor.extractBestThumbnailFromVideo(
-                    context = context,
-                    videoPathOrUri = discovered.pathOrUri,
-                    thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(context),
-                    outputBaseName = entityId
-                )
-                durationSeconds = duration
-                thumbPath = extractedThumb
-                extractVideoResolutionLabel(context, discovered.pathOrUri)?.let {
-                    resolutionLabel = it
+                if (resolvedExt == "m3u8") {
+                    // A playlist is not a video container; attempting frame extraction on it
+                    // creates needless FFmpeg work and can leave a misleading thumbnail.
+                    resolutionLabel = "HLS"
+                } else {
+                    val (duration, extractedThumb) = VideoThumbnailExtractor.extractBestThumbnailFromVideo(
+                        context = context,
+                        videoPathOrUri = discovered.pathOrUri,
+                        thumbsDir = VideoThumbnailExtractor.videoThumbnailsDir(context),
+                        outputBaseName = entityId
+                    )
+                    durationSeconds = duration
+                    thumbPath = extractedThumb
+                    extractVideoResolutionLabel(context, discovered.pathOrUri)?.let {
+                        resolutionLabel = it
+                    }
                 }
             }
             "MUSIC" -> {
