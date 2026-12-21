@@ -108,6 +108,65 @@ object VideoThumbnailExtractor {
         candidate.canonicalPath.startsWith(rootPath)
     }.getOrDefault(false)
 
+    /**
+     * Writes a JPEG and returns true only if compression succeeded and the resulting file
+     * contains a decodable image. Invalid or partial output is removed before returning false.
+     */
+    internal fun writeJpegThumbnail(bitmap: Bitmap, outputFile: File, quality: Int): Boolean {
+        return try {
+            val parent = outputFile.parentFile
+            if (parent != null && !parent.isDirectory && !parent.mkdirs()) {
+                runCatching { outputFile.delete() }
+                return false
+            }
+
+            runCatching { outputFile.delete() }
+            val compressed = FileOutputStream(outputFile).use { output ->
+                val success = bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(0, 100), output)
+                output.flush()
+                output.fd.sync()
+                success
+            }
+            if (!compressed || !isValidJpegThumbnail(outputFile)) {
+                runCatching { outputFile.delete() }
+                false
+            } else {
+                true
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo escribir una miniatura JPEG válida: ${outputFile.name}", e)
+            runCatching { outputFile.delete() }
+            false
+        }
+    }
+
+    /** Checks both JPEG dimensions and that Android can actually decode image pixels. */
+    internal fun isValidJpegThumbnail(file: File): Boolean {
+        if (!file.isFile || file.length() <= 0L) return false
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return@runCatching false
+            }
+
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 128 || bounds.outHeight / sampleSize > 128) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return@runCatching false
+            try {
+                decoded.width > 0 && decoded.height > 0
+            } finally {
+                decoded.recycle()
+            }
+        }.getOrDefault(false)
+    }
+
     fun sha256(input: String): String {
         return runCatching {
             val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
@@ -154,14 +213,8 @@ object VideoThumbnailExtractor {
                 }
             ) ?: return null
 
-            outputFile.delete()
-            FileOutputStream(outputFile).use { output ->
-                if (!bitmap!!.compress(Bitmap.CompressFormat.JPEG, 88, output)) {
-                    outputFile.delete()
-                    return null
-                }
-            }
-            outputFile.absolutePath.takeIf { outputFile.isFile && outputFile.length() > 0L }
+            if (!writeJpegThumbnail(bitmap!!, outputFile, 88)) return null
+            outputFile.absolutePath
         } catch (e: Exception) {
             Log.w(TAG, "No se pudo extraer la portada incrustada de $audioPathOrUri", e)
             null
@@ -236,10 +289,9 @@ object VideoThumbnailExtractor {
                         thumbsDir.mkdirs()
                     }
                     val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
-                    FileOutputStream(thumbFile).use { out ->
-                        finalBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    if (writeJpegThumbnail(finalBitmap, thumbFile, 82)) {
+                        thumbPath = thumbFile.absolutePath
                     }
-                    thumbPath = thumbFile.absolutePath
                 } finally {
                     if (finalBitmap !== bestFallbackBitmap) {
                         finalBitmap.recycle()
@@ -270,12 +322,11 @@ object VideoThumbnailExtractor {
                         thumbsDir.mkdirs()
                     }
                     val thumbFile = File(thumbsDir, "thumb_${hashKey}${versionSuffix}.jpg")
-                    FileOutputStream(thumbFile).use { out ->
-                        fallbackBitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
-                    }
-                    thumbPath = thumbFile.absolutePath
-                    if (durationSeconds == 0L) {
-                        durationSeconds = 1L
+                    if (writeJpegThumbnail(fallbackBitmap, thumbFile, 82)) {
+                        thumbPath = thumbFile.absolutePath
+                        if (durationSeconds == 0L) {
+                            durationSeconds = 1L
+                        }
                     }
                 } finally {
                     fallbackBitmap.recycle()
