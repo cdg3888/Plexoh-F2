@@ -35,7 +35,7 @@ internal object PlexohDownloadsFolderScanner {
 
     private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "weba")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "svg")
-    private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "avi", "mov", "flv", "3gp", "ts")
+    private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "avi", "mov", "flv", "ts")
     private val TEMP_EXTENSIONS = setOf("part", "tmp", "temp", "crdownload", "nomedia")
 
     fun sanitizeSubfolderName(raw: String): String =
