@@ -292,11 +292,11 @@ class MdxNetAudioProcessor(
         val processedDurationSec = processedSamples.toDouble() / 44100.0
         val realtimeFactor = if (elapsedMs > 0L) processedDurationSec / (elapsedMs / 1000.0) else 0.0
         writeDiagnostic(
-            "RESULTADO=OK\\nChunks=$diagnosticChunkCount\\nTiempoTotalMs=$elapsedMs\\n" +
-                "STFTTotalMs=${diagnosticTotals[0]}\\nONNXTotalMs=${diagnosticTotals[1]}\\n" +
-                "ISTFTTotalMs=${diagnosticTotals[2]}\\nSalidaBytes=$totalWrittenBytes\\n" +
-                "DuracionProcesadaSeg=${"%.3f".format(java.util.Locale.US, processedDurationSec)}\\n" +
-                "FactorTiempoReal=${"%.4f".format(java.util.Locale.US, realtimeFactor)}\\n"
+            "RESULTADO=OK\nChunks=$diagnosticChunkCount\nTiempoTotalMs=$elapsedMs\n" +
+                "STFTTotalMs=${diagnosticTotals[0]}\nONNXTotalMs=${diagnosticTotals[1]}\n" +
+                "ISTFTTotalMs=${diagnosticTotals[2]}\nSalidaBytes=$totalWrittenBytes\n" +
+                "DuracionProcesadaSeg=${"%.3f".format(java.util.Locale.US, processedDurationSec)}\n" +
+                "FactorTiempoReal=${"%.4f".format(java.util.Locale.US, realtimeFactor)}\n"
         )
         Log.i(TAG, "Informe de diagnóstico: ${diagnosticFile?.absolutePath ?: "no configurado"}")
     }
@@ -361,7 +361,7 @@ class MdxNetAudioProcessor(
         diagnosticTotals[0] += stftMs
         diagnosticTotals[1] += inferenceMs
         diagnosticTotals[2] += istftMs
-        writeDiagnostic("PERFIL chunk=$diagnosticChunkCount STFTms=$stftMs ONNXms=$inferenceMs ISTFTms=$istftMs\\n")
+        writeDiagnostic("PERFIL chunk=$diagnosticChunkCount STFTms=$stftMs ONNXms=$inferenceMs ISTFTms=$istftMs\n")
         Log.i(TAG, "Perfil chunk: STFT=${stftMs}ms, ONNX=${inferenceMs}ms, ISTFT=${istftMs}ms")
     }
 
