@@ -788,56 +788,64 @@ class NewPipeMediaEngine @Inject constructor(
         return found.values.take(20)
     }
 
+    private val ytDlpShortsSearchLocks = ConcurrentHashMap<String, Mutex>()
+
     private suspend fun fetchShortsViaYtDlp(query: String, count: Int = 15): List<ShortVideoItem> {
         val safeCount = count.coerceIn(1, MAX_YTDLP_SHORTS_RESULTS)
         val cacheKey = query.trim().lowercase(Locale.ROOT)
-        ytDlpShortsSearchCache[cacheKey]?.takeIf {
-            it.isFresh() && it.requestedCount >= safeCount
-        }?.let { return it.items.take(safeCount) }
+        val searchLock = ytDlpShortsSearchLocks.computeIfAbsent(cacheKey) { Mutex() }
 
-        ensureYtDlpInitialized()
-        val ytReq = YoutubeDLRequest("ytsearch$safeCount:$query")
-        ytReq.addOption("--flat-playlist")
-        ytReq.addOption("--skip-download")
-        ytReq.addOption("--dump-single-json")
-        ytReq.addOption("--no-warnings")
-        ytReq.addOption("--no-cache-dir")
-        ytReq.addOption("--socket-timeout", "8")
-        val response = YoutubeDL.getInstance().execute(ytReq)
-        val raw = response.out?.trim().orEmpty()
-        if (raw.isBlank()) return emptyList()
-        val json = JSONObject(raw)
-        val entries = json.optJSONArray("entries") ?: return emptyList()
-        val items = mutableListOf<ShortVideoItem>()
-        for (i in 0 until entries.length()) {
-            val entry = entries.optJSONObject(i) ?: continue
-            val id = entry.optString("id").takeIf { it.isNotBlank() } ?: continue
-            val duration = entry.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
-            val webpageUrl = entry.optString("url").ifBlank { entry.optString("webpage_url") }
-            val isShortEntry = webpageUrl.contains("/shorts/", ignoreCase = true) || duration in 0L..65L
-            if (!isShortEntry) continue
-            val finalUrl = if (webpageUrl.startsWith("http")) webpageUrl else "https://www.youtube.com/shorts/$id"
-            val thumb = entry.optJSONArray("thumbnails")?.let { arr ->
-                if (arr.length() > 0) arr.optJSONObject(arr.length() - 1)?.optString("url") else null
-            } ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
-            items += ShortVideoItem(
-                sourceUrl = finalUrl,
-                title = entry.optString("title").ifBlank { "YouTube Short" },
-                author = entry.optString("uploader").ifBlank { entry.optString("channel").ifBlank { "YouTube" } },
-                thumbnailUrl = thumb,
-                durationSeconds = duration,
-                isShort = true,
-                viewCount = entry.optLong("view_count", -1L).takeIf { it >= 0L }
-            )
+        // Serializa por consulta y vuelve a revisar la caché dentro del lock: solicitudes
+        // concurrentes iguales no lanzan varias ejecuciones de yt-dlp al mismo tiempo.
+        return searchLock.withLock {
+            ytDlpShortsSearchCache[cacheKey]?.takeIf {
+                it.isFresh() && it.requestedCount >= safeCount
+            }?.let { return@withLock it.items.take(safeCount) }
+
+            ensureYtDlpInitialized()
+            val ytReq = YoutubeDLRequest("ytsearch$safeCount:$query")
+            ytReq.addOption("--flat-playlist")
+            ytReq.addOption("--skip-download")
+            ytReq.addOption("--dump-single-json")
+            ytReq.addOption("--no-warnings")
+            ytReq.addOption("--no-cache-dir")
+            ytReq.addOption("--socket-timeout", "8")
+            val response = YoutubeDL.getInstance().execute(ytReq)
+            val raw = response.out?.trim().orEmpty()
+            if (raw.isBlank()) return@withLock emptyList()
+            val json = JSONObject(raw)
+            val entries = json.optJSONArray("entries") ?: return@withLock emptyList()
+            val items = mutableListOf<ShortVideoItem>()
+            for (i in 0 until entries.length()) {
+                val entry = entries.optJSONObject(i) ?: continue
+                val id = entry.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val duration = entry.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
+                val webpageUrl = entry.optString("url").ifBlank { entry.optString("webpage_url") }
+                val isShortEntry = webpageUrl.contains("/shorts/", ignoreCase = true) || duration in 0L..65L
+                if (!isShortEntry) continue
+                val finalUrl = if (webpageUrl.startsWith("http")) webpageUrl else "https://www.youtube.com/shorts/$id"
+                val thumb = entry.optJSONArray("thumbnails")?.let { arr ->
+                    if (arr.length() > 0) arr.optJSONObject(arr.length() - 1)?.optString("url") else null
+                } ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+                items += ShortVideoItem(
+                    sourceUrl = finalUrl,
+                    title = entry.optString("title").ifBlank { "YouTube Short" },
+                    author = entry.optString("uploader").ifBlank { entry.optString("channel").ifBlank { "YouTube" } },
+                    thumbnailUrl = thumb,
+                    durationSeconds = duration,
+                    isShort = true,
+                    viewCount = entry.optLong("view_count", -1L).takeIf { it >= 0L }
+                )
+            }
+            ytDlpShortsSearchCache[cacheKey] = CachedYtDlpShortsSearch(safeCount, items)
+            if (ytDlpShortsSearchCache.size > MAX_HUB_CACHE_ENTRIES) {
+                ytDlpShortsSearchCache.entries
+                    .sortedBy { it.value.createdAt }
+                    .take(ytDlpShortsSearchCache.size - MAX_HUB_CACHE_ENTRIES)
+                    .forEach { ytDlpShortsSearchCache.remove(it.key, it.value) }
+            }
+            items
         }
-        ytDlpShortsSearchCache[cacheKey] = CachedYtDlpShortsSearch(safeCount, items)
-        if (ytDlpShortsSearchCache.size > MAX_HUB_CACHE_ENTRIES) {
-            ytDlpShortsSearchCache.entries
-                .sortedBy { it.value.createdAt }
-                .take(ytDlpShortsSearchCache.size - MAX_HUB_CACHE_ENTRIES)
-                .forEach { ytDlpShortsSearchCache.remove(it.key, it.value) }
-        }
-        return items
     }
 
     private fun extractShortsFromJsonNode(node: Any?, out: LinkedHashMap<String, ShortVideoItem>) {

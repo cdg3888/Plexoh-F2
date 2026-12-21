@@ -159,5 +159,12 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 
 ### YouTube Shorts — caché de búsquedas yt-dlp
 - Se añadió una caché en memoria por consulta para reutilizar durante 2 minutos resultados de yt-dlp cuyo límite solicitado ya cubra la petición actual; las entradas se acotan a MAX_HUB_CACHE_ENTRIES y se eliminan primero las más antiguas. Esto evita repetir exactamente la misma búsqueda al reintentar o al reutilizar una página con un límite ya cubierto.
+- Se serializaron las búsquedas yt-dlp por consulta mediante `Mutex` y se volvió a comprobar la caché dentro del bloqueo: las solicitudes concurrentes para una misma consulta ya no inician ejecuciones simultáneas redundantes. Las consultas distintas pueden continuar en paralelo; si una petición necesita un límite mayor que el cacheado, todavía debe ejecutar una búsqueda ampliada.
 - La caché no elimina todavía el coste inherente de ampliar el límite en páginas sucesivas (por ejemplo, de 15 a 30 resultados), porque yt-dlp no entrega aquí un cursor de continuación reutilizable. Esa optimización queda pendiente de medir y validar antes de cambiar la estrategia de búsqueda.
-- Pendiente validar con CI y probar navegación real para confirmar que la caché no causa omisiones ni duplicados.
+- Pendiente validar con CI y probar navegación real para confirmar que la serialización y la caché no causan omisiones ni duplicados.
+
+
+### YouTube Shorts — evitar búsquedas yt-dlp duplicadas en paralelo
+- Se añadió un mutex por consulta normalizada en `fetchShortsViaYtDlp`. Tras esperar el bloqueo, la función vuelve a revisar la caché; así, una segunda llamada concurrente puede reutilizar el resultado recién calculado en vez de lanzar otra búsqueda idéntica.
+- Los fallos de transporte/JSON no se guardan en caché, para no conservar errores transitorios. Las consultas diferentes no se bloquean entre sí.
+- La limitación de paginación permanece: si la siguiente página requiere un límite mayor, yt-dlp vuelve a consultar con ese límite. CI y pruebas funcionales quedan pendientes tras este commit.
