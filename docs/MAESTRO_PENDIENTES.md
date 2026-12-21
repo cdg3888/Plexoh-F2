@@ -14,7 +14,7 @@
 - [x] Copiar el informe tras una separación normal o fallida, incluida una excepción capturada por el worker, para conservar datos útiles del error.
 - [ ] Validar por CI que el APK Debug arm64-v8a compila y que las pruebas, Lint y análisis estático pasan.
 - [ ] Validar en el teléfono que el TXT aparece en Descargas y contiene líneas completas; ejecutar un audio corto y otro de varios minutos y compartir el informe para analizar las métricas reales.
-- [ ] Añadir una acción integrada en la interfaz para abrir/compartir el informe; como primer acceso sin Android Studio, el TXT queda en la carpeta pública de Descargas indicada arriba.
+- [x] Añadir la acción “Compartir diagnóstico” al diálogo de Estudio Karaoke; comparte el último TXT desde MediaStore en Android 10+ y muestra un mensaje claro si aún no se ha generado informe.
 - [ ] No cambiar el modelo ni los parámetros de separación hasta contar con mediciones reales; conservar la calidad de eliminación de voz.
 
 ## Estado actual verificado
