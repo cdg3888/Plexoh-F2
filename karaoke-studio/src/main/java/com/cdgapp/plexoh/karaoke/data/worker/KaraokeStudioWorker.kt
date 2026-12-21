@@ -113,6 +113,7 @@ class KaraokeStudioWorker(
         var lastStage = "Iniciando..."
         var lastProgressReported = -1
         var lastProgressNotifyMs = 0L
+        var lastDiagnosticPublishMs = 0L
         fun applyStageNotification(pct: Int, stage: String): Boolean {
             val clamped = pct.coerceIn(0, 100)
             val now = System.currentTimeMillis()
@@ -159,6 +160,16 @@ class KaraokeStudioWorker(
                         KEY_TITLE to title
                     )
                 )
+            }
+        }
+
+        // Publish snapshots while ONNX is still running; otherwise a multi-hour job
+        // would leave the report invisible in public Downloads until it finishes.
+        fun maybePublishDiagnosticReport() {
+            val now = System.currentTimeMillis()
+            if (lastDiagnosticPublishMs == 0L || now - lastDiagnosticPublishMs >= 30_000L) {
+                lastDiagnosticPublishMs = now
+                runCatching { publishDiagnosticReport() }
             }
         }
 
@@ -274,6 +285,7 @@ class KaraokeStudioWorker(
                     onProgress = { pct, stage ->
                         val scaled = (pct * 0.8f).toInt().coerceIn(5, 80)
                         reportStageAsync(scaled, stage)
+                        maybePublishDiagnosticReport()
                     }
                 )
                 publishDiagnosticReport()
@@ -299,6 +311,7 @@ class KaraokeStudioWorker(
                     shouldStop = { isStopped },
                     onProgress = { pct, stage ->
                         reportStageAsync(pct, stage)
+                        maybePublishDiagnosticReport()
                     }
                 )
                 publishDiagnosticReport()
