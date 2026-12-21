@@ -1,5 +1,6 @@
 package com.cdgapp.plexoh.karaoke.data.ai
 
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import ai.onnxruntime.OnnxTensor
@@ -23,7 +24,8 @@ class MdxNetAudioProcessor(
     private val session: OrtSession,
     private val env: OrtEnvironment,
     private val shouldStop: () -> Boolean = { false },
-    private val onProgress: (Float) -> Unit = {}
+    private val onProgress: (Float) -> Unit = {},
+    private val diagnosticFile: File? = null
 ) {
     companion object {
         private const val TAG = "MdxNetAudioProcessor"
@@ -76,6 +78,9 @@ class MdxNetAudioProcessor(
     private val outImagL = FloatArray(DIM_F * DIM_T)
     private val outRealR = FloatArray(DIM_F * DIM_T)
     private val outImagR = FloatArray(DIM_F * DIM_T)
+    @Volatile private var activeDiagnosticFile: File? = null
+    private val diagnosticTotals = longArrayOf(0L, 0L, 0L)
+    private var diagnosticChunkCount = 0
     private val istftWeightSum = FloatArray(CHUNK_SAMPLES)
     private val chunkResL = FloatArray(CHUNK_SAMPLES)
     private val chunkResR = FloatArray(CHUNK_SAMPLES)
@@ -108,14 +113,36 @@ class MdxNetAudioProcessor(
     )
 
     fun processWav(inputFile: File, outputFile: File) {
+        val startedAt = SystemClock.elapsedRealtime()
+        activeDiagnosticFile = diagnosticFile
+        diagnosticTotals.fill(0L)
+        diagnosticChunkCount = 0
+        writeDiagnostic(
+            "=== DIAGNOSTICO KARAOKE PLEXOH ===\n" +
+                "InicioEpochMs=${System.currentTimeMillis()}\n" +
+                "Dispositivo=${Build.MANUFACTURER} ${Build.MODEL}\n" +
+                "Android=${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n" +
+                "ABI=${Build.SUPPORTED_ABIS.joinToString(",")}\n" +
+                "Procesadores=${Runtime.getRuntime().availableProcessors()}\n" +
+                "HeapMaxMiB=${Runtime.getRuntime().maxMemory() / MIB}\n" +
+                "EntradaBytes=${inputFile.length()}\n" +
+                "Salida=${outputFile.name}\n" +
+                "Modelo=UVR-MDX-NET-Inst_HQ_3 (ONNX)\n" +
+                "Nota=El informe contiene métricas; no incluye el audio.\n"
+        )
         val header = readWavHeader(inputFile)
         val channels = header.channels.coerceAtLeast(1)
         val bytesPerFrame = channels * 2
         val totalSamples = (header.dataSize / bytesPerFrame).toInt().coerceAtLeast(0)
         if (totalSamples == 0) {
             writeEmptyWav(outputFile, header.sampleRate.coerceAtLeast(44100), 2)
+            writeDiagnostic("RESULTADO=entrada_sin_muestras\n")
             return
         }
+        writeDiagnostic(
+            "SampleRate=${header.sampleRate}\nCanalesEntrada=${channels}\n" +
+                "DuracionEntradaSeg=${"%.3f".format(java.util.Locale.US, totalSamples.toDouble() / header.sampleRate.coerceAtLeast(1))}\n"
+        )
 
         val chunkHop = CHUNK_SAMPLES / 2 // 50% overlap
         val chunkLeft = FloatArray(CHUNK_SAMPLES)
@@ -185,7 +212,27 @@ class MdxNetAudioProcessor(
                             "heapTotalMiB=${runtime.totalMemory() / MIB}, " +
                             "heapMaxMiB=${runtime.maxMemory() / MIB}"
                     )
-                    processChunkStereo(chunkLeft, chunkRight)
+                    try {
+                        processChunkStereo(chunkLeft, chunkRight)
+                    } catch (t: Throwable) {
+                        writeDiagnostic(
+                            "ERROR_CHUNK procesadas=$processedSamples/$totalSamples " +
+                                "tipo=${t.javaClass.name} mensaje=${t.message}\n"
+                        )
+                        throw t
+                    }
+                    val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+                    val etaMs = if (processedSamples > 0) {
+                        (elapsedMs.toDouble() * (totalSamples - processedSamples).coerceAtLeast(0) / processedSamples).toLong()
+                    } else {
+                        -1L
+                    }
+                    val freeMiB = runtime.freeMemory() / MIB
+                    writeDiagnostic(
+                        "CHUNK ${diagnosticChunkCount} muestras=$processedSamples/$totalSamples " +
+                            "transcurridoMs=$elapsedMs etaMs=$etaMs heapLibreMiB=$freeMiB " +
+                            "heapTotalMiB=${runtime.totalMemory() / MIB} heapMaxMiB=${runtime.maxMemory() / MIB}\n"
+                    )
                     Log.i(
                         TAG,
                         "Chunk terminado en ${SystemClock.elapsedRealtime() - chunkStartedAt} ms; " +
@@ -241,6 +288,17 @@ class MdxNetAudioProcessor(
         }
 
         patchWavHeader(outputFile, sampleRate = 44100, channels = 2, dataSize = totalWrittenBytes.toInt())
+        val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+        val processedDurationSec = processedSamples.toDouble() / 44100.0
+        val realtimeFactor = if (elapsedMs > 0L) processedDurationSec / (elapsedMs / 1000.0) else 0.0
+        writeDiagnostic(
+            "RESULTADO=OK\\nChunks=$diagnosticChunkCount\\nTiempoTotalMs=$elapsedMs\\n" +
+                "STFTTotalMs=${diagnosticTotals[0]}\\nONNXTotalMs=${diagnosticTotals[1]}\\n" +
+                "ISTFTTotalMs=${diagnosticTotals[2]}\\nSalidaBytes=$totalWrittenBytes\\n" +
+                "DuracionProcesadaSeg=${"%.3f".format(java.util.Locale.US, processedDurationSec)}\\n" +
+                "FactorTiempoReal=${"%.4f".format(java.util.Locale.US, realtimeFactor)}\\n"
+        )
+        Log.i(TAG, "Informe de diagnóstico: ${diagnosticFile?.absolutePath ?: "no configurado"}")
     }
 
     private fun processChunkStereo(chunkLeft: FloatArray, chunkRight: FloatArray) {
@@ -299,7 +357,20 @@ class MdxNetAudioProcessor(
         computeIstft(outRealL, outImagL, chunkResL)
         computeIstft(outRealR, outImagR, chunkResR)
         val istftMs = SystemClock.elapsedRealtime() - istftStartedAt
+        diagnosticChunkCount++
+        diagnosticTotals[0] += stftMs
+        diagnosticTotals[1] += inferenceMs
+        diagnosticTotals[2] += istftMs
+        writeDiagnostic("PERFIL chunk=$diagnosticChunkCount STFTms=$stftMs ONNXms=$inferenceMs ISTFTms=$istftMs\\n")
         Log.i(TAG, "Perfil chunk: STFT=${stftMs}ms, ONNX=${inferenceMs}ms, ISTFT=${istftMs}ms")
+    }
+
+    private fun writeDiagnostic(line: String) {
+        val file = activeDiagnosticFile ?: return
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.appendText(line, Charsets.UTF_8)
+        }.onFailure { Log.w(TAG, "No se pudo escribir informe diagnóstico", it) }
     }
 
     private fun computeStft(samples: FloatArray, outReal: FloatArray, outImag: FloatArray) {
