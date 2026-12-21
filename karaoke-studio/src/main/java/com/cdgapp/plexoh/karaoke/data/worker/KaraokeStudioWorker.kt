@@ -276,6 +276,7 @@ class KaraokeStudioWorker(
                         reportStageAsync(scaled, stage)
                     }
                 )
+                publishDiagnosticReport()
                 lastErrorOutput = sepRes.output
                 if (sepRes.success && !isStopped) {
                     reportStage(85, "Combinando video karaoke...")
@@ -300,6 +301,7 @@ class KaraokeStudioWorker(
                         reportStageAsync(pct, stage)
                     }
                 )
+                publishDiagnosticReport()
                 lastErrorOutput = sepRes.output
                 sepRes.success
             }
@@ -375,6 +377,7 @@ class KaraokeStudioWorker(
             }
             throw ce
         } catch (t: Throwable) {
+            runCatching { publishDiagnosticReport() }
             val safeError = t.message?.take(180) ?: t.javaClass.simpleName
             android.util.Log.e("KaraokeWorker", "Error crítico en KaraokeStudioWorker (${t.javaClass.simpleName})", t)
             ffmpegBridge.reportDiagnosticError(
@@ -491,6 +494,32 @@ class KaraokeStudioWorker(
         manager.notify(notifId, builder.build())
     }
 
+    /**
+     * Publishes the latest performance report to the user's public Downloads folder.
+     * No broad storage permission is required on Android 10+.
+     */
+    private fun publishDiagnosticReport(): String? {
+        val reportDirectory = File(
+            applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
+                ?: applicationContext.filesDir,
+            "Plexoh/Diagnosticos"
+        )
+        val report = File(reportDirectory, "diagnostico_karaoke.txt")
+        if (!report.isFile || report.length() == 0L) return null
+        return runCatching {
+            publishToPublicDownloads(
+                applicationContext,
+                report,
+                "Plexoh/Diagnosticos",
+                "diagnostico_karaoke.txt"
+            ).also { path ->
+                android.util.Log.i("KaraokeWorker", "Informe de diagnóstico guardado en Descargas/Plexoh/Diagnosticos/diagnostico_karaoke.txt ($path)")
+            }
+        }.onFailure {
+            android.util.Log.e("KaraokeWorker", "No se pudo exportar el informe de diagnóstico (${it.javaClass.simpleName})", it)
+        }.getOrNull()
+    }
+
     private fun publishToPublicDownloads(
         context: Context,
         sourceFile: File,
@@ -498,6 +527,7 @@ class KaraokeStudioWorker(
         targetFileName: String
     ): String {
         val mimeType = when (targetFileName.substringAfterLast('.').lowercase(Locale.ROOT)) {
+            "txt" -> "text/plain"
             "mp4" -> "video/mp4"
             "mp3" -> "audio/mpeg"
             "flac" -> "audio/flac"
@@ -513,6 +543,27 @@ class KaraokeStudioWorker(
                 put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
+            if (subfolder == "Plexoh/Diagnosticos") {
+                // Keep one predictable report instead of accumulating duplicates after each run.
+                runCatching {
+                    resolver.query(
+                        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        arrayOf(android.provider.MediaStore.Downloads._ID),
+                        "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND ${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
+                        arrayOf(targetFileName, "${Environment.DIRECTORY_DOWNLOADS}/$subfolder/"),
+                        null
+                    )?.use { cursor ->
+                        val idColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Downloads._ID)
+                        while (cursor.moveToNext()) {
+                            val oldUri = android.content.ContentUris.withAppendedId(
+                                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                cursor.getLong(idColumn)
+                            )
+                            resolver.delete(oldUri, null, null)
+                        }
+                    }
+                }
+            }
             val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             if (uri != null) {
                 runCatching {
