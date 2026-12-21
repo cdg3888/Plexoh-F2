@@ -195,7 +195,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                             DownloadStatus.COMPLETED -> {
                                 val finalFile = progress.outputFilePath?.let { File(it) }
                                 if (finalFile != null && finalFile.isFile && finalFile.length() > 0L) {
-                                    val realSize = progress.totalBytes.takeIf { it > finalFile.length() } ?: finalFile.length()
+                                    val realSize = finalFile.length()
                                     val (duration, localThumbPath) = extractMediaMetadata(finalFile)
                                     val carouselDir = File(finalFile.parentFile, ".carousel_${item.id}")
                                     val publicUri = exportToPublic(finalFile, item.outputDirectory)
