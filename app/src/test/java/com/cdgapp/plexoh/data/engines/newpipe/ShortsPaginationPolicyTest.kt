@@ -53,6 +53,20 @@ class ShortsPaginationPolicyTest {
     }
 
     @Test
+    fun mergesPrimaryAndFallbackProvidersByVideoIdKeepingPrimaryOccurrence() {
+        val primary = short("abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk")
+        val duplicateFallback = short("abcdefghijk", "https://youtu.be/abcdefghijk?t=25")
+        val uniqueFallback = short("lmnopqrstuv", "https://www.youtube.com/shorts/lmnopqrstuv")
+
+        val merged = ShortsPaginationPolicy.mergeProviderResults(
+            primary = listOf(primary),
+            fallback = listOf(duplicateFallback, uniqueFallback)
+        )
+
+        assertEquals(listOf(primary, uniqueFallback), merged)
+    }
+
+    @Test
     fun deduplicatesNonYouTubeUrlsIgnoringQueryAndFragment() {
         val first = short("first", "https://media.example/video.mp4?token=one#part")
         val duplicate = short("duplicate", "https://MEDIA.EXAMPLE/video.mp4?token=two")

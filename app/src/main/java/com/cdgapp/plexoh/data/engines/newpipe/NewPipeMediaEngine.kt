@@ -659,7 +659,7 @@ class NewPipeMediaEngine @Inject constructor(
                                 fetchShortsHybridFallback(categoryQuery)
                             }
                             if (hybridShorts.isNotEmpty()) {
-                                mappedItems = (mappedItems + hybridShorts).distinctBy { it.sourceUrl }
+                                mappedItems = ShortsPaginationPolicy.mergeProviderResults(mappedItems, hybridShorts)
                                 if (continuation == null) {
                                     continuation = HubContinuation(
                                         page = null,
@@ -793,16 +793,14 @@ class NewPipeMediaEngine @Inject constructor(
         return found.values.take(20)
     }
 
-    private val ytDlpShortsSearchLocks = ConcurrentHashMap<String, Mutex>()
+    private val ytDlpShortsSearchLocks = KeyedMutexRegistry()
 
     private suspend fun fetchShortsViaYtDlp(query: String, count: Int = 15): List<ShortVideoItem> {
         val safeCount = count.coerceIn(1, MAX_YTDLP_SHORTS_RESULTS)
         val cacheKey = query.trim().lowercase(Locale.ROOT)
-        val searchLock = ytDlpShortsSearchLocks.computeIfAbsent(cacheKey) { Mutex() }
-
-        // Serializa por consulta y vuelve a revisar la caché dentro del lock: solicitudes
-        // concurrentes iguales no lanzan varias ejecuciones de yt-dlp al mismo tiempo.
-        return searchLock.withLock {
+        // Serializa por consulta y elimina los locks inactivos cuando ya no hay
+        // solicitudes activas ni en espera para esa clave.
+        return ytDlpShortsSearchLocks.withLock(cacheKey) {
             ytDlpShortsSearchCache[cacheKey]?.takeIf {
                 it.isFresh() && it.requestedCount >= safeCount
             }?.let { return@withLock it.items.take(safeCount) }
@@ -2528,7 +2526,40 @@ private data class CachedSearch(
     fun isFresh(): Boolean = System.currentTimeMillis() - createdAt < 5 * 60 * 1000L
 }
 
+private class KeyedMutexRegistry {
+    private class Entry {
+        val mutex = Mutex()
+        var users: Int = 0
+    }
+
+    private val entries = mutableMapOf<String, Entry>()
+
+    suspend fun <T> withLock(key: String, action: suspend () -> T): T {
+        val entry = synchronized(entries) {
+            entries.getOrPut(key) { Entry() }.also { it.users++ }
+        }
+        try {
+            return entry.mutex.withLock { action() }
+        } finally {
+            synchronized(entries) {
+                entry.users--
+                if (entry.users == 0 && !entry.mutex.isLocked && entries[key] === entry) {
+                    entries.remove(key)
+                }
+            }
+        }
+    }
+}
+
 internal object ShortsPaginationPolicy {
+    fun mergeProviderResults(
+        primary: Iterable<ShortVideoItem>,
+        fallback: Iterable<ShortVideoItem>
+    ): List<ShortVideoItem> = uniqueByVideo(buildList {
+        addAll(primary)
+        addAll(fallback)
+    })
+
     private val youtubeVideoIdRegex = Regex(
         """(?:youtube\.com/(?:shorts/|watch\?(?:[^#]*&)?v=)|youtu\.be/)([A-Za-z0-9_-]{11})""",
         RegexOption.IGNORE_CASE
