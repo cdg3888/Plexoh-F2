@@ -78,7 +78,7 @@ class TurboHttpDownloader @Inject constructor(
                 )
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (failure: Exception) {
+            } catch (_: Exception) {
                 metaFile.delete()
                 partFile.delete()
                 downloadSequentialWithResume(
