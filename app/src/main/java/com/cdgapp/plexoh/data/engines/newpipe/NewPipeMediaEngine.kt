@@ -196,6 +196,8 @@ class NewPipeMediaEngine @Inject constructor(
     private val pageCursors = ConcurrentHashMap<String, HubPageCursor>()
     private val metadataCache = ConcurrentHashMap<String, CachedMetadata>()
     private val searchCache = ConcurrentHashMap<String, CachedSearch>()
+    // Reutiliza resultados de yt-dlp cuando una solicitud posterior pide un límite ya cubierto.
+    private val ytDlpShortsSearchCache = ConcurrentHashMap<String, CachedYtDlpShortsSearch>()
 
     @Volatile
     private var antiBotBlockedUntilMillis: Long = 0L
@@ -787,8 +789,14 @@ class NewPipeMediaEngine @Inject constructor(
     }
 
     private suspend fun fetchShortsViaYtDlp(query: String, count: Int = 15): List<ShortVideoItem> {
+        val safeCount = count.coerceIn(1, MAX_YTDLP_SHORTS_RESULTS)
+        val cacheKey = query.trim().lowercase(Locale.ROOT)
+        ytDlpShortsSearchCache[cacheKey]?.takeIf {
+            it.isFresh() && it.requestedCount >= safeCount
+        }?.let { return it.items.take(safeCount) }
+
         ensureYtDlpInitialized()
-        val ytReq = YoutubeDLRequest("ytsearch$count:$query")
+        val ytReq = YoutubeDLRequest("ytsearch$safeCount:$query")
         ytReq.addOption("--flat-playlist")
         ytReq.addOption("--skip-download")
         ytReq.addOption("--dump-single-json")
@@ -821,6 +829,13 @@ class NewPipeMediaEngine @Inject constructor(
                 isShort = true,
                 viewCount = entry.optLong("view_count", -1L).takeIf { it >= 0L }
             )
+        }
+        ytDlpShortsSearchCache[cacheKey] = CachedYtDlpShortsSearch(safeCount, items)
+        if (ytDlpShortsSearchCache.size > MAX_HUB_CACHE_ENTRIES) {
+            ytDlpShortsSearchCache.entries
+                .sortedBy { it.value.createdAt }
+                .take(ytDlpShortsSearchCache.size - MAX_HUB_CACHE_ENTRIES)
+                .forEach { ytDlpShortsSearchCache.remove(it.key, it.value) }
         }
         return items
     }
@@ -2478,6 +2493,14 @@ private data class CachedHub(
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun isFresh(): Boolean = System.currentTimeMillis() - createdAt < 8 * 60 * 1000L
+}
+
+private data class CachedYtDlpShortsSearch(
+    val requestedCount: Int,
+    val items: List<ShortVideoItem>,
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    fun isFresh(): Boolean = System.currentTimeMillis() - createdAt < 2 * 60 * 1000L
 }
 
 private data class CachedMetadata(val value: MediaMetadata, val createdAt: Long = System.currentTimeMillis()) {

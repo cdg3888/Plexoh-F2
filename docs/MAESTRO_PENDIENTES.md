@@ -155,3 +155,9 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - No se tocó `main`, no se creó ninguna rama nueva y no se fusionó ni publicó nada.
 
 - Corrección adicional de paginación Shorts: el cursor de yt-dlp comienza en offset 0 cuando la primera página procede del fallback híbrido, evitando asumir que ambos proveedores devuelven los mismos elementos/orden. Commit pendiente de validación por CI.
+
+
+### YouTube Shorts — caché de búsquedas yt-dlp
+- Se añadió una caché en memoria por consulta para reutilizar durante 2 minutos resultados de yt-dlp cuyo límite solicitado ya cubra la petición actual; las entradas se acotan a MAX_HUB_CACHE_ENTRIES y se eliminan primero las más antiguas. Esto evita repetir exactamente la misma búsqueda al reintentar o al reutilizar una página con un límite ya cubierto.
+- La caché no elimina todavía el coste inherente de ampliar el límite en páginas sucesivas (por ejemplo, de 15 a 30 resultados), porque yt-dlp no entrega aquí un cursor de continuación reutilizable. Esa optimización queda pendiente de medir y validar antes de cambiar la estrategia de búsqueda.
+- Pendiente validar con CI y probar navegación real para confirmar que la caché no causa omisiones ni duplicados.
