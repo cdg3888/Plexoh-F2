@@ -2568,6 +2568,9 @@ internal object ShortsPaginationPolicy {
         RegexOption.IGNORE_CASE
     )
 
+    fun initialYtDlpOffset(fallbackWasYtDlp: Boolean, fallbackItemCount: Int): Int =
+        if (fallbackWasYtDlp) fallbackItemCount.coerceAtLeast(0) else 0
+
     fun page(
         items: List<ShortVideoItem>,
         offset: Int,
