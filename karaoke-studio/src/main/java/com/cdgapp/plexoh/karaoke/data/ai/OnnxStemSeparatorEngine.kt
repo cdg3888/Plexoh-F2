@@ -6,6 +6,7 @@ import android.os.Environment
 import android.util.Log
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegExecResult
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,12 +44,6 @@ class OnnxStemSeparatorEngine @Inject constructor(
         .callTimeout(300, TimeUnit.SECONDS)
         .build()
 
-    private val modelUrls = listOf(
-        "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx?download=true",
-        "https://huggingface.co/Blane187/all_public_uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx?download=true",
-        "https://huggingface.co/k2-fsa/sherpa-onnx-models/resolve/main/source-separation-models/UVR-MDX-NET-Inst_HQ_3.onnx?download=true"
-    )
-
     private val modelDownloadMutex = Mutex()
     // Avoid running multiple memory-heavy ONNX separations concurrently on low-RAM devices.
     private val separationMutex = Mutex()
@@ -57,6 +52,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
     private var lastDownloadError = "Model not downloaded"
 
     suspend fun ensureModelDownloaded(
+        profile: KaraokeQualityProfile = KaraokeQualityProfile.HIGH_QUALITY,
         shouldStop: () -> Boolean = { false },
         onProgress: (Int, String) -> Unit = { _, _ -> }
     ): File? = withContext(Dispatchers.IO) {
@@ -65,7 +61,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
             if (shouldStop()) throw CancellationException("Descarga de modelo cancelada")
 
             val modelsDir = File(context.filesDir, "onnx_models").apply { mkdirs() }
-            val modelFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx")
+            val modelFile = File(modelsDir, profile.modelFileName)
             if (modelFile.exists() && modelFile.length() > MIN_VALID_MODEL_BYTES) {
                 Log.i(TAG, "Modelo ONNX listo en caché (${modelFile.length()} bytes)")
                 return@withLock modelFile
@@ -75,14 +71,14 @@ class OnnxStemSeparatorEngine @Inject constructor(
                 modelFile.delete()
             }
 
-            val tempFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx.tmp")
+            val tempFile = File(modelsDir, "${profile.modelFileName}.tmp")
             val parentJob = coroutineContext[Job]
-            for ((idx, url) in modelUrls.withIndex()) {
+            for ((idx, url) in profile.modelUrls.withIndex()) {
                 coroutineContext.ensureActive()
                 if (shouldStop()) throw CancellationException("Descarga de modelo cancelada")
 
                 onProgress(20, "Descargando modelo IA...")
-                Log.i(TAG, "Descargando modelo ONNX (mirror ${idx + 1}/${modelUrls.size})")
+                Log.i(TAG, "Descargando modelo ONNX (mirror ${idx + 1}/${profile.modelUrls.size})")
                 val call = httpClient.newCall(
                     Request.Builder()
                         .url(url)
@@ -225,8 +221,13 @@ class OnnxStemSeparatorEngine @Inject constructor(
             var aiSuccess = false
             var fallbackReason = "Model not downloaded"
 
-            onProgress(20, "Verificando modelo IA...")
-            val modelFile = ensureModelDownloaded(shouldStop = shouldStop, onProgress = onProgress)
+            val profile = KaraokeQualityProfile.selectedOrRecommended(context)
+            onProgress(20, "Verificando modelo IA (${profile.name})...")
+            val modelFile = ensureModelDownloaded(
+                profile = profile,
+                shouldStop = shouldStop,
+                onProgress = onProgress
+            )
             if (modelFile != null && modelFile.exists()) {
                 try {
                     onProgress(24, "Cargando modelo IA...")
@@ -272,12 +273,57 @@ class OnnxStemSeparatorEngine @Inject constructor(
                             val diagnosticFile = File(diagnosticDirectory, "diagnostico_karaoke.txt")
                             runCatching { diagnosticFile.delete() }
                             onProgress(25, "Separando voces con IA...")
+                            val inputTensorInfo = session.inputInfo.values.firstOrNull()?.info as? TensorInfo
+                                ?: error("El modelo no expone un tensor de entrada válido")
+                            val outputTensorInfo = session.outputInfo.values.firstOrNull()?.info as? TensorInfo
+                                ?: error("El modelo no expone un tensor de salida válido")
+                            val inputShape = inputTensorInfo.shape
+                            val outputShape = outputTensorInfo.shape
+                            require(inputShape.size == 4 && inputShape[0] == 1L && inputShape[1] == 4L) {
+                                "Forma de entrada MDX incompatible: ${inputShape.contentToString()}"
+                            }
+                            val modelDimF = inputShape[2].toInt()
+                            val modelDimT = inputShape[3].toInt()
+                            val metadata = session.metadata.customMetadata
+                            val metadataNfft = metadata.entries.firstOrNull {
+                                it.key.equals("n_fft", true) || it.key.equals("nfft", true)
+                            }?.value?.toIntOrNull()
+                            val metadataHop = metadata.entries.firstOrNull {
+                                it.key.equals("hop_length", true) || it.key.equals("hop", true)
+                            }?.value?.toIntOrNull()
+                            val compensate = metadata.entries.firstOrNull {
+                                it.key.equals("compensate", true)
+                            }?.value?.toFloatOrNull() ?: 1.0f
+                            val modelNfft = metadataNfft ?: profile.nFft
+                            val modelHopLength = metadataHop ?: profile.hopLength
+                            require(modelNfft == modelDimF * 2) {
+                                "n_fft=$modelNfft no coincide con dim_f=$modelDimF"
+                            }
+                            require(modelDimF == profile.dimF && modelDimT == profile.dimT) {
+                                "El modelo descargado no coincide con el perfil ${profile.name}: " +
+                                    "dim_f=$modelDimF dim_t=$modelDimT"
+                            }
+                            require(outputShape.contentEquals(inputShape)) {
+                                "Forma de salida MDX incompatible: ${outputShape.contentToString()}"
+                            }
+                            Log.i(TAG, "Modelo validado: perfil=${profile.name}, archivo=${profile.modelFileName}, " +
+                                "n_fft=$modelNfft hop_length=$modelHopLength dim_f=$modelDimF dim_t=$modelDimT " +
+                                "overlap=${profile.overlapRatio} compensate=$compensate metadatos=${metadata.keys}")
                             val processor = MdxNetAudioProcessor(
                                 session = session,
                                 env = env,
                                 shouldStop = shouldStop,
                                 diagnosticFile = diagnosticFile,
-                                diagnosticInfo = "ONNXIntraOpThreads=$ortIntraOpThreads\n" +
+                                nFft = modelNfft,
+                                hopLength = modelHopLength,
+                                dimF = modelDimF,
+                                dimT = modelDimT,
+                                overlapRatio = profile.overlapRatio,
+                                diagnosticInfo = "KaraokeProfile=${profile.name}\n" +
+                                    "KaraokeModel=${profile.modelFileName}\n" +
+                                    "KaraokeOverlapRatio=${profile.overlapRatio}\n" +
+                                    "KaraokeCompensateMetadata=$compensate\n" +
+                                    "ONNXIntraOpThreads=$ortIntraOpThreads\n" +
                                     "ONNXXnnpackThreads=$xnnpackThreads\n" +
                                     "ONNXExecutionMode=SEQUENTIAL\n" +
                                     "ONNXMemoryPatternOptimization=true\n" +
