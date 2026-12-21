@@ -312,3 +312,11 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Commits: `da935ea9` (metadatos en diagnóstico) y `1d446672` (ALL_OPT y registro de configuración).
 - **Hipótesis, no resultado demostrado:** ALL_OPT puede reducir trabajo durante la inferencia frente a BASIC_OPT, pero el aumento de tiempo de carga o memoria y el efecto real dependen del modelo/runtime. No afirmar aceleración hasta validar CI y medir con APK nueva en el mismo dispositivo y un audio comparable.
 - Próximo paso: confirmar Actions; si compila, comparar tiempo total, tiempo ONNX por fragmento, memoria y calidad frente al informe anterior (20,256 s de audio, 436.707 ms totales, 429.846 ms ONNX). Si no mejora o causa presión de memoria, revertir o probar otra configuración aislada.
+
+
+### Resultado de la prueba física de ALL_OPT y reversión — 2026-12-21
+- En el Samsung SM-A750G, con el mismo audio de 20,256 s y `ONNXIntraOpThreads=1`, `ALL_OPT` terminó en 834.669 ms (13 min 54,7 s), con 825.012 ms acumulados en ONNX.
+- Comparación con la referencia previa `BASIC_OPT`: 436.707 ms totales y 429.846 ms ONNX. `ALL_OPT` tardó aproximadamente 1,91 veces más (91,1 % de regresión); no es una optimización válida para este dispositivo con esta configuración.
+- El informe nuevo muestra `heapLibreMiB=0` en varios fragmentos y `heapMaxMiB=512`. No demuestra por sí solo un OOM, pero es una señal para vigilar memoria y evitar aumentar la concurrencia sin una prueba controlada.
+- Se revierte únicamente el nivel de optimización del grafo a `BASIC_OPT`; se conserva `intraOpThreads=1`, el mismo modelo, el tamaño de fragmento, STFT/ISTFT, solapamiento y parámetros de separación. El diagnóstico seguirá registrando la configuración efectiva.
+- Próximo paso: compilar y validar CI con la reversión; después comparar en el mismo teléfono y con el mismo audio. No afirmar mejora de calidad ni velocidad hasta medir. Solo entonces evaluar una prueba separada de 2 hilos, vigilando memoria y calidad instrumental.
