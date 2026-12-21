@@ -1,5 +1,7 @@
 package com.cdgapp.plexoh.karaoke.data.ai
 
+import android.os.SystemClock
+import android.util.Log
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -24,6 +26,8 @@ class MdxNetAudioProcessor(
     private val onProgress: (Float) -> Unit = {}
 ) {
     companion object {
+        private const val TAG = "MdxNetAudioProcessor"
+        private const val MIB = 1024L * 1024L
         const val N_FFT = 6144
         const val HOP_LENGTH = 1024
         const val DIM_F = 3072 // N_FFT / 2
@@ -172,7 +176,21 @@ class MdxNetAudioProcessor(
                         chunkRight.fill(0f, chunkLen, CHUNK_SAMPLES)
                     }
 
+                    val chunkStartedAt = SystemClock.elapsedRealtime()
+                    val runtime = Runtime.getRuntime()
+                    Log.i(
+                        TAG,
+                        "Chunk inicio: procesadas=$processedSamples/$totalSamples, " +
+                            "heapLibreMiB=${runtime.freeMemory() / MIB}, " +
+                            "heapTotalMiB=${runtime.totalMemory() / MIB}, " +
+                            "heapMaxMiB=${runtime.maxMemory() / MIB}"
+                    )
                     processChunkStereo(chunkLeft, chunkRight)
+                    Log.i(
+                        TAG,
+                        "Chunk terminado en ${SystemClock.elapsedRealtime() - chunkStartedAt} ms; " +
+                            "heapLibreMiB=${runtime.freeMemory() / MIB}"
+                    )
 
                     val overlapCount = if (hasPrevTail) minOf(chunkHop, chunkLen) else 0
                     val directStart = overlapCount
