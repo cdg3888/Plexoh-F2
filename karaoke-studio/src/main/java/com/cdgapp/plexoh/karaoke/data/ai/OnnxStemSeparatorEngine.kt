@@ -233,12 +233,21 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     val t0 = System.currentTimeMillis()
                     val env = OrtEnvironment.getEnvironment()
                     val intraOpThreads = recommendedIntraOpThreads()
+                    val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                    val memoryInfo = android.app.ActivityManager.MemoryInfo()
+                    activityManager?.getMemoryInfo(memoryInfo)
+                    val lowRamDevice = activityManager?.isLowRamDevice == true
+                    val availableMemoryMiB = memoryInfo.availMem / (1024L * 1024L)
+                    val graphOptimization = OrtSession.SessionOptions.OptLevel.ALL_OPT
                     Log.i(TAG, "Configuración ONNX: hilos=$intraOpThreads, " +
-                        "núcleos=${Runtime.getRuntime().availableProcessors()}")
+                        "núcleos=${Runtime.getRuntime().availableProcessors()}, lowRam=$lowRamDevice, " +
+                        "memoriaSistemaLibreMiB=$availableMemoryMiB, optimización=$graphOptimization")
                     val sessionOptions = OrtSession.SessionOptions().apply {
                         setIntraOpNumThreads(intraOpThreads)
                         setMemoryPatternOptimization(false)
-                        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+                        // BASIC_OPT left graph-level fusions disabled. ALL_OPT enables
+                        // the CPU graph optimizations intended for inference performance.
+                        setOptimizationLevel(graphOptimization)
                     }
                     try {
                         val session = env.createSession(modelFile.absolutePath, sessionOptions)
@@ -260,6 +269,10 @@ class OnnxStemSeparatorEngine @Inject constructor(
                                 env = env,
                                 shouldStop = shouldStop,
                                 diagnosticFile = diagnosticFile,
+                                diagnosticInfo = "ONNXIntraOpThreads=$intraOpThreads\n" +
+                                    "ONNXGraphOptimization=$graphOptimization\n" +
+                                    "ONNXLowRamDevice=$lowRamDevice\n" +
+                                    "ONNXSystemAvailableMemoryMiB=$availableMemoryMiB\n",
                                 onProgress = { fraction ->
                                     val pct = (25 + (fraction * 60f)).toInt().coerceIn(25, 85)
                                     val elapsedMs = SystemClock.elapsedRealtime() - processingStartedAt
