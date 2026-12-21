@@ -478,7 +478,7 @@ class NewPipeMediaEngine @Inject constructor(
                 }
                 val ytDlpQuery = cursor.continuation.ytDlpSearchQuery
                 if (ytDlpQuery != null) {
-                    val requestedCount = (cursor.continuation.ytDlpOffset + 15).coerceAtMost(60)
+                    val requestedCount = (cursor.continuation.ytDlpOffset + 15).coerceAtMost(MAX_YTDLP_SHORTS_RESULTS)
                     val allFallback = fetchShortsViaYtDlp(ytDlpQuery, count = requestedCount)
                     val newSlice = if (allFallback.size > cursor.continuation.ytDlpOffset) {
                         allFallback.drop(cursor.continuation.ytDlpOffset)
@@ -487,7 +487,7 @@ class NewPipeMediaEngine @Inject constructor(
                     }
                     pageCursors.remove(pageToken, cursor)
                     mappedItems = newSlice
-                    continuation = if (allFallback.size >= requestedCount && requestedCount < 60) {
+                    continuation = if (allFallback.size >= requestedCount && requestedCount < MAX_YTDLP_SHORTS_RESULTS) {
                         cursor.continuation.copy(ytDlpOffset = allFallback.size)
                     } else {
                         null
@@ -2434,6 +2434,8 @@ class NewPipeMediaEngine @Inject constructor(
         private const val MAX_METADATA_CACHE_ENTRIES = 48
         private const val MAX_SEARCH_CACHE_ENTRIES = 24
         private const val MAX_PAGE_CURSORS = 64
+        // Evita detener la paginación de Shorts en 60 resultados; conserva un límite de seguridad.
+        private const val MAX_YTDLP_SHORTS_RESULTS = 300
         private val YT_INITIAL_DATA_REGEX =
             Regex("""(?:var\s+ytInitialData|ytInitialData"\s*:)\s*(\{.+?\})\s*;\s*</script>""", RegexOption.DOT_MATCHES_ALL)
         private val SHORTS_VIDEO_ID_REGEX =

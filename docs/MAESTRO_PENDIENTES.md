@@ -42,6 +42,7 @@
 - [ ] Localizar e integrar/verificar `fetchRelatedRecommendations(...)` donde corresponda.
 - [ ] Auditar e implementar `preload(...)` real para reducir espera sin consumo excesivo de memoria/red.
 - [ ] Resolver paginación que se detiene en 60 elementos: páginas adicionales, deduplicación, posición y errores/reintentos.
+  - Hallazgo de auditoría: la ruta alternativa yt-dlp limitaba explícitamente la recuperación a 60 resultados. Se amplió a 300 como límite de seguridad; todavía falta validar paginación/deduplicación en CI y revisar una estrategia de páginas que no vuelva a recuperar todos los resultados anteriores.
 - [ ] Revisar feed/estado al cambiar de pantalla, volver atrás, rotar, reanudar y cerrar.
 - [ ] Revisar `YouTubeHubMiniBar`: progreso, botón Siguiente, visibilidad y sincronización.
 - [ ] Auditar coordinación entre `PlexohPlaybackService` y `YouTubeHubPlaybackService` para evitar sesiones duplicadas o audio cortado.
@@ -145,3 +146,9 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - No se modificó `main`, no se fusionó PR ni se publicó un Release.
 
 - Se endureció `.github/workflows/Validación completa sin publicar.yml`: si `apksigner` no está disponible, el job falla y no sube un APK Release sin verificar. Commit [`abe43dc`](https://github.com/cdg3888/Plexoh-F2/commit/abe43dc849a6308330ba8a73f04f2aafc6969409). La limpieza del keystore ya estaba configurada con `if: always()`; falta validar el nuevo comportamiento en una ejecución del workflow completo.
+
+
+### Auditoría YouTube Hub y Shorts — 2026-12-20
+- Se confirmó que `NewPipeMediaEngine.fetchYouTubeHubCategory()` limitaba el fallback de Shorts basado en yt-dlp a 60 resultados. Se amplió el tope a 300, manteniendo un límite explícito de seguridad; la tarea de paginación sigue abierta hasta validar el comportamiento y deduplicación en CI.
+- La revisión detectó que todavía no hay pruebas unitarias dedicadas a `NewPipeMediaEngine`, `ShortsViewModel` ni `YouTubeHubPlaybackManager`; añadir cobertura de paginación, precarga y ciclo de vida sigue pendiente.
+- No se tocó `main`, no se creó ninguna rama nueva y no se fusionó ni publicó nada.
