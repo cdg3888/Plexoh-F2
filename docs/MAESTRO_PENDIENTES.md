@@ -227,3 +227,13 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Commit: `eb2907cda8bf6adfe1ee1d34654d3bdcf34704f6`. Pendiente validar por CI después de este cambio.
 - Sigue pendiente la prueba funcional en teléfono real con MP4 y archivos de audio con portada; CI no demuestra el resultado visual.
 - Próxima auditoría: localizar la implementación activa del escáner local y verificar si reconoce playlists HLS `.m3u8` sin confundirlas con segmentos multimedia ni archivos descargables independientes.
+
+### Auditoría HLS/M3U8 y miniaturas — 2026-12-21
+- Se confirmó que el escáner local no incluía `.m3u8` en `VIDEO_EXTENSIONS`; una playlist podía importarse como `OTHERS` si el proveedor no entregaba un MIME `video/*`.
+- Se actualizó `PlexohDownloadsFolderScanner.kt` para reconocer `.m3u8` como elemento `VIDEO` y etiquetarlo como `HLS`. Se omite la extracción de fotogramas sobre la playlist porque no es un contenedor de vídeo y puede disparar trabajo FFmpeg inútil.
+- Se actualizó `RoomLibraryRepository.kt` para mantener la categoría `VIDEO` y etiqueta `HLS` al importar playlists por la ruta web/local.
+- Se añadió `PlexohDownloadsFolderScannerTest.kt` para comprobar reconocimiento de `.m3u8` sin confundir `.m3u`, `.mp4` ni temporales.
+- Commits relacionados: `2f93f567`, `163e3a03`, `0d08fda1`, `6e1af120`, `ec4c023e`.
+- En `VideoThumbnailExtractor.kt`, el fallback FFmpeg ahora valida firma JPEG, dimensiones y decodificación antes de aceptar la ruta; commit `eb2907cd`. Se añadió una prueba para rechazar JPEG truncado con firma SOI/EOI; commit `e34d158c`.
+- **Validación pendiente:** no se encontró una ejecución de Actions asociada a los commits creados mediante el conector; la ejecución #85 fue cancelada antes de validar el cambio FFmpeg. No marcar estas pruebas como aprobadas hasta disponer de una ejecución no cancelada.
+- **Prueba de dispositivo pendiente:** verificar reproducción real de una playlist HLS con sus segmentos accesibles; clasificarla como `VIDEO/HLS` no demuestra por sí solo que todos los casos de reproducción local funcionen.
