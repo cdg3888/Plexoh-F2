@@ -54,6 +54,18 @@ class TurboHttpDownloaderTest {
     }
 
     @Test
+    fun byteWindowsSupportFilesLargerThanIntMaxWithoutLosingCoverage() {
+        val totalBytes = 5L * 1024L * 1024L * 1024L
+        val windows = TurboHttpDownloader.computeByteWindows(totalBytes, 4)
+
+        assertEquals(4, windows.size)
+        assertEquals(totalBytes, windows.sumOf { it.length })
+        assertEquals(0L, windows.first().start)
+        assertEquals(totalBytes - 1L, windows.last().end)
+        assertTrue(windows.all { it.length > 0L })
+    }
+
+    @Test
     fun byteWindowsClampThreadCountAndHandleSmallFiles() {
         assertTrue(TurboHttpDownloader.computeByteWindows(0L, 4).isEmpty())
         assertTrue(TurboHttpDownloader.computeByteWindows(-1L, 4).isEmpty())
