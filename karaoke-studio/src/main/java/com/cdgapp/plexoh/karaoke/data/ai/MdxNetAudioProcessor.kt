@@ -68,7 +68,6 @@ class MdxNetAudioProcessor(
     private val stftImagR = FloatArray(DIM_F * stftFrames)
 
     private val tensorData = FloatArray(1 * 4 * DIM_F * DIM_T)
-    private val outArray = FloatArray(1 * 4 * DIM_F * DIM_T)
     private val outRealL = FloatArray(DIM_F * DIM_T)
     private val outImagL = FloatArray(DIM_F * DIM_T)
     private val outRealR = FloatArray(DIM_F * DIM_T)
@@ -258,13 +257,16 @@ class MdxNetAudioProcessor(
                 val outputBuffer = outputTensor.floatBuffer
                 outputBuffer.rewind()
 
-                val count = minOf(outputBuffer.remaining(), outArray.size)
-                outputBuffer.get(outArray, 0, count)
-
-                System.arraycopy(outArray, 0 * planeSize, outRealL, 0, planeSize)
-                System.arraycopy(outArray, 1 * planeSize, outImagL, 0, planeSize)
-                System.arraycopy(outArray, 2 * planeSize, outRealR, 0, planeSize)
-                System.arraycopy(outArray, 3 * planeSize, outImagR, 0, planeSize)
+                // Read ONNX output directly into the four reusable planes.
+                // Avoid a second 12 MiB FloatArray copy on memory-constrained phones.
+                val expectedValues = planeSize * 4
+                check(outputBuffer.remaining() >= expectedValues) {
+                    "ONNX output incompleto: ${outputBuffer.remaining()} valores; esperados al menos $expectedValues"
+                }
+                outputBuffer.get(outRealL, 0, planeSize)
+                outputBuffer.get(outImagL, 0, planeSize)
+                outputBuffer.get(outRealR, 0, planeSize)
+                outputBuffer.get(outImagR, 0, planeSize)
             }
         }
 
