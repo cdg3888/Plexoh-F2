@@ -261,6 +261,10 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     }
                 } catch (ce: CancellationException) {
                     throw ce
+                } catch (oom: OutOfMemoryError) {
+                    // Do not start the heavier FFmpeg fallback after the process has exhausted memory.
+                    Log.e(TAG, "Memoria insuficiente durante separación ONNX; se aborta sin fallback", oom)
+                    throw oom
                 } catch (t: Throwable) {
                     if (t is CancellationException || t.cause is CancellationException || shouldStop()) {
                         throw CancellationException("Proceso ONNX cancelado").apply { initCause(t) }
