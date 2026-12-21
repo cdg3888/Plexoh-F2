@@ -232,23 +232,30 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     onProgress(24, "Cargando modelo IA...")
                     val t0 = System.currentTimeMillis()
                     val env = OrtEnvironment.getEnvironment()
-                    val intraOpThreads = recommendedIntraOpThreads()
                     val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                     val memoryInfo = android.app.ActivityManager.MemoryInfo()
                     activityManager?.getMemoryInfo(memoryInfo)
                     val lowRamDevice = activityManager?.isLowRamDevice == true
                     val availableMemoryMiB = memoryInfo.availMem / (1024L * 1024L)
-                    // El benchmark en SM-A750G mostró ALL_OPT casi 1,92x más lento que BASIC_OPT.
-                    // Volvemos a BASIC_OPT para recuperar la referencia; no cambiamos los hilos.
+                    val totalMemoryMiB = memoryInfo.totalMem / (1024L * 1024L)
+                    val xnnpackThreads = recommendedXnnpackThreads(totalMemoryMiB, availableMemoryMiB, lowRamDevice)
+                    val ortIntraOpThreads = 1
+                    // ALL_OPT fue medido casi 1,92x más lento en el SM-A750G; mantener BASIC_OPT.
                     val graphOptimization = OrtSession.SessionOptions.OptLevel.BASIC_OPT
-                    Log.i(TAG, "Configuración ONNX: hilos=$intraOpThreads, " +
+                    Log.i(TAG, "Configuración ONNX: ORTIntraOpThreads=$ortIntraOpThreads, " +
+                        "XNNPACKThreads=$xnnpackThreads, interOpThreads=1, " +
                         "núcleos=${Runtime.getRuntime().availableProcessors()}, lowRam=$lowRamDevice, " +
-                        "memoriaSistemaLibreMiB=$availableMemoryMiB, optimización=$graphOptimization")
+                        "memoriaSistemaLibreMiB=$availableMemoryMiB, memoriaSistemaTotalMiB=$totalMemoryMiB, " +
+                        "optimización=$graphOptimization, executionMode=SEQUENTIAL")
                     val sessionOptions = OrtSession.SessionOptions().apply {
-                        setIntraOpNumThreads(intraOpThreads)
-                        setMemoryPatternOptimization(false)
-                        // Mantener BASIC_OPT hasta medir una configuración alternativa en el dispositivo.
+                        setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+                        setIntraOpNumThreads(ortIntraOpThreads)
+                        setInterOpNumThreads(1)
+                        addConfigEntry("session.intra_op.allow_spinning", "0")
+                        setMemoryPatternOptimization(true)
+                        setCPUArenaAllocator(true)
                         setOptimizationLevel(graphOptimization)
+                        addXnnpack(mapOf("intra_op_num_threads" to xnnpackThreads.toString()))
                     }
                     try {
                         val session = env.createSession(modelFile.absolutePath, sessionOptions)
@@ -270,10 +277,15 @@ class OnnxStemSeparatorEngine @Inject constructor(
                                 env = env,
                                 shouldStop = shouldStop,
                                 diagnosticFile = diagnosticFile,
-                                diagnosticInfo = "ONNXIntraOpThreads=$intraOpThreads\n" +
+                                diagnosticInfo = "ONNXIntraOpThreads=$ortIntraOpThreads\n" +
+                                    "ONNXXnnpackThreads=$xnnpackThreads\n" +
+                                    "ONNXExecutionMode=SEQUENTIAL\n" +
+                                    "ONNXMemoryPatternOptimization=true\n" +
+                                    "ONNXCPUMemoryArena=true\n" +
                                     "ONNXGraphOptimization=$graphOptimization\n" +
                                     "ONNXLowRamDevice=$lowRamDevice\n" +
-                                    "ONNXSystemAvailableMemoryMiB=$availableMemoryMiB\n",
+                                    "ONNXSystemAvailableMemoryMiB=$availableMemoryMiB\n" +
+                                    "ONNXSystemTotalMemoryMiB=$totalMemoryMiB\n",
                                 onProgress = { fraction ->
                                     val pct = (25 + (fraction * 60f)).toInt().coerceIn(25, 85)
                                     val elapsedMs = SystemClock.elapsedRealtime() - processingStartedAt
@@ -410,25 +422,24 @@ class OnnxStemSeparatorEngine @Inject constructor(
         res
     }
 
-    /**
-     * Uses one ONNX worker thread on memory-constrained devices to reduce concurrent
-     * native work; allows two threads when the device has sufficient free memory and CPU.
-     * This is a conservative heuristic, not a guarantee of faster processing.
-     */
-    private fun recommendedIntraOpThreads(): Int {
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-        val memoryInfo = android.app.ActivityManager.MemoryInfo()
-        activityManager?.getMemoryInfo(memoryInfo)
-        val availableCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        val lowRamDevice = activityManager?.isLowRamDevice == true
-        val freeMemoryBytes = memoryInfo.availMem
-        val memoryConstrained = lowRamDevice || freeMemoryBytes < MIN_FREE_MEMORY_FOR_TWO_THREADS
-        return if (memoryConstrained || availableCores <= 2) 1 else 2
+    private fun recommendedXnnpackThreads(
+        totalMemoryMiB: Long,
+        availableMemoryMiB: Long,
+        lowRamDevice: Boolean
+    ): Int {
+        // XNNPACK owns its own thread pool; two workers are conservative on low-memory phones.
+        // This setting does not pin workers to the Cortex-A73 cores.
+        val lowEndDevice = lowRamDevice ||
+            totalMemoryMiB <= MAX_LOW_END_MEMORY_MIB ||
+            availableMemoryMiB < MIN_FREE_MEMORY_FOR_TWO_XNNPACK_THREADS
+        if (lowEndDevice) return 2
+        return Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
     }
 
     companion object {
         private const val TAG = "KaraokeONNX"
-        private const val MIN_FREE_MEMORY_FOR_TWO_THREADS = 1_500_000_000L
+        private const val MAX_LOW_END_MEMORY_MIB = 4_096L
+        private const val MIN_FREE_MEMORY_FOR_TWO_XNNPACK_THREADS = 800L
         private const val MIN_VALID_MODEL_BYTES = 20_000_000L
     }
 }
