@@ -25,7 +25,8 @@ class MdxNetAudioProcessor(
     private val env: OrtEnvironment,
     private val shouldStop: () -> Boolean = { false },
     private val onProgress: (Float) -> Unit = {},
-    private val diagnosticFile: File? = null
+    private val diagnosticFile: File? = null,
+    private val diagnosticInfo: String = ""
 ) {
     companion object {
         private const val TAG = "MdxNetAudioProcessor"
@@ -128,6 +129,7 @@ class MdxNetAudioProcessor(
                 "EntradaBytes=${inputFile.length()}\n" +
                 "Salida=${outputFile.name}\n" +
                 "Modelo=UVR-MDX-NET-Inst_HQ_3 (ONNX)\n" +
+                diagnosticInfo +
                 "Nota=El informe contiene métricas; no incluye el audio.\n"
         )
         val header = readWavHeader(inputFile)
