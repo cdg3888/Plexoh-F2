@@ -299,19 +299,48 @@ class TurboHttpDownloader @Inject constructor(
 
                 client.newCall(reqBuilder.build()).execute().use { resp ->
                     if (!resp.isSuccessful && resp.code != 206) {
-                        error("Error HTTP ${resp.code} al descargar stream")
+                        throw IOException("Error HTTP ${resp.code} al descargar stream")
                     }
+                    if (resp.code == 206 && existingBytes <= 0L) {
+                        throw IOException("Respuesta HTTP 206 inesperada sin una descarga parcial previa")
+                    }
+
                     val append = resp.code == 206 && existingBytes > 0L
-                    val body = resp.body ?: error("Respuesta vacía al descargar stream")
+                    val body = resp.body ?: throw IOException("Respuesta vacía al descargar stream")
                     val contentLength = body.contentLength()
+                    val contentRange = if (append) {
+                        parseContentRange(resp.header("Content-Range"))
+                            ?: throw IOException("Content-Range ausente o inválido al reanudar")
+                    } else {
+                        null
+                    }
+                    if (contentRange != null && contentRange.start != existingBytes) {
+                        throw IOException(
+                            "Content-Range comienza en ${contentRange.start}; se esperaba $existingBytes"
+                        )
+                    }
+                    if (contentRange != null && knownTotalBytes > 0L &&
+                        contentRange.total != knownTotalBytes
+                    ) {
+                        throw IOException(
+                            "Content-Range declara ${contentRange.total} bytes; se esperaban $knownTotalBytes"
+                        )
+                    }
+                    if (contentRange != null && contentLength >= 0L &&
+                        contentLength != contentRange.end - contentRange.start + 1L
+                    ) {
+                        throw IOException("Content-Length no coincide con Content-Range al reanudar")
+                    }
+
                     val total = when {
-                        append && contentLength > 0L -> existingBytes + contentLength
                         knownTotalBytes > 0L -> knownTotalBytes
+                        contentRange != null -> contentRange.total
                         contentLength > 0L -> contentLength
                         else -> -1L
                     }
 
                     var downloaded = if (append) existingBytes else 0L
+                    var responseBytes = 0L
                     var lastReported = downloaded
                     var lastTime = System.currentTimeMillis()
 
@@ -322,8 +351,12 @@ class TurboHttpDownloader @Inject constructor(
                                 currentCoroutineContext().ensureActive()
                                 val read = input.read(buffer)
                                 if (read == -1) break
+                                if (total > 0L && downloaded + read > total) {
+                                    throw IOException("El servidor envió más bytes que el tamaño total esperado")
+                                }
                                 output.write(buffer, 0, read)
                                 downloaded += read
+                                responseBytes += read
                                 val now = System.currentTimeMillis()
                                 if (now - lastTime >= 200L || (total > 0 && downloaded >= total)) {
                                     val deltaBytes = downloaded - lastReported
@@ -335,6 +368,15 @@ class TurboHttpDownloader @Inject constructor(
                                 }
                             }
                         }
+                    }
+
+                    if (contentRange != null &&
+                        responseBytes != contentRange.end - contentRange.start + 1L
+                    ) {
+                        throw IOException("El cuerpo recibido no coincide con el rango declarado")
+                    }
+                    if (total > 0L && downloaded != total) {
+                        throw IOException("Descarga incompleta: se recibieron $downloaded de $total bytes")
                     }
                 }
 
