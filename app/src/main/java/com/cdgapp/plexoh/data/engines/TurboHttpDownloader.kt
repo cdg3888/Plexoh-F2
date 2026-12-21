@@ -411,10 +411,11 @@ class TurboHttpDownloader @Inject constructor(
                         index = o.getInt("index"),
                         start = o.getLong("start"),
                         end = o.getLong("end"),
-                        downloaded = o.getLong("downloaded").coerceIn(0L, o.getLong("end") - o.getLong("start") + 1L)
+                        downloaded = o.getLong("downloaded")
                     )
                 }.takeIf { list ->
-                    list.isNotEmpty() && (list.size == threads || list.sumOf { it.downloaded } > 0L)
+                    isValidByteWindows(list, totalBytes) &&
+                        (list.size == threads || list.sumOf { it.downloaded } > 0L)
                 }
             }.getOrNull()
             if (loaded != null) return loaded
@@ -529,6 +530,18 @@ class TurboHttpDownloader @Inject constructor(
             val total = match.groupValues[3].toLongOrNull() ?: return null
             if (start < 0L || end < start || total <= end) return null
             return ParsedContentRange(start, end, total)
+        }
+
+        internal fun isValidByteWindows(windows: List<ByteChunkWindow>, totalBytes: Long): Boolean {
+            if (totalBytes <= 0L || windows.isEmpty()) return false
+            var expectedStart = 0L
+            windows.forEachIndexed { index, window ->
+                if (window.index != index || window.start != expectedStart) return false
+                if (window.end < window.start || window.end >= totalBytes) return false
+                if (window.downloaded < 0L || window.downloaded > window.length) return false
+                expectedStart = window.end + 1L
+            }
+            return expectedStart == totalBytes
         }
 
         fun computeByteWindows(totalBytes: Long, threadCount: Int): List<ByteChunkWindow> {
