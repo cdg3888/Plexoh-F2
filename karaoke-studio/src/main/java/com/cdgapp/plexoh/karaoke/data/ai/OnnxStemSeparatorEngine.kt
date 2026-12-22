@@ -219,7 +219,6 @@ class OnnxStemSeparatorEngine @Inject constructor(
             if (shouldStop()) throw CancellationException("Proceso cancelado")
 
             var aiSuccess = false
-            var fallbackReason = "Model not downloaded"
 
             val profile = KaraokeQualityProfile.selectedOrRecommended(context)
             onProgress(20, "Verificando modelo IA (${profile.name})...")
