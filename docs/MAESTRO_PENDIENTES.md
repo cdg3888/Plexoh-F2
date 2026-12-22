@@ -806,3 +806,67 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - **CI verde para el HEAD vigente:** no confirmado.
 - **Clasificación:** persistencia sustancial y recuperación implementada, con validación de migraciones e integridad pendiente.
 
+
+## Auditoría ampliada: Cast/DLNA, modelos ONNX y ergonomía de interfaz — 2026-12-22
+
+### Cast / DLNA / servidor multimedia LAN
+
+**Archivos inspeccionados:** `DlnaCompatibilityTranscoder.kt`, `DlnaDeviceDiscovery.kt`, `DlnaTransportController.kt`, `GoogleDlnaScreencastProvider.kt`, `LanMediaServer.kt`, `CastAndProxyTest.kt`.
+
+**Confirmado por lectura estática**
+- Descubrimiento SSDP con MulticastLock y ventana limitada; lectura de descripción UPnP y selección del servicio AVTransport.
+- El parser deshabilita procesamiento de DOCTYPE, limita tiempos de conexión/lectura y restringe URLs de control a HTTP y direcciones resueltas locales/site-local/link-local/loopback.
+- El transporte DLNA escapa XML de URI/metadatos, aplica timeouts y cierra conexiones HTTP; intenta de nuevo sin metadatos si la TV rechaza la primera llamada.
+- El servidor LAN usa token aleatorio de 24 bytes, limita líneas/cabeceras HTTP, admite GET/HEAD/OPTIONS y solicitudes Range de un único intervalo, y restringe archivos a raíces locales administradas por Plexoh.
+- El proveedor mantiene estado de sesión, callbacks de MediaRouter/Cast, mutexes de descubrimiento y limpieza de proxies/servidores en varios caminos.
+- El transcodificador usa un mutex para evitar dos procesos FFmpeg simultáneos y limita el registro de salida.
+
+**Riesgos o dudas por probar; no son bugs confirmados**
+- El servidor local escucha en `0.0.0.0`; el token reduce exposición, pero hay que verificar cierre inmediato al desconectar/parar, duración del token, exposición en redes Wi-Fi públicas y limpieza de todos los servidores/proxies en cada transición de sesión.
+- Los archivos `content://` sin tamaño positivo conocido no se pueden transmitir con el servidor DLNA actual; probar proveedores SAF que informan tamaño desconocido y decidir una copia temporal acotada sin agotar almacenamiento.
+- El parser de direcciones resuelve DNS para validar la dirección, pero una nueva resolución al abrir la conexión podría cambiar el destino; reforzar con IP validada/política de conexión y pruebas de redirección/DNS adverso si la arquitectura lo permite.
+- `parseRange` solo admite un intervalo y rechaza varios; verificar compatibilidad con televisores que solicitan rangos sufijo/abiertos y pruebas de EOF/seek.
+- La selección de transcodificación por contenedor/códec puede hacer transcodificación innecesaria o no detectar incompatibilidades reales; probar códecs, audio, subtítulos, MP4 fragmentado, cancelación durante FFmpeg, falta de espacio y archivos temporales huérfanos.
+- La cancelación del proceso FFmpeg y el estado global `activeProcess` deben probarse con desconexiones simultáneas y nueva solicitud mientras otro trabajo termina.
+- Los tests inspeccionados cubren proxy HTTP/CORS/HLS y selección del servicio AVTransport en XML, pero no cubren flujo real de cast, Range del servidor LAN, desconexiones, reconexión ni TV física.
+
+**Estado:** implementación sustancial presente; pruebas unitarias parciales; integración con hardware real no demostrada.
+
+### Karaoke IA / modelos ONNX
+
+**Archivos inspeccionados:** `KaraokeQualityProfile.kt`, `OnnxStemSeparatorEngine.kt`, `MdxNetAudioProcessor.kt`, `KaraokeStudioWorker.kt`, `KaraokeWorkScheduler.kt`, `KaraokeStudioViewModel.kt`, `KaraokeBridgeModule.kt` y tests de separación/worker.
+
+**Confirmado por lectura estática**
+- Existen perfiles seleccionables FAST y HIGH_QUALITY, con parámetros STFT/modelo distintos; la recomendación selecciona FAST para equipos con poca RAM o menos de/equivalente a 4 GiB detectados.
+- El motor comprueba dimensiones del tensor ONNX y geometría frente al perfil, registra recursos/tiempos y estima tiempo restante.
+- El procesador reutiliza buffers FFT/STFT y tensor directo, procesa por fragmentos con solapamiento y chequea cancelación.
+- Se limita la concurrencia de separaciones pesadas; el worker usa WorkManager, notificación foreground, estados/progreso y limpieza de temporales en rutas de cancelación/error.
+- La cancelación se propaga y no debe disparar el fallback más pesado después de un OOM; el código devuelve error si la separación IA no produce un stem válido.
+- La descarga usa HTTPS y varias fuentes espejo, archivo temporal y validaciones de tamaño/renombrado.
+
+**Prioridad alta**
+- **Integridad/procedencia de modelos:** en los perfiles revisados no se observó SHA-256 fijado ni firma verificable por modelo; el control de tamaño mínimo no demuestra que el archivo descargado sea el modelo legítimo esperado. Añadir hashes verificados contra fuentes confiables y documentar licencia/procedencia antes de considerar seguro el sistema de espejos.
+- Probar cada modelo de cada espejo con hash/forma de tensor, salida reproducible y calidad de audio; no confiar únicamente en que la URL responda o el archivo supere un tamaño mínimo.
+- Medir FAST y HIGH_QUALITY en el SM-A750G Android 10 y equipos de 4 GB: tiempo total, heap Java/nativo, temperatura, consumo, calidad, artefactos y continuidad entre fragmentos. No cambiar perfil por defecto sin comparar resultados.
+- Probar cancelación en descarga, STFT, inferencia ONNX, exportación y mux; comprobar que no quedan WAV, modelos parciales ni trabajos en estado RUNNING.
+- Validar estimación de tiempo con audio corto/largo, cambios de etapa y reinicios; el ETA de una etapa no necesariamente representa el tiempo de todo el trabajo.
+- Verificar reanudación/reintento de WorkManager y recuperación tras matar proceso; el worker evita reintento automático a partir del segundo intento para no repetir un trabajo interrumpido sin intervención. Confirmar que el estado UI permite relanzarlo claramente.
+- Confirmar licencias de código y pesos por separado; que un modelo esté alojado en Hugging Face no garantiza por sí solo que todos sus usos/licencias sean equivalentes.
+
+**Estado:** motor y perfiles implementados; tests existentes cubren cancelación, fallback y limpieza en casos seleccionados; la calidad de salida y el rendimiento en dispositivo deben validarse por perfil/modelo.
+
+### Ergonomía de inicio y Ajustes
+
+**Archivos inspeccionados:** `HomeScreen.kt`, `HomeViewModel.kt`, `SettingsScreen.kt`, `SettingsViewModel.kt`, `YouTubeHubSettingsStore.kt`.
+
+- La pantalla principal contiene accesos a YouTube Hub/Music Hub, favoritos, descargas, sniffer, Shield, cast, karaoke y herramientas mediante acordeón.
+- Ajustes están organizados en una lista extensa de secciones (librerías, cookies, cast, navegador, sniffer/descargas, recorte, apariencia y otras).
+- En el tramo inspeccionado, las secciones de Ajustes se renderizan como elementos de una `LazyColumn`; no se observó que los encabezados de sección controlen expansión/colapso ni una búsqueda global. Confirmar el resto del archivo antes de cerrar el diagnóstico de UI.
+- Mantener como requisitos de evolución: búsqueda en Ajustes, grupos expandibles, menos pasos, accesos de herramientas favoritas, personalización/reordenamiento persistente de tarjetas y preservación de los hubs existentes. No asumir que reordenamiento o favoritos de herramientas ya estén implementados solo por existir favoritos de sitios.
+
+**Pruebas pendientes:** navegación de ida/vuelta, rotación y tamaños de pantalla, accesibilidad/TV con mando, persistencia tras reinicio, cambios rápidos de estado y regresión de todos los accesos.
+
+### Estado de CI observado durante esta auditoría
+
+En la consulta del 2026-12-22, el workflow `Debug Test` run `50968708212` para el commit `5b54b1bea2cde5b236bd0a62a3f39b1882837e10` seguía `in_progress`: compilación APK Debug, Robolectric, lint y pruebas JVM aún no tenían conclusión final. Esta fotografía puede quedar obsoleta; consultar Actions antes de afirmar estado actual. No se ejecutaron pruebas en dispositivo físico en esta auditoría.
+
