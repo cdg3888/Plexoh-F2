@@ -302,3 +302,7 @@ La descripción de funciones de este README es un mapa de arquitectura y no impl
 
 ### Auditoría funcional de descargas (estado: en curso)
 La inspección estática confirma motores NewPipe/yt-dlp con fallback, descarga HTTP por rangos/reanudación, cola WorkManager y límite de concurrencia. Hay pruebas de rangos y Content-Range, pero todavía faltan pruebas de cancelación/reanudación real, red intermitente, espacio insuficiente y validación end-to-end en dispositivo. Los hallazgos detallados y tareas están en [`docs/MAESTRO_PENDIENTES.md`](docs/MAESTRO_PENDIENTES.md). No se ha declarado aprobada la ejecución CI del HEAD actual.
+
+
+### Auditoría funcional: Shield y Media Sniffer (en curso)
+La inspección estática confirma motores de filtrado de reglas, allowlist/excepciones, DoH y detección de flujos MP4/HLS/DASH con análisis de manifiestos. Existen tests unitarios relevantes, pero falta validar navegación y descargas reales, redes adversas, expiración de URLs y comportamiento en sesiones largas. El detalle y las pruebas pendientes están en [`docs/MAESTRO_PENDIENTES.md`](docs/MAESTRO_PENDIENTES.md); no se considera aprobada la validación de dispositivo ni el CI del HEAD actual.
