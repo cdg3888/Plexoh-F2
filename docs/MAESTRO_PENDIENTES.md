@@ -633,3 +633,37 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Verificar con lectura completa de `HomeScreen.kt` y `HomeViewModel.kt` la persistencia de atajos, accesos a herramientas, acciones de pulsación prolongada y cobertura de pruebas de la interfaz.
 - [ ] Auditar cada motor end-to-end: entrada -> selección de motor -> ejecución -> cancelación/reintento -> almacenamiento -> notificación/estado -> exportación. Registrar evidencia y limitaciones por función.
 - [ ] No declarar “funciona” solo por existencia de clase, binding Hilt, botón, test o compilación; usar estados separados: presente, cableado, probado automáticamente, probado en dispositivo, defectuoso/no confirmado.
+
+
+### Auditoría funcional — extracción, descargas y cola de trabajo (2026-12-22)
+**Alcance:** inspección estática de `CompositeMediaExtractorEngine`, `TurboHttpDownloader`, `NewPipeMediaEngine`, `YoutubeDLMediaEngine`, `MediaDownloadWorker`, `DownloadConcurrencyLimiter`, `BulkDownloadViewModel` y sus pruebas disponibles. No se ha ejecutado descarga real en dispositivo durante esta fase.
+
+#### Hallazgos confirmados
+- [x] `CompositeMediaExtractorEngine` elige NewPipe o yt-dlp según URL/preferencia y tiene fallback automático para metadatos, búsqueda y descargas. Las cancelaciones (`CancellationException`) se propagan en lugar de activar fallback.
+- [x] Si la URL no es compatible con NewPipe o hay `secondarySourceUrl`, la descarga va directamente a yt-dlp.
+- [x] `NewPipeMediaEngine` valida conectividad, inicialización, soporte de URL y archivo final no vacío; utiliza directorio temporal por descarga y lo elimina en `finally`.
+- [x] `YoutubeDLMediaEngine` valida/normaliza la URL antes de descargar, inicializa el motor, crea directorio temporal individual, integra cookies temporales y contempla imágenes sociales como ruta diferenciada.
+- [x] `TurboHttpDownloader` implementa descargas por rangos en paralelo, reanudación por ventanas, comprobación de `Content-Range`, escritura por offsets largos, reintentos y fallback secuencial. La implementación propaga cancelación de coroutine.
+- [x] Tests de `TurboHttpDownloader` cubren parseo de Content-Range, cobertura de ventanas sin huecos/solapes, tamaños superiores a Int, límites de hilos, descarga por rangos, servidor que ignora Range y discrepancias al reanudar.
+- [x] `DownloadConcurrencyLimiter` limita concurrencia efectiva según preferencias entre 1 y 3 y libera el slot en `finally`.
+- [x] `MediaDownloadWorker` usa WorkManager, notificación foreground, WakeLock/Wi-Fi lock, límite de concurrencia, control de conectividad, reintentos y persistencia de estado/progreso.
+- [x] `BulkDownloadViewModel` hace debounce de análisis de enlaces, muestra duplicados, expande colecciones, normaliza redirecciones candidatas y encola lotes por el repositorio.
+- [x] La ejecución Debug Test #154 estaba en cola al consultar; no hay resultado de pruebas que pueda asociarse aún al HEAD `9bab21db`.
+
+#### Riesgos/optimizaciones a verificar (no son fallos confirmados)
+- [ ] `TurboHttpDownloader` fuerza `threads.coerceIn(4, 8)`: incluso si la preferencia solicita menos de 4, el motor usa al menos 4 cuando activa modo paralelo. Medir CPU, memoria, temperatura y velocidad en teléfonos modestos; considerar respetar un modo de bajo consumo sin eliminar el modo turbo.
+- [ ] Cuando la ruta multi-hilo lanza una excepción que no es cancelación, `downloadFile` borra `.part` y metadatos antes del fallback secuencial. Puede perder progreso ya descargado y aumentar el tiempo; instrumentar causas y medir antes de cambiar, preservando recuperación segura.
+- [ ] Validar que la descarga secuencial rechace todas las respuestas parciales/incompletas y no finalice un archivo truncado cuando `Content-Length` no esté disponible; añadir pruebas de EOF temprano, body vacío y longitud distinta.
+- [ ] Añadir tests de cancelación y reanudación real tras cancelación/caída, errores HTTP 401/403/404/429/5xx, redirecciones, cabeceras referer/cookie, falta de espacio, nombre duplicado y fallo al renombrar el archivo final.
+- [ ] Verificar que el fallback de Composite no deje restos de la primera tentativa ni cree archivos duplicados y que los eventos de progreso de fallback no hagan retroceder visualmente la barra. Testear fallos expresados como excepción y como `DownloadStatus.FAILED`.
+- [ ] Revisar que los locks de foreground/wake/Wi-Fi se liberen en todos los caminos (éxito, fallo, retry, stop/cancelación) y que el estado persistido no quede en DOWNLOADING después de un proceso terminado.
+- [ ] Auditar la expansión de listas/playlists en lote: límite de entradas, duplicados entre colecciones, enlaces privados, cancelación durante análisis y tratamiento de URLs no compatibles.
+- [ ] Probar en dispositivo con red lenta/intermitente, descarga grande, proceso recreado por Android y reanudación tras reinicio; los tests unitarios no sustituyen esta validación.
+
+#### Estado de la función
+- **Presente en código:** sí.
+- **Cableado a DI/WorkManager:** sí, según los archivos inspeccionados.
+- **Pruebas unitarias específicas:** sí, especialmente para Turbo HTTP.
+- **Ejecución CI aprobada en el HEAD actual:** no confirmada.
+- **Prueba real en teléfono en esta fase:** no realizada.
+- **Clasificación global:** implementada con cobertura parcial; rendimiento y recuperación en condiciones adversas pendientes de validación.
