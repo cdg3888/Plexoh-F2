@@ -414,6 +414,7 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 ## Historial de actualizaciones
 
 ### 2026-12-22 — Organización de interfaz y ampliación de suite
+- Se añadieron requisitos de personalización de Inicio: más temas visuales, mantener pulsado YouTube Hub o Music Hub para reordenarlos, elegir herramientas favoritas y organizar accesos rápidos sin eliminar ni desactivar funciones. Se exige persistencia del diseño, acción de restablecimiento limitada al diseño y alternativas accesibles al gesto de arrastrar.
 - Se documentó la petición de renombrar visualmente “Herramientas de Sistema” a “Herramientas”, sin quitar opciones.
 - Se documentó que el engranaje superior y “Ajustes y Librerías” deben llevar a la misma pantalla; se propone simplificar el título a “Ajustes” sin perder el apartado de librerías.
 - Se añadió la reorganización de Ajustes en categorías plegables con lupa/búsqueda, incluyendo búsqueda dentro de categorías cerradas y navegación al control encontrado.
@@ -422,4 +423,36 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - Se reiteró la restricción de no quitar ni refactorizar las funciones existentes de Sniffing, NewPipe y yt-dlp. Solo se permiten mejoras puntuales que preserven el comportamiento.
 - Se estableció que código y pesos de IA deben tener licencias abiertas compatibles verificadas por separado; las herramientas pesadas serán opcionales y bajo demanda.
 - Esta actualización es documentación de requisitos: **no implica que las funciones nuevas estén implementadas ni que se haya modificado el código de la app**.
+
+
+
+## L. Personalización visual y accesos rápidos de Inicio — solicitado 2026-12-22
+
+### Temas y apariencia
+- [ ] Ampliar las opciones de temas visuales de Plexoh, con combinaciones de fondo, superficies, acentos, iconos y contraste; mantener el tema actual como opción y no cambiarlo automáticamente.
+- [ ] Ofrecer vista previa del tema antes de aplicarlo y guardar la elección del usuario.
+- [ ] Mantener una apariencia legible y coherente en pantallas móviles y Android TV; priorizar contraste, tamaño táctil y fluidez, sin animaciones pesadas obligatorias.
+- [ ] No confundir la personalización visual con una reestructuración funcional: los temas no deben alterar acciones, permisos, motores ni preferencias de otras funciones.
+
+### Personalizar la pantalla principal
+- [ ] Permitir mantener pulsada la tarjeta **YouTube Hub** para entrar en modo de organización y moverla a otra posición de Inicio.
+- [ ] Aplicar el mismo comportamiento a **Music Hub** y a las demás tarjetas o accesos personalizables que se incorporen.
+- [ ] Permitir elegir qué herramientas existentes aparecen como **Favoritas / Acceso rápido** en Inicio, para abrirlas con uno o dos toques.
+- [ ] Permitir ordenar los accesos favoritos y las tarjetas mediante arrastrar y soltar; ofrecer también controles alternativos accesibles (por ejemplo, “Mover arriba/abajo”) para dispositivos o usuarios donde arrastrar resulte incómodo.
+- [ ] Añadir una acción clara **“Personalizar Inicio”** para quien no descubra la pulsación prolongada; el modo de edición debe mostrar qué elementos pueden moverse y cómo guardar/cancelar.
+- [ ] Permitir ocultar de Inicio tarjetas o accesos que el usuario no quiera ver, pero sin desinstalar, eliminar ni desactivar la herramienta original: todas las funciones deben seguir disponibles desde su ubicación actual o desde “Herramientas”.
+- [ ] Incluir **“Restablecer diseño de Inicio”** como acción opcional y confirmada, sin borrar descargas, favoritos de sitios, biblioteca ni otras preferencias ajenas al diseño.
+- [ ] Guardar localmente el orden, visibilidad y selección de favoritos para que persistan al cerrar/abrir la app y al actualizarla.
+- [ ] Conservar el diseño y los accesos actuales por defecto durante la actualización; no reordenar ni sustituir automáticamente la pantalla existente antes de que el usuario la personalice.
+- [ ] No interferir con el botón de tema, engranaje de Ajustes, barra de navegación inferior, sitios favoritos ni el panel “Herramientas”: personalizar la disposición sin quitar ninguno de esos accesos.
+- [ ] Comprobar que la pulsación prolongada no impida el toque normal para abrir YouTube Hub, Music Hub u otra herramienta; distinguir claramente entre abrir y editar.
+- [ ] Mantener soporte táctil y de mando/teclado en Android TV cuando corresponda, evitando depender exclusivamente de gestos.
+
+### Criterios de aceptación
+- [ ] El usuario puede cambiar el tema, reordenar YouTube Hub y Music Hub y seleccionar herramientas favoritas sin modificar código ni entrar en Ajustes avanzados.
+- [ ] Las herramientas marcadas como favoritas se abren directamente desde Inicio y conservan su función original.
+- [ ] Ocultar una tarjeta solo la oculta en Inicio; no elimina la función ni sus datos.
+- [ ] El orden y los favoritos sobreviven al reinicio de la app y a una actualización de versión.
+- [ ] Probar el toque corto, la pulsación prolongada, arrastrar/soltar, navegación accesible y restablecimiento del diseño.
+- [ ] No marcar esta tarea como terminada hasta comprobar el comportamiento en el código y validar la persistencia en un dispositivo.
 
