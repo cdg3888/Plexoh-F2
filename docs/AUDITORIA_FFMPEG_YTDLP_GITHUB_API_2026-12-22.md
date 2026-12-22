@@ -197,3 +197,37 @@ El manejador de cancelación llama a `destroy()` y, desde API 26, puede usar `de
 - [ ] Añadir diagnóstico explícito de inicialización.
 - [ ] Verificar Release/ABI mediante artefactos existentes o una ejecución autorizada; no publicar.
 
+## Tercera pasada — descarga reanudable y actualizador APK
+
+**Base de código:** `a282088c1213f8e56cb33ac0236aa00487ef19e6`. Hallazgos estáticos; no se ha reproducido el fallo en un dispositivo.
+
+### P1 — El fallback del descargador destruye el progreso reanudable
+
+En `TurboHttpDownloader.downloadFile`, cuando falla la descarga por segmentos, el bloque `catch` elimina `.part.json` y `.part` antes de iniciar la descarga secuencial. Esto descarta el progreso parcial aunque el descargador tenga lógica de reanudación. Puede ser intencional para evitar reutilizar un archivo inconsistente, pero el coste es que cualquier fallo transitorio de una ventana fuerza empezar de cero.
+
+**Recomendación:** distinguir errores de integridad/estado inválido (descartar y reiniciar) de errores transitorios (preservar datos reanudables si son seguros). Añadir tests que simulen fallo de segmento y verifiquen el comportamiento esperado de archivos parciales y metadatos antes de cambiarlo.
+
+### P1 — Fallback de API GitHub puede entregar una página HTML como si fuera APK
+
+En `GitHubAppUpdateManager.checkForUpdate`, si la API devuelve HTTP 403/429, se intenta resolver `/releases/latest` como página web. Si la URL final contiene `/releases/tag/<versión>` y esa versión es más nueva, el resultado usa la propia URL de la página de release como `apkUrl`, no una URL de asset APK. El consumidor puede tratar una página HTML como archivo de instalación y fallar al validar el APK. La ruta estática lo confirma; aún falta una prueba que simule el redirect y compruebe el resultado.
+
+**Recomendación:** en fallback web, notificar que hay una nueva versión y devolver enlace de la página solo para abrirla, sin presentarlo como URL descargable de APK. Solo entregar `apkUrl` cuando se haya identificado un asset APK válido y HTTPS permitido.
+
+### P1 — El worker puede ocultar errores y no reintentar
+
+`AppUpdateCheckWorker.doWork` hace `result.getOrNull() ?: return Result.success()`. Si `checkForUpdate()` devuelve `Result.failure` por fallo de red, respuesta inesperada o error de validación, el worker termina como éxito. WorkManager no podrá reintentar ese chequeo a partir de ese resultado, aunque el fallo sea transitorio. Esto puede hacer que el chequeo periódico falle silenciosamente.
+
+**Recomendación:** diferenciar ausencia legítima de actualización (`success(null)`) de fallo (`failure`); para errores transitorios devolver `Result.retry()` con política de backoff. Evitar reintentos infinitos ante errores permanentes y conservar el timestamp solo si su semántica está definida para intentos fallidos.
+
+### Cobertura de tests existente y huecos
+
+- `TurboHttpDownloaderTest` ya cubre rangos HTTP, fallback cuando el servidor ignora Range, validación de Content-Range y salida exacta del archivo; falta el caso de fallo parcial por segmento seguido de fallback secuencial y preservación/eliminación de progreso.
+- `ConcurrencyAndUpdaterTest` cubre versión semántica, selección ABI y SHA-256, pero no el fallback de GitHub 403/429 hacia la página web ni la diferencia entre `success(null)` y `failure` en el worker.
+- No se hicieron cambios funcionales en esta pasada.
+
+### Pendientes añadidos
+
+- [ ] Corregir el contrato del fallback web del actualizador: página de release no es un APK.
+- [ ] Hacer que el worker distinga fallo transitorio de “no hay actualización”.
+- [ ] Añadir tests para fallback de GitHub 403/429 y reintentos del worker.
+- [ ] Añadir tests de recuperación tras fallo parcial del descargador segmentado.

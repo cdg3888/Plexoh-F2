@@ -1940,3 +1940,10 @@ La auditoría distingue código leído, hipótesis upstream y verificaciones aú
 - [ ] Mantener los cambios funcionales separados; primero añadir pruebas y corregir cada riesgo de forma aislada.
 
 Informe ampliado: `docs/AUDITORIA_FFMPEG_YTDLP_GITHUB_API_2026-12-22.md`.
+
+## Auditoría adicional — descarga y actualizador APK (2026-12-22)
+
+- [ ] **P1 — Actualizador:** `GitHubAppUpdateManager.checkForUpdate` puede devolver la página HTML de una release en `apkUrl` cuando usa fallback por HTTP 403/429. No tratar una página web como asset instalable.
+- [ ] **P1 — Worker de actualización:** `AppUpdateCheckWorker.doWork` convierte `Result.failure` de la comprobación en `Result.success()`; separar fallo transitorio de ausencia legítima de actualización y definir reintento/backoff.
+- [ ] **P1 — Descarga reanudable:** `TurboHttpDownloader.downloadFile` borra `.part` y `.part.json` ante cualquier excepción de la ruta multihilo antes del fallback secuencial; decidir qué errores requieren reiniciar y cuáles pueden preservar progreso seguro.
+- [ ] Añadir tests para fallback de GitHub 403/429, resultado del worker y fallo de segmento con progreso parcial.
