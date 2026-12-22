@@ -652,3 +652,20 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 6. Cerrar solo tras tests automatizados de navegación y preferencias, CI verde del commit exacto y prueba física de vídeos 9:16 y 16:9 desde Biblioteca, Sniffer y navegador.
 
 **Estado:** pendiente. Esto registra requisitos y síntomas comunicados; no afirma que se haya encontrado ni corregido el bug. No se cambió código funcional en esta actualización documental.
+
+
+## Correcciones iniciales — navegador y orientación de vídeo (2026-12-22)
+
+### Cambios aplicados en `Remejoras-Cambios` (validación CI pendiente)
+- `BrowserViewModel` mantiene controladores WebView por pestaña en una LRU limitada a tres. Al salir de Browser, la WebView normal se pausa y se conserva; al volver se reutiliza la instancia viva en lugar de restaurar un Bundle y cargar de nuevo la URL. Las pestañas fuera de la LRU usan el estado guardado; incógnito se destruye y limpia al salir.
+- Se agregó `browserUseInternalPlayer` a preferencias, exportación e importación, desactivado por defecto.
+- El navegador muestra un engranaje con panel inicial para reproductor interno, buscador y User-Agent, más acceso a Escudo global.
+- La WebView observa el evento `play` de elementos HTML5. Solo deriva al reproductor de Plexoh si el Sniffer ya tiene una coincidencia exacta de URL; una URL desconocida deja que la página continúe.
+- Se eliminó el forzado de orientación horizontal en fullscreen HTML5 porque no hay dimensiones intrínsecas fiables en el callback de WebChromeClient.
+- `MediaPlayerDialog` selecciona orientación al llegar dimensiones reales, sin sobrescribir una elección manual, y reinicia la preferencia manual por elemento de playlist.
+
+### Riesgos y verificación pendiente
+- La retención de WebView debe comprobarse en navegación real, pestañas múltiples, cierre de pestaña, incógnito y destrucción del ViewModel. LRU limita a tres WebViews vivas, pero no sustituye una prueba de memoria.
+- La derivación al reproductor interno solo cubre URLs HTTP(S) detectadas exactamente. MSE/blob, DRM, URLs que cambian y medios no detectados deben continuar en la web; no se declara compatibilidad universal.
+- El ajuste de orientación del navegador permite que el sistema gestione la rotación; probar en móvil y Android TV. El reproductor interno depende de las dimensiones reportadas por Media3/LibVLC y debe verificarse con vídeos verticales y horizontales.
+- **No declarar el lote terminado** hasta que la ejecución de CI del commit final esté verde y se pruebe en un dispositivo físico. La prueba física no puede sustituirse por Robolectric.
