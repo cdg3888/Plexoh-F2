@@ -515,3 +515,43 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 7. Evaluar reproducibilidad de builds, artefactos, checksums, permisos de publicación y protección contra ejecución de workflow manual sobre una referencia incorrecta.
 
 **Clasificación:** configuración de build y workflows existe; no se declara que la CI esté verde ni que un APK Release haya sido instalado/probado a partir de esta inspección.
+
+
+## Auditoría adicional: actualización de APK, normalización de URLs, caché y letras — 2026-12-22
+
+### Actualizador de APK
+
+- `GitHubAppUpdateManager` consulta la última release, valida el formato de versión y limita el esquema de descarga a HTTPS y el host inicial permitido a `github.com`. La selección del asset intenta primero flavor+ABI, luego ABI y finalmente fallback a flavor/cualquier APK.
+- La lista interna `SUPPORTED_ABIS` contiene solo `arm64-v8a`, mientras el build genera splits para `armeabi-v7a`, `arm64-v8a`, `x86` y `x86_64` (salvo propiedad de CI que reduce ABI). Esto puede hacer que el actualizador rechace dispositivos no arm64 aunque exista APK para su ABI. Confirmar la intención y alinear el selector con artefactos reales.
+- El SHA-256 del asset se verifica solo cuando el metadato `digest` está presente. Si no hay digest, se valida que el archivo no esté vacío y que pueda abrirse como ZIP con `AndroidManifest.xml`, pero eso no autentica criptográficamente el contenido. Definir comportamiento para digest ausente: preferir fallar o descargar checksum independiente autenticado; no aceptar silenciosamente una actualización no verificable.
+- La descarga copia el cuerpo a un archivo temporal sin límite explícito de bytes descargados; la comprobación de espacio usa tamaño publicado cuando está disponible, pero no limita el stream real. Añadir límite de tamaño y comparar tamaño final con `assetSizeBytes` si está informado.
+- La APK descargada se valida por estructura y hash opcional antes de renombrarse y abrir el instalador. El sistema Android verifica la firma al instalar; añadir pruebas de APK truncada, checksum erróneo/ausente, tamaño desviado, falta de espacio, interrupción, cancelación, redirects y actualización sobre instalación existente.
+- El fallback de API 403/429 lee la página web de Releases para inferir versión desde la URL final, pero no dispone de asset/checksum en ese camino; comprobar que la UI solo ofrece abrir la página y nunca lo trata como APK descargable.
+
+### Normalizador de URLs
+
+- `SocialUrlNormalizer` normaliza hosts sociales, elimina parámetros de tracking y calcula claves canónicas para varias plataformas. Tiene tests específicos de normalización/deduplicación en el proyecto.
+- Añadir pruebas de entradas adversarias: credenciales en autoridad, host que solo contiene el nombre de marca como subcadena, puerto, IDN/punycode, escapes dobles, URLs con fragmentos, parámetros repetidos y redirect que cruza a dominio no previsto. La normalización no debe considerarse validación de seguridad por sí sola: cada consumidor debe validar esquema/host según la operación.
+- Confirmar que quitar parámetros nunca elimina parámetros funcionales para descargas firmadas o selección de variante; mantener separación entre URL de navegación, URL para deduplicación y URL de reproducción/descarga.
+
+### Caché y proxy de cabeceras
+
+- Revisar `PlexohMediaCache` y `LocalStreamHeaderProxy` en el contexto de enlaces firmados, cookies y streams segmentados. La proxy filtra cookies/autorización según origen raíz y reescribe listas HLS; esto es una frontera sensible de datos.
+- Pendiente medir límite real de caché, eviction/limpieza, concurrencia y recuperación de archivos parciales; comprobar que los tokens de URL no se registran y que cerrar reproducción elimina sockets/servidores y callbacks.
+- En HLS, probar listas muy grandes, URLs relativas/absolutas, segmentos cifrados/keys, redirects, variantes de audio, rango HTTP, timeout y cancelación; la reescritura debe preservar rutas y evitar que cabeceras privadas se envíen a un origen distinto.
+
+### Letras sincronizadas
+
+- `LrclibLyricsRepository` consulta un endpoint HTTPS, toma el primer resultado con `syncedLyrics`, parsea timestamps LRC y devuelve lista vacía ante excepciones. Es tolerante a fallos, pero no distingue “sin letra” de “servicio/red/JSON fallido”.
+- El parser admite timestamps con centésimas o milésimas, pero no se observó en el regex una forma con coma decimal ni timestamp de minutos de más de dos dígitos. Añadir tests para formato real, líneas múltiples con timestamp, letras vacías, offsets, tags de metadata, JSON enorme y timestamps fuera de duración.
+- Añadir timeout explícito de operación si el cliente compartido no lo garantiza, límite de tamaño de respuesta y cancelación cooperativa. Probar que errores no interrumpen reproducción y que una respuesta lenta para canción anterior no pisa la canción actual.
+
+### Pendientes de cierre
+
+1. Corregir/validar la matriz de ABI del actualizador y probar actualización en cada arquitectura soportada.
+2. Definir política estricta de checksum ausente y límite de bytes/tamaño final del APK; probar corrupción e interrupción.
+3. Añadir pruebas de normalizador con URLs adversarias y verificar validación independiente en cada consumidor.
+4. Pruebas de caché/proxy con cookies, Authorization, URLs firmadas, HLS complejo, eviction, cierre y concurrencia.
+5. Pruebas del parser de letras, límites de respuesta, errores de servicio y carreras al cambiar de canción.
+
+**Clasificación:** el actualizador ya valida HTTPS/host, versión y estructura APK, y comprueba SHA-256 si está disponible. La selección de ABI y el comportamiento cuando falta digest requieren una decisión/prueba; no se ha probado una actualización completa en dispositivo durante esta auditoría.
