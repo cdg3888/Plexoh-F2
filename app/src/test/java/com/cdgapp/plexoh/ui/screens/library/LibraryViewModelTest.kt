@@ -202,7 +202,7 @@ class LibraryViewModelTest {
         id: String,
         category: MediaCategory,
         path: String,
-        codec: String,
+        codec: String
     ) = LibraryItem(
         id = id,
         title = "Item $id",
@@ -212,7 +212,7 @@ class LibraryViewModelTest {
         sizeBytes = 5_000_000L,
         filePath = path,
         createdAtMillis = 100L,
-        sourceUrl = "https://example.com/$id",
+        sourceUrl = "https://example.com/$id"
     )
 
     private class NoOpProcessorEngine : MediaProcessorEngine {
