@@ -218,24 +218,27 @@ class KaraokeStudioWorkerAndSchedulerTest {
     }
 
     @Test
-    fun successIndexesGeneratedOutputAndCompletesUiMapping() {
+    fun invalidOnnxTestModelFailsSafelyWithoutIndexingFakeOutput() {
         runBlocking {
             val job = KaraokeWorkScheduler.enqueueOrObserveExisting(
                 workManager = workManager,
                 inputPath = sampleAudioFile.absolutePath,
                 outputType = "instrumental",
                 format = "mp3",
-                title = "Pista Exitosa"
+                title = "Pista de Prueba"
             )
 
-            val succeededInfo = awaitWorkState(job.workId!!, setOf(WorkInfo.State.SUCCEEDED))
-            assertEquals(WorkInfo.State.SUCCEEDED, succeededInfo.state)
-
-            val indexed = TestKaraokeEnvironment.indexerDelegate.indexedFiles.singleOrNull()
-            assertNotNull(indexed)
-            assertEquals("Pista Exitosa + instr", indexed!!.title)
-            assertTrue(indexed.isInstrumental)
-            assertTrue(!indexed.isKaraoke)
+            val finishedInfo = awaitWorkState(
+                job.workId!!,
+                setOf(WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED)
+            )
+            assertEquals(
+                "The deliberately invalid ONNX fixture must not be reported as successful AI separation",
+                WorkInfo.State.FAILED,
+                finishedInfo.state
+            )
+            assertTrue(finishedInfo.outputData.getString(KaraokeStudioWorker.KEY_ERROR).orEmpty().isNotBlank())
+            assertTrue("Invalid ONNX output must not be indexed as a valid instrumental", TestKaraokeEnvironment.indexerDelegate.indexedFiles.isEmpty())
         }
     }
 
@@ -492,7 +495,7 @@ class RecordingFfmpegBridge(
     override fun getNativeLibraryDir(): String = "/system/lib64"
 
     override fun getCacheDir(): File =
-        cacheDirOverride ?: File(System.getProperty("java.io.tmpdir"))
+        cacheDirOverride ?: File(System.getProperty("java.io.tmpdir") ?: ".")
 
     override fun reportDiagnosticError(source: String, message: String, error: Throwable?) {
         diagnosticMessages.add("$source: $message")
