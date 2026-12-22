@@ -1809,3 +1809,48 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 - [ ] Prueba en dispositivo: lote mixto con enlaces nuevos y ya descargados; comprobar que no desaparezcan enlaces no confirmados y que no se creen duplicados inesperados.
 
 **Commits de implementación:** `73f18cf2ab9f38d99221d3f30f5424cc7423b2be` (ViewModel) y `88d6bef8a9bad4854aa393efcc83a68ada25ac69` (repositorio). La corrección está implementada en código, pero no se marca como validada hasta que pasen CI y pruebas pertinentes.
+
+## J. Roadmap del README: pruebas UI, caché, accesibilidad y Android TV
+
+Estas cuatro líneas proceden del apartado “Roadmap y Mejoras Futuras Recomendadas” del README. Se conservan como pendientes explícitos y se separan de las pruebas JVM/Robolectric: algunas requieren Compose UI Test instrumentado o validación física en Android TV.
+
+### J1. Pruebas de interfaz e instrumentadas — Compose UI Test
+- [ ] Inspeccionar las dependencias y variantes actuales antes de añadir `androidx.compose.ui:ui-test`; reutilizar las versiones compatibles con el BOM ya fijado y evitar upgrades innecesarios.
+- [ ] Confirmar que existe configuración de pruebas instrumentadas y runner compatible para las variantes Mobile y TV; documentar tareas Gradle exactas y qué ejecuta CI.
+- [ ] Añadir pruebas de navegación de flujos críticos y regreso a pantallas sin duplicar operaciones ni perder estado.
+- [ ] Probar controles del Plexoh Shield: cambios de filtros, persistencia, activación/desactivación y estado visual coherente.
+- [ ] Probar controles principales del reproductor: reproducir/pausar, controles visibles, modal/cierre y estados de error mediante dependencias falsas cuando sea posible.
+- [ ] Añadir pruebas de regresión para modales de ecualizador y recorte: abrir/cerrar, ajustar controles y confirmar que las acciones llegan al estado esperado.
+- [ ] Mantener pruebas de lógica de negocio en JVM; reservar instrumentadas para comportamiento real de UI y APIs que no se puedan validar fiablemente con Robolectric.
+- [ ] No afirmar que las instrumentadas se ejecutaron si el workflow solo ejecutó `testDebugUnitTest`; indicar por separado ejecución local, CI y dispositivo físico.
+
+### J2. Evicción automática de caché multimedia SimpleCache
+- [ ] Inspeccionar la creación, propiedad y cierre de `SimpleCache`, el tipo de `CacheEvictor` actual y todas las instancias que acceden a la caché antes de cambiar la política.
+- [ ] Definir umbrales configurables por el usuario (límite de almacenamiento y, si corresponde, antigüedad), con valores predeterminados conservadores y sin eliminar descargas de la biblioteca que no pertenezcan a la caché.
+- [ ] Ejecutar la limpieza en segundo plano solo cuando sea necesaria; serializar operaciones para impedir carreras con reproducción/lectura/escritura y no bloquear el hilo principal.
+- [ ] Probar límite alcanzado/no alcanzado, caché vacía, entradas activas, errores de E/S, cancelación, falta de espacio y reinicio del proceso.
+- [ ] Verificar que los archivos en uso no se corrompan ni desaparezcan durante la reproducción y que el tamaño final respete el límite razonable.
+- [ ] Añadir métricas locales de resultado (bytes liberados/errores) sin telemetría ni registrar URLs, cookies o cabeceras sensibles.
+- [ ] Confirmar comportamiento en móvil y TV; Robolectric/JVM cubren la política y los estados, pero la concurrencia con reproducción debe validarse en dispositivo.
+
+### J3. Accesibilidad TalkBack y objetivos táctiles
+- [ ] Auditar controles interactivos complejos del ecualizador, recortador, reproductor, navegador, escudo y gestor de descargas.
+- [ ] Añadir o corregir `contentDescription` solo cuando aporte significado; evitar descripciones redundantes en controles que ya tienen texto accesible.
+- [ ] Verificar nombres accesibles, estado seleccionado/activado, orden de foco, agrupación semántica y anuncios de progreso/errores.
+- [ ] Comprobar objetivo táctil mínimo de 48 dp en controles interactivos, salvo excepciones justificadas por el diseño y con una zona de interacción adecuada.
+- [ ] Añadir comprobaciones de semántica Compose donde sea viable; documentar las excepciones.
+- [ ] Validar TalkBack, tamaño de fuente y contraste en dispositivo real; una prueba de semántica no demuestra por sí sola la usabilidad con lector de pantalla.
+
+### J4. Android TV y navegación por D-Pad
+- [ ] Auditar el orden de foco y los estados de foco en vistas secundarias del navegador y el gestor de descargas.
+- [ ] Verificar que todas las acciones esenciales se pueden alcanzar y ejecutar con D-Pad/OK/Back sin depender del tacto.
+- [ ] Probar listas largas, diálogos, menús, filtros, campos de búsqueda, estados vacíos/error y retorno al elemento previamente enfocado.
+- [ ] Evitar foco perdido, saltos inesperados, controles inaccesibles o foco detrás de diálogos.
+- [ ] Añadir pruebas Compose de foco/navegación si la configuración instrumentada lo permite y pruebas unitarias para la lógica de selección.
+- [ ] Validar en Android TV real o un entorno TV apropiado el flujo de navegador y descargas; Robolectric no sustituye esa validación.
+
+### Criterio de aceptación para J
+- [ ] Registrar por separado: pruebas JVM, Robolectric, Compose UI instrumentadas, análisis estático, compilación Debug/Release y pruebas físicas.
+- [ ] Anotar tareas Gradle ejecutadas, variante, resultado y enlace al workflow/artefacto. No marcar una categoría como aprobada si el workflow no la ejecutó.
+- [ ] Implementar en cambios pequeños, preservar versiones/dependencias existentes cuando sean compatibles y no tocar `main`, crear ramas ni publicar releases sin autorización.
+
