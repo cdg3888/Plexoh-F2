@@ -1794,3 +1794,18 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 - La derivación al reproductor interno solo cubre URLs HTTP(S) detectadas exactamente. MSE/blob, DRM, URLs que cambian y medios no detectados deben continuar en la web; no se declara compatibilidad universal.
 - El ajuste de orientación del navegador permite que el sistema gestione la rotación; probar en móvil y Android TV. El reproductor interno depende de las dimensiones reportadas por Media3/LibVLC y debe verificarse con vídeos verticales y horizontales.
 - **No declarar el lote terminado** hasta que la ejecución de CI del commit final esté verde y se pruebe en un dispositivo físico. La prueba física no puede sustituirse por Robolectric.
+
+
+### Corrección Smart Batch — 2026-12-22
+
+**Hallazgo previo:** el ViewModel eliminaba todos los enlaces de captura después de llamar al encolado, sin usar el resultado para decidir si la operación había sido completa. El repositorio también marcaba todas las filas como `QUEUED` incluso cuando `BulkEnqueueResult.newQueuedCount` indicaba una aceptación parcial.
+
+- [x] El ViewModel ahora elimina los enlaces originales solo cuando el número confirmado encolado coincide con el total de IDs únicos.
+- [x] Si el resultado es parcial o cero, conserva los enlaces en la cola de captura, mantiene la selección para revisión y muestra un mensaje que distingue el resultado parcial.
+- [x] Si la operación lanza una excepción, restablece `isSmartProcessing` y conserva los enlaces; las cancelaciones de coroutine se propagan correctamente.
+- [x] El repositorio solo marca todas las filas de origen como `QUEUED` cuando el lote completo fue aceptado; el resultado actual solo informa un conteo, no los IDs aceptados individualmente.
+- [ ] Añadir pruebas específicas para lote aceptado completo, resultado parcial, cero, excepción, IDs duplicados y consistencia entre Room/cola de descargas.
+- [ ] Confirmar CI del commit final. La consulta inmediata no devolvió todavía una ejecución asociada al commit.
+- [ ] Prueba en dispositivo: lote mixto con enlaces nuevos y ya descargados; comprobar que no desaparezcan enlaces no confirmados y que no se creen duplicados inesperados.
+
+**Commits de implementación:** `73f18cf2ab9f38d99221d3f30f5424cc7423b2be` (ViewModel) y `88d6bef8a9bad4854aa393efcc83a68ada25ac69` (repositorio). La corrección está implementada en código, pero no se marca como validada hasta que pasen CI y pruebas pertinentes.
