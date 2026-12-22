@@ -218,8 +218,8 @@ fun PlexohVideoPlayerOverlay(
 
     var isFullscreen by remember(request.item.id) { mutableStateOf(false) }
     var fillScreenZoom by remember(request.item.id) { mutableStateOf(false) }
-    var forceLandscape by remember(request.item.id) { mutableStateOf(false) }
-    var orientationWasManuallyToggled by remember(request.item.id) { mutableStateOf(false) }
+    var forceLandscape by remember(activeItem.id) { mutableStateOf(false) }
+    var orientationWasManuallyToggled by remember(activeItem.id) { mutableStateOf(false) }
     var liveMetrics by remember(activeItem.id) { mutableStateOf(LiveVideoMetrics()) }
     var showTechInfo by remember { mutableStateOf(false) }
     var techInfo by remember { mutableStateOf<MediaTechnicalInfo?>(null) }
