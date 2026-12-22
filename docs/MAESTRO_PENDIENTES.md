@@ -667,3 +667,39 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - **Ejecución CI aprobada en el HEAD actual:** no confirmada.
 - **Prueba real en teléfono en esta fase:** no realizada.
 - **Clasificación global:** implementada con cobertura parcial; rendimiento y recuperación en condiciones adversas pendientes de validación.
+
+
+### Auditoría funcional — Plexoh Shield y Media Sniffer (2026-12-22)
+**Alcance:** lectura estática de `RealShieldFilterProvider`, `RuleMatcher`, `AdGuardDohResolver`, `RealStreamSnifferEngine`, sus ViewModels y tests disponibles. No se ha probado navegación real en el dispositivo durante esta etapa.
+
+#### Shield — evidencia confirmada
+- [x] Carga reglas desde archivo local y assets; compila reglas y mantiene caché de evaluaciones.
+- [x] Hay lógica para listas de filtros remotas, importación/restauración, allowlist, excepciones por sitio/módulo, bloqueo de anuncios de vídeo y control de redirecciones temporales/persistentes.
+- [x] La actualización de listas remotas aplica límites de bytes y timeouts de conexión/lectura. Se admiten fuentes HTTP y HTTPS; revisar política de seguridad y documentar la compatibilidad necesaria sin quitar funciones existentes.
+- [x] Hay tests de carga de reglas, bloqueo/allowlist, trackers, anuncios de vídeo, redirecciones, excepciones, respaldo/importación y reglas Adblock/hosts/JSON.
+- [x] El resolver DoH tiene caché TTL, límite de entradas, consultas concurrentes agrupadas y timeouts cortos; cuando no obtiene resultado utilizable, la ruta DNS puede volver a `Dns.SYSTEM` según el modo/caso.
+- [ ] Probar en WebView real el orden de inicialización de allowlist/reglas y confirmar que el primer request no pasa sin reglas compiladas por una carrera de inicialización.
+- [ ] Probar cambios de listas y overrides mientras hay navegación; comprobar invalidación de `evaluationCache`, consistencia de contadores y ausencia de reglas obsoletas.
+- [ ] Verificar fuentes malformadas, respuestas HTTP no exitosas, listas vacías, límite máximo, fallo de escritura, cancelación y recuperación de la lista anterior.
+- [ ] Documentar con claridad el modo DoH: resolución DNS, filtrado de dominios y fallback a DNS del sistema. No describirlo como VPN ni como bloqueo universal de anuncios dentro de cualquier app.
+- [ ] Probar DoH en redes con DNS filtrado, portal cautivo, IPv4/IPv6, host no resoluble y endpoint inaccesible; medir latencia y confirmar que el fallback no bloquea la navegación.
+
+#### Sniffer — evidencia confirmada
+- [x] Inspecciona solicitudes de red, filtra segmentos adaptativos, consulta Shield antes de mostrar algunos flujos y deduplica URLs/variantes.
+- [x] Contempla MP4, imágenes, HLS y DASH; analiza manifiestos para estimar resoluciones, duración y tamaño y agrupa variantes detectadas.
+- [x] Limita el análisis concurrente de manifiestos con un semáforo de 3 y evita solicitudes duplicadas en vuelo. Usa timeouts de red y registra errores asíncronos.
+- [x] El ViewModel agrupa y filtra recursos, ofrece selección múltiple, descarga de mejor variante, guardado en “Ver después” y exportación a URI/M3U8.
+- [x] Tests cubren protocolos, filtrado de segmentos, respeto al bloqueo Shield, asociación de pistas audio/vídeo, análisis de manifiestos HLS/DASH y filtros por tipo/calidad/duración.
+- [ ] Probar manifestos HLS/DASH reales con URLs relativas, query tokens, redirects, Content-Type incorrecto, listas maestras vacías, codecs no reconocidos y URLs que expiran.
+- [ ] Confirmar que los parámetros de autenticación imprescindibles no se eliminan cuando se normalizan URLs y que headers Referer/Cookie necesarios se preservan de forma segura.
+- [ ] Revisar crecimiento y limpieza de los sets de deduplicación/caché en sesiones largas; medir memoria y comprobar que limpiar streams libera también estados derivados y trabajos en vuelo.
+- [ ] Probar cancelación/navegación fuera de pantalla durante análisis asíncrono y confirmar que no se actualiza UI obsoleta ni se mantienen solicitudes innecesarias.
+- [ ] Validar en dispositivo que el botón de descarga usa la URL/headers correctos para flujos protegidos y que la selección de mejor variante no pierde la pista de audio requerida para mux.
+- [ ] Mantener Sniffer y Shield intactos: las tareas son de validación, precisión, rendimiento y organización; no retirar capacidades.
+
+#### Estado de esta auditoría
+- **Código presente y DI enlazado:** sí.
+- **Cobertura unitaria relevante:** sí, con casos de reglas, manifiestos y filtros.
+- **CI aprobada para el HEAD vigente:** no confirmada; las ejecuciones previas fueron canceladas o estaban en cola.
+- **Validación en dispositivo en esta etapa:** no realizada.
+- **Clasificación:** implementaciones sustanciales con cobertura parcial; faltan pruebas end-to-end y de redes adversas.
