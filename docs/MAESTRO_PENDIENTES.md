@@ -737,3 +737,37 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - **CI verde para el HEAD vigente:** no confirmado en esta pasada.
 - **Clasificación:** subsistema implementado con controles de recuperación y cobertura parcial; requiere pruebas de integración y ciclo de vida.
 
+## Auditoría funcional de YouTube Hub / Shorts, ajustes y paginación — 2026-12-22
+
+**Alcance:** inspección estática de `ShortsViewModel.kt`, `ShortsScreen.kt`, `YouTubeHubSettingsStore.kt`, `YouTubeHubOptionsSheet.kt`, `ShortsPaginationPolicyTest.kt` y puntos de integración con `YouTubeHubPlaybackManager`. Sin ejecución en dispositivo ni CI en esta pasada.
+
+### Confirmado en el código
+
+- [x] Ajustes de YouTube Hub persistidos con Preferences DataStore: pestaña inicial, categorías y sugerencias personalizadas, calidad de reproducción/descarga, subtítulos e idioma, canales seguidos, SponsorBlock, reproducción de fondo, PiP, gestos, autoplay y avance automático de Shorts.
+- [x] ViewModel expone estados para vídeos, historial, elementos guardados, comentarios, descargas, errores de reproducción y preferencias; conecta los controles de transporte con el bus de coordinación.
+- [x] Búsqueda/cambio de categoría incrementa generaciones, cancela jobs previos de carga y paginación, limpia ventana de precarga y cancela resoluciones fuera de ventana.
+- [x] La carga de más contenido usa token de página, evita cargas simultáneas con `isLoadingMore`, comprueba generación y que consulta/canal/token sigan siendo los actuales, y deduplica por `sourceUrl`.
+- [x] Para vídeo continuo precarga/resuelve una ventana pequeña de elementos; para Shorts mantiene una ventana alrededor de la página activa y solicita más contenido al acercarse al final.
+- [x] Los tests `ShortsPaginationPolicyTest` cubren offsets, límites, páginas sin huecos/duplicados y combinación/deduplicación de resultados de proveedores.
+- [x] Los cambios de ajustes se guardan con manejo explícito de excepciones; las cargas muestran errores/feedback en vez de asumir éxito.
+
+### Riesgos y tareas pendientes — no son bugs confirmados
+
+- [ ] **Paginación real:** probar varias páginas consecutivas en búsqueda, categorías y canales seguidos, con listas vacías, tokens repetidos, duplicados entre proveedores y fin de feed. Comprobar que no quede un indicador de carga atascado ni se repita indefinidamente una página vacía.
+- [ ] **Cambio rápido de contexto:** probar alternar búsqueda/categoría/canal/tab mientras se carga la siguiente página o se resuelve un stream; confirmar que respuestas antiguas no mezclen resultados ni sobrescriban errores nuevos.
+- [ ] **Errores/cancelación de comentarios:** `loadComments` cancela el job anterior y valida que la hoja siga mostrando el mismo vídeo al aplicar resultados; verificar cancelación explícita, fallo del extractor y cierre rápido de la hoja.
+- [ ] **DataStore:** el flujo de ajustes registra un error mediante `catch`; verificar qué ocurre después de un fallo temporal de lectura/escritura y si la interfaz puede recuperarse sin reiniciar la pantalla. Probar valores ausentes, JSON inválido de canales/sugerencias y migraciones futuras.
+- [ ] **Historial/guardados:** comprobar límites de retención, duplicados, timestamps, eliminación/limpieza y consistencia al abrir elementos guardados desde otro punto de la app.
+- [ ] **Memoria y sesiones largas:** `ShortsViewModel` mantiene mapas/sets de resoluciones, URLs enriquecidas, precargas y errores. Hay límites explícitos para varios mapas de reproducción, pero falta medir el crecimiento de todos los conjuntos durante scroll prolongado y validar su limpieza al cambiar de canal/tab y destruir el ViewModel.
+- [ ] **Reproducción de fondo y PiP:** probar permiso/flujo de aceptación, desactivar y reactivar ajustes, volver a abrir la pantalla con sesión existente, PiP del sistema y Android 10/TV. Verificar que la UI restaurada coincida con el reproductor singleton sin reiniciar audio/vídeo inesperadamente.
+- [ ] **Accesibilidad/ergonomía:** revisar controles de Shorts/vídeos, comentarios, subtítulos y opciones en móvil y Android TV con mando/teclado; no se validó navegación real ni visibilidad en pantallas pequeñas.
+- [ ] **Pruebas de integración:** los tests de política de paginación no sustituyen pruebas de extractor/proveedores y UI; crear checklist reproducible de red lenta, offline, recuperación, canales grandes, feed vacío y sesión larga.
+
+### Estado de esta auditoría
+
+- **Ajustes persistentes y lógica de carga/paginación presentes:** sí.
+- **Tests unitarios de política de paginación inspeccionados:** sí.
+- **Pruebas end-to-end en dispositivo en esta pasada:** no realizadas.
+- **CI verde para el HEAD vigente:** no confirmado.
+- **Clasificación:** flujo sustancial implementado con protección contra respuestas obsoletas y cobertura parcial; pendientes pruebas reales de proveedores, errores y sesiones prolongadas.
+
