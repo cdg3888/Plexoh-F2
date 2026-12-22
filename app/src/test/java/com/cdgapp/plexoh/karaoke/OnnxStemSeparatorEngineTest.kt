@@ -99,13 +99,12 @@ class OnnxStemSeparatorEngineTest {
     }
 
     @Test
-    fun onnxFailureFallsBackToFfmpegCleanlyAndDeletesIntermediateWavs() {
+    fun onnxFailureDoesNotUseFfmpegAsReplacementAndDeletesIntermediateWavs() {
         runBlocking {
             val modelsDir = File(context.filesDir, "onnx_models").apply { mkdirs() }
             val modelFile = File(modelsDir, "UVR-MDX-NET-Inst_HQ_3.onnx")
             RandomAccessFile(modelFile, "rw").use { it.setLength(20_000_001L) }
 
-            val stages = mutableListOf<String>()
             val bridge = FakeEngineFfmpegBridge(testCacheDir) { cmd ->
                 File(cmd.last()).writeBytes(ByteArray(512))
                 FfmpegExecResult(success = true, output = "OK")
@@ -116,17 +115,18 @@ class OnnxStemSeparatorEngineTest {
                 inputFilePath = "/tmp/input.wav",
                 outputInstrumentalFile = outputFile,
                 exportFormat = "mp3",
-                shouldStop = { false },
-                onProgress = { _, stage -> stages.add(stage) }
+                shouldStop = { false }
             )
 
-            assertTrue(result.success)
-            assertTrue(result.output.startsWith("FFmpeg-Fallback:"))
-            assertEquals(3, bridge.executedCommands.size)
-            assertTrue(outputFile.exists())
+            // The fake file is not a valid ONNX model. The engine must fail safely
+            // rather than label a plain FFmpeg conversion as an AI-separated stem.
+            assertFalse(result.success)
+            assertTrue(result.output.contains("no se ejecutará el fallback FFmpeg", ignoreCase = true))
+            assertEquals("Only the initial input-to-WAV conversion may run.", 1, bridge.executedCommands.size)
+            assertFalse(outputFile.exists())
             assertTrue(bridge.diagnostics.isNotEmpty())
-            assertTrue(stages.any { it.contains("FFmpeg", ignoreCase = true) })
             assertTrue(
+                "Intermediate WAVs must be removed even after ONNX failure",
                 testCacheDir.listFiles().orEmpty().none { it.name.startsWith("stem_") }
             )
         }
