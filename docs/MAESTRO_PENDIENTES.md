@@ -870,3 +870,32 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 
 En la consulta del 2026-12-22, el workflow `Debug Test` run `50968708212` para el commit `5b54b1bea2cde5b236bd0a62a3f39b1882837e10` seguía `in_progress`: compilación APK Debug, Robolectric, lint y pruebas JVM aún no tenían conclusión final. Esta fotografía puede quedar obsoleta; consultar Actions antes de afirmar estado actual. No se ejecutaron pruebas en dispositivo físico en esta auditoría.
 
+
+
+## Auditoría adicional: interfaz, navegación y respaldo JSON — 2026-12-22
+
+### Inicio y personalización
+- [x] Inspección estática de `HomeScreen.kt`, `HomeViewModel.kt`, `PlexohPreferences.kt` y navegación.
+- [x] Confirmado: tarjeta de portapapeles y accesos de sitios se pueden mostrar/ocultar; acento de tema persistido; favoritos de sitios web.
+- [ ] No se encontró conexión de UI/estado para ordenar tarjetas o elegir herramientas favoritas; verificar inventario completo y diseñar sin quitar accesos.
+- [ ] Renombrar “Herramientas de Sistema” a “Herramientas” si se mantiene el texto actual; preservar todos los accesos.
+- [ ] Probar desplazamiento/foco con mando TV, pantalla pequeña, landscape, fuente grande y contenido largo.
+
+### Ajustes
+- [x] Inspección de `SettingsScreen.kt`: más de 1.500 líneas; lista de secciones fija en LazyColumn.
+- [x] Encabezados inspeccionados son filas visuales, no controles de expandir/colapsar.
+- [x] Personalización actual limitada a acento de tema, tarjeta de portapapeles y accesos de sitios.
+- [ ] Añadir búsqueda global por título/descripción/sinónimos y secciones plegables, manteniendo cada ajuste actual.
+- [ ] Evaluar título “Ajustes” frente a “Ajustes y Librerías”.
+- [ ] Pruebas UI de navegación, búsqueda, colapso, foco TV, restauración y persistencia.
+
+### Respaldo JSON
+- [x] Inspección de `PlexohBackupManager.kt`: exporta versión 2 con ajustes, Shield/allowlist, favoritos, Ver Después, historial y enlaces capturados.
+- [ ] El archivo puede incluir `headersJson` de elementos Ver Después; definir opción para excluir/redactar cookies/tokens de autenticación y explicar el impacto.
+- [ ] Limitar bytes/entradas/longitud antes de parsear; `readText()` no muestra límite explícito en el método inspeccionado.
+- [ ] Validar versión de esquema, campos, URL/protocolo, dominios e IDs duplicados.
+- [ ] Aclarar semántica de importación (merge vs reemplazo) y mostrar resumen/confirmación.
+- [ ] Diseñar prevalidación y rollback/compensación: importación recorre varias secciones/DAOs y no es una transacción global.
+- [ ] Tests exportar→importar, JSON truncado/malformado/enorme, versiones incompatibles, fallo parcial y tratamiento de cabeceras sensibles.
+
+**Clasificación:** interfaz con personalización parcial y mejora UX pendiente; respaldo funcional, pero necesita hardening y pruebas. Son riesgos de diseño por verificar, no vulnerabilidades explotadas confirmadas. Ver el detalle en `Auditoría.md`.
