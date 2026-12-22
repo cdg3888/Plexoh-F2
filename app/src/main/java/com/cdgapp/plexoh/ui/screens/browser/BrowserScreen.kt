@@ -160,7 +160,7 @@ fun BrowserScreen(
     val currentSiteHost by viewModel.currentSiteHost.collectAsStateWithLifecycle()
 
     val activeTab = uiState.activeTab
-    val webController = remember(activeTab.id) { PlexohWebViewController() }
+    val webController = viewModel.controllerForTab(activeTab.id)
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
