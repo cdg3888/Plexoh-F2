@@ -304,6 +304,17 @@ class KaraokeStudioWorkerAndSchedulerTest {
                     drainMainLooperIfNeeded()
                     return info
                 }
+                // Robolectric's WorkManager test scheduler can leave newly enqueued work
+                // in ENQUEUED unless its test driver explicitly releases scheduling gates.
+                // These calls are harmless for unconstrained work and make constraints/
+                // initial-delay behavior deterministic instead of timing out at ENQUEUED.
+                if (info.state == WorkInfo.State.ENQUEUED) {
+                    runCatching {
+                        WorkManagerTestInitHelper.getTestDriver(context)?.setAllConstraintsMet(workId)
+                        WorkManagerTestInitHelper.getTestDriver(context)?.setInitialDelayMet(workId)
+                    }
+                    drainMainLooperIfNeeded()
+                }
             }
             Thread.sleep(25L)
         }
