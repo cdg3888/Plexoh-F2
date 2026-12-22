@@ -1987,3 +1987,14 @@ Referencia auditada: `52de3cc0339c287e64e2a2b146f68a75f0793d08` en `Remejoras-Ca
 - [x] Para este HEAD, GitHub Actions **Debug Test #253** (`51195973647`) finalizó con éxito: pruebas JVM, Robolectric, Lint/análisis estático y APK Debug.
 - [ ] El job **Compilar APK Release** de #253 fue omitido. Esta ejecución no valida Release ni los APK de todas las ABI.
 - [ ] No se han realizado pruebas físicas nuevas ni se han cambiado archivos funcionales como parte de esta auditoría.
+
+### Auditoría complementaria — paginación, servicios y Cast (2026-12-22)
+
+- [ ] **P1 — Paginación de categoría:** en `NewPipeMediaEngine.fetchYouTubeHubCategory()`, el cursor se elimina antes de la llamada de continuación. Si falla la llamada, el token sigue en el estado del ViewModel pero ya no se puede resolver en `pageCursors`; añadir prueba de fallo transitorio y reintento.
+- [ ] **P2 — Dedupl. de páginas:** `ShortsViewModel.loadNextPage()` compara contra URLs previas, pero no actualiza el conjunto con los elementos aceptados de la página actual; deduplicar también dentro de la página entrante.
+- [ ] **P1 — Cabeceras dinámicas de reproducción:** `YouTubeHubPlaybackManager.resolveHeadersForUri()` devuelve cabeceras activas como fallback para URI secundarias no registradas. Añadir filtro por origen y pruebas HLS/DASH multi-host antes de considerar el manejo de cookies/autorización seguro.
+- [ ] **P2 — Servicio YouTube Hub al quitar la tarea:** `YouTubeHubPlaybackService.onTaskRemoved()` se basa en `player.isPlaying`. Durante buffering, `isPlaying` puede ser falso aunque `playWhenReady` siga activado; evaluar si debe conservarse el servicio durante buffering, de forma coherente con `PlexohPlaybackService`.
+- [ ] **P2 — Cancelación de Cast:** `GoogleDlnaScreencastProvider.startDiscovery()` trata `CancellationException` por separado, pero los métodos de transmisión tienen bloques `catch (Exception)` generales. Revisar y repropagar cancelación en `castMedia`, `castToChromecastDevice` y `castToDlnaDevice`; probar que la cancelación libera servidores/proxies sin convertirse en error normal.
+- [ ] **P2 — Versión de yt-dlp en actualizador de librerías:** `LibraryUpdateManager.checkAllUpdates()` compara la versión instalada con la release usando `String.contains`. Sustituir por comparación de versiones apropiada para el formato del proyecto y añadir casos donde las fechas/versiones comparten prefijos.
+- [ ] No hay pruebas dedicadas de `NewPipeMediaEngine`, `PlexohBackupManager` ni WebView en el conjunto JVM localizado. Priorizar pruebas para cursor consumido al fallar, importación de respaldo grande/malformada, cabeceras entre orígenes y cancelación de Cast.
+- [ ] Mantener la prueba física pendiente para navegador, vídeo vertical fullscreen, reproducción/cast y karaoke. La inspección estática no demuestra regresión reproducida ni reparación funcional.
