@@ -75,8 +75,8 @@ jobs:
           --max-workers=1
           --stacktrace
 
-      - name: Publicar reporte de pruebas fallidas
-        if: failure()
+      - name: Publicar reportes de pruebas unitarias (Mobile y TV)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Plexoh-UnitTest-Reports-Debug
