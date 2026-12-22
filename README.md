@@ -151,3 +151,93 @@ Basado en la auditoría estática del código fuente, se proponen las siguientes
 2. **Optimización de Evicción de Caché:** Implementar políticas de limpieza automática en segundo plano para el almacenamiento de `SimpleCache` cuando el volumen multimedia supere los umbrales configurados por el usuario.
 3. **Accesibilidad (TalkBack):** Auditar y enriquecer sistemáticamente todas las etiquetas de accesibilidad (`contentDescription`) y tamaños mínimos de objetivo táctil (48dp) en elementos interactivos complejos de los modales de ecualización y recorte.
 4. **Soportes de Nuevas Plataformas:** Extender el soporte de TV para ofrecer una navegación por D-Pad más fluida en vistas secundarias del navegador y el gestor de descargas.
+
+
+---
+
+## Auditoría de estado y plan de evolución (2026-12-22)
+
+> **Importante:** este documento describe lo que declaran los archivos de configuración y el historial técnico disponible. Una función presente en el código o mencionada en documentación no se considera validada en un teléfono. El estado funcional debe confirmarse con pruebas de código, CI y dispositivo real. Esta auditoría documental no elimina, sustituye ni desactiva ninguna función o dependencia existente.
+
+### Estado del proyecto y módulos
+
+| Área | Implementación declarada / visible en configuración | Estado que falta confirmar |
+|---|---|---|
+| Aplicación Android | Kotlin, Compose Material 3, Hilt; módulo `:app` | Recorrido de inicio, navegación, estados de error y regresión móvil/TV en dispositivo |
+| Navegador WebView | Pantallas de navegador, captura/compartir URL y preferencias de privacidad | Pestañas, incógnito, cookies, UA, redirecciones y persistencia de cada ajuste |
+| Plexoh Shield | Código organizado bajo `data/shield`; listas y controles de bloqueo descritos | Cobertura real de las categorías, DoH, actualizaciones de listas y falsos positivos |
+| Extracción y descargas | NewPipeExtractor, yt-dlp-android, FFmpeg integrado en la dependencia, OkHttp, WorkManager y Turbo HTTP Downloader | URLs por plataforma, reanudación, rangos HTTP, cancelación, tareas en segundo plano, subtítulos y metadatos |
+| YouTube Hub / Shorts | Funciones descritas en README y motor de extracción seleccionable | Arranque, recomendaciones/relacionados, errores por cambios del sitio y comportamiento en sesiones largas |
+| Music Hub | Biblioteca/cola y herramientas de audio descritas | Compatibilidad real de FLAC/WAV/MP3, metadatos, ecualizador, temporizador y reproducción en segundo plano |
+| Reproducción | Media3 ExoPlayer, Media3 Session y LibVLC declarados | Selección de motor, fallback, codecs por dispositivo, PiP, audio focus, rotación y Android TV |
+| Media Sniffer | Área `data/sniffer` declarada | Detección real de MP4, HLS/M3U8, DASH/MPD y pistas; no confundir playlists con segmentos |
+| Biblioteca local | Room, escáner, repositorio, miniaturas y respaldo JSON declarados | Migraciones, permisos/URI, duplicados, restauración, miniaturas y formatos en dispositivo |
+| Cast / DLNA | Google Cast SDK y código DLNA/servidor local declarados | Descubrimiento, compatibilidad de TVs, cabeceras, acceso seguro y transmisión efectiva |
+| Recorte de medios | FFmpeg y Media3 Transformer aparecen en el stack | Verificar qué motor usa cada ruta, precisión, sincronía, rotación, audio, exportación y actualización de biblioteca |
+| Estudio Karaoke / IA | Módulo `:karaoke-studio`, ONNX Runtime Android 1.19.2 y modelos UVR-MDX-NET bajo demanda según README | Rendimiento y memoria en dispositivo, calidad sin artefactos, cancelación, selección real de modelo, exportación y diagnóstico |
+| Diagnósticos / actualizador | Áreas de diagnóstico y actualización descritas en código/documentación | Retención, privacidad de logs, verificación de integridad y destino de actualización configurable |
+| Temas visuales | Sistema de tema/paletas descrito en README | Inventariar paletas realmente disponibles, vista previa, contraste y consistencia móvil/TV |
+
+### Estructura de módulos y archivos clave
+
+```text
+Plexoh/
+├── settings.gradle.kts                 # Incluye :app y :karaoke-studio
+├── build.gradle.kts                    # Plugins Gradle raíz
+├── gradle.properties                   # Memoria, caché, concurrencia y propiedades
+├── gradle/libs.versions.toml            # Catálogo central de versiones y dependencias
+├── app/
+│   ├── build.gradle.kts                # Android app, sabores mobile/tv, ABI, Release y tests
+│   └── src/main/
+│       ├── AndroidManifest.xml         # Permisos, actividades, servicios y providers
+│       └── java/com/cdgapp/plexoh/
+│           ├── PlexohApplication.kt    # Inicialización de la app
+│           ├── MainActivity.kt         # Actividad principal
+│           ├── capture/                # Captura por compartir/portapapeles
+│           ├── data/                   # Motores, Room, red, reproducción, escaneo y workers
+│           ├── di/                     # Inyección Hilt
+│           ├── domain/                 # Modelos y contratos de dominio
+│           ├── security/               # PIN/biometría
+│           └── ui/                     # Navegación, pantallas, componentes, estado y tema
+├── karaoke-studio/
+│   ├── build.gradle.kts                # Biblioteca Android para Estudio Karaoke
+│   └── src/main/java/                  # Procesamiento ONNX, workers y UI de karaoke
+├── config/detekt/                      # Configuración de análisis estático
+├── .github/workflows/                  # CI; inventariar nombres y pasos exactos en auditoría
+└── docs/MAESTRO_PENDIENTES.md          # Seguimiento único de tareas, hallazgos y validaciones
+```
+
+La estructura anterior es un mapa por módulos/áreas, no un inventario exhaustivo de cada archivo Kotlin. La auditoría de archivos debe producir el listado exacto desde el árbol Git de la rama y vincular cada clase a su función y sus pruebas.
+
+### Configuración y dependencias declaradas
+
+- **Android:** AGP 8.7.2, Kotlin 2.0.21, Java/JVM 17, compileSdk/targetSdk 35, minSdk 24; sabores `mobile` y `tv`; splits por ABI.
+- **UI/arquitectura:** Jetpack Compose BOM 2025.02.00, Material 3, Navigation Compose 2.9.8, Hilt 2.52 y KSP 2.0.21-1.0.27.
+- **Datos/tareas:** Room 2.6.1, DataStore Preferences 1.1.3, WorkManager 2.10.0 y Kotlin Coroutines 1.9.0.
+- **Multimedia:** Media3 1.5.1 (ExoPlayer, HLS, UI, Session, Database, DataSource y Transformer), LibVLC 3.6.5, youtubedl-android 0.18.1 con artefacto FFmpeg, NewPipeExtractor v0.27.1 y OkHttp 4.12.0.
+- **IA de audio:** ONNX Runtime Android 1.19.2 declarado en `:karaoke-studio`; los modelos son recursos independientes y deben auditarse por separado.
+- **Otros:** Coil 2.7.0, AndroidX WebKit 1.12.1, Biometric 1.1.0, Google Cast Framework 21.5.0, JUnit 4.13.2 y Robolectric 4.14.1.
+- **Calidad:** Detekt 1.23.8, ktlint 12.1.2, Kover 0.9.1 y Dependency Analysis 2.19.0.
+
+Estas son versiones declaradas en el catálogo de Gradle; no equivalen a un SBOM resuelto ni prueban que todas las dependencias se usen efectivamente. No se deben subir versiones en bloque ni eliminar dependencias durante la auditoría. Hay que detectar usos reales, transitivas, licencias, tamaño del APK, CVE, duplicados y compatibilidad antes de proponer cambios.
+
+### Funciones nuevas solicitadas — todavía no implementadas por este documento
+
+1. **Suite de audio organizada:** centro de herramientas con separación vocal/instrumental, selección de modelos de IA abiertos verificados, comparación de modelos, limpieza/restauración, conversión, edición y mezcla; módulos pesados descargables bajo demanda.
+2. **Suite de vídeo:** recortar/unir clips, compresión por tamaño/calidad/resolución/bitrate, conversión de contenedores y perfiles, extracción/reemplazo/sincronización de audio y tareas por lotes. Evaluar primero Media3 Transformer/MediaCodec nativo; conservar FFmpeg para las funciones existentes.
+3. **Catálogo de módulos:** indicar licencia de código y de pesos/modelos, fuente, versión, tamaño de descarga, espacio requerido, RAM estimada, ABI, formatos, checksum, instalación/desactivación/desinstalación y actualización. Los modelos son datos verificados, no código remoto arbitrario.
+4. **Solo herramientas/modelos open source para nuevas integraciones de IA:** verificar licencia de repositorio, licencia de cada modelo/peso, restricciones de uso, compatibilidad Android/ONNX, mantenimiento, rendimiento y coste de almacenamiento antes de incluirlos. No considerar un servicio gratuito como open source automáticamente.
+5. **Inicio personalizable:** más temas visuales con vista previa; mantener pulsado YouTube Hub, Music Hub y otras tarjetas para reordenar; elegir herramientas favoritas/accesos rápidos; ocultar tarjetas sin eliminar ni desactivar funciones; persistir la configuración y ofrecer restablecimiento limitado al diseño.
+6. **Cola de trabajos unificada:** tareas de audio/vídeo con estado, porcentaje, tiempo transcurrido/restante cuando sea estimable, cancelar/reintentar, resultados, historial y límites de concurrencia para no saturar dispositivos con poca RAM.
+
+### Límites conocidos y advertencias de esta auditoría
+
+- `minSdk = 24`: Android 7.0 como mínimo declarado; confirmar compatibilidad real de cada biblioteca nativa y modelo. No rebajar ni elevar el mínimo sin análisis de impacto.
+- El manifiesto declara `android:usesCleartextTraffic="true"`, `android:largeHeap="true"` y `REQUEST_INSTALL_PACKAGES`. Revisar necesidad y alcance por función; documentarlo, pero no retirar permisos ni cambiar políticas sin pruebas y autorización.
+- El código de la app declara Cast de Google, por lo que no se debe afirmar que todas las dependencias actuales son open source. El requisito de código abierto se aplica a las nuevas herramientas/modelos que se propongan integrar, salvo que el usuario solicite expresamente una auditoría distinta de las dependencias existentes.
+- La propiedad Gradle `plexohGithubRepo` tiene valor por defecto `cdg3888/Plexoh-Update`. El repositorio definitivo de distribución no se debe fijar como decisión del proyecto hasta que se confirme; verificar el destino del actualizador antes de publicar.
+- La auditoría documental no ha ejecutado tests, no ha probado la app y no confirma que todas las funciones descritas en la introducción funcionen en todos los dispositivos.
+
+### Política de cambios
+
+**No quitar funciones, módulos ni dependencias por iniciativa propia.** Primero inventariar, medir, agrupar y detectar solapamientos; después proponer ajustes de organización, configuración y rendimiento que mantengan las funciones existentes. Las integraciones nuevas deben ser modulares y opcionales cuando sean pesadas. Cualquier retirada futura requiere autorización explícita.
