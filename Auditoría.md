@@ -593,3 +593,43 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 6. Medir coste de fallback de búsqueda legacy en la cola de captura con miles de elementos.
 
 **Clasificación:** existe implementación de captura, análisis, recorte con fallback y caché LRU. El flujo Smart Batch contiene un riesgo concreto de eliminar todos los pendientes aunque el número encolado sea menor; requiere corrección y test específico. Los demás puntos son cobertura pendiente, no fallos reproducidos.
+
+
+## Auditoría adicional: ciclo de vida de aplicación, audio FX y experiencia adaptativa — 2026-12-22
+
+### Inicio de aplicación y tareas de fondo
+
+- `PlexohApplication.onCreate()` inicializa yt-dlp/FFmpeg, toca Shield para cargar configuración, programa comprobaciones de actualizaciones y lanza `warmUpYouTubeHubAsync()`. Esta última espera 300 ms, calienta caché y preloader, consulta la categoría inicial y puede resolver/precachear el primer stream aun antes de que el usuario abra YouTube Hub.
+- Esto mejora el arranque percibido, pero puede generar tráfico de red, uso de CPU/RAM y acceso a servicios externos durante el inicio. Validar si debe respetar una preferencia de precarga/ahorro de datos, red no medida, modo de bajo consumo y la opción de no usar YouTube Hub; medir el coste en un dispositivo de 4 GB.
+- La inicialización de yt-dlp/FFmpeg se envuelve en `runCatching`; si falla, el error no se propaga en ese punto. Verificar que el estado del motor lo registra claramente y que la UI no presenta funciones disponibles cuando la inicialización no se completó.
+- Coil configura caché de memoria al 20% del heap y caché de disco de 100 MiB, y el caché de Media3 se inicializa por separado. Medir suma de cachés, picos de decodificación de miniaturas y presión de memoria en uso simultáneo de player, WebView, LibVLC y karaoke.
+
+### MainActivity, navegación y PiP
+
+- `MainActivity` gestiona solicitudes de navegación por un extra de Intent, PiP y callbacks de foreground/background. Los extras de ruta son texto externo si cualquier componente los puede enviar; verificar que la actividad exportada solo acepta rutas conocidas y que no salta controles de autenticación o estado.
+- PiP se configura según `PlexohActivityCoordinator`; la lógica debe probarse en Android 10 y Android 12+ por diferencias de auto-enter. Pendiente probar rotación, multiwindow, entrada/salida de PiP, navegación a otra pantalla, notificaciones y privacidad del contenido al pasar a segundo plano.
+- El toast de actualización pendiente se limpia de preferencias después de consultarse. Probar muerte del proceso entre lectura y escritura y comprobar que no se pierde notificación legítima ni se repite indefinidamente.
+
+### Coordinación de reproducción y ecualizador
+
+- `PlaybackCoordinationBus` coordina callbacks de música, YouTube y screencast; registra un único conjunto de handlers por categoría y usa token de propietario para retirar el transporte YouTube. Validar alta/baja repetida de ViewModels, rotación, navegación rápida y cierre de player para que no queden callbacks a objetos destruidos ni el inicio de un reproductor deje al otro sonando.
+- `PlexohAudioEffectsManager` crea Equalizer/BassBoost por sesión de audio y libera las instancias al cambiar o desconectar la sesión. Captura errores del hardware y mantiene estado de bandas/preset en memoria del singleton. No se observó persistencia en DataStore/Room: tras muerte del proceso o recreación completa se pueden perder ajustes personalizados. Confirmar si el diseño espera persistencia y probar distintos fabricantes que expongan diferente número/rango de bandas.
+- La UI muestra presets hardware cuando están disponibles y curvas de respaldo cuando no; probar que los índices de presets fallback no se confunden con nombres hardware, que bandas ausentes no producen llamadas inválidas y que BassBoost no crea clipping/distorsión a niveles altos.
+- `SmartPlayerStrategy` elige LibVLC para archivos locales y DASH, Media3 para la mayoría de URLs remotas/HLS/RTSP/RTMP. La prueba de selector no garantiza que cada protocolo/códec funcione en el motor elegido. Validar RTMP/RTSP, HLS/DASH, MKV/FLV, audio multicanal, subtítulos, rotación y fallback real en dispositivos; conservar la opción de selección manual.
+
+### UI de recorte y adaptabilidad TV
+
+- `MediaTrimmerSheet` crea un ExoPlayer de vista previa por elemento y obtiene duración mediante trabajo IO; verificar liberación del player/efectos al cerrar el sheet, cambiar de elemento, cancelar y girar la pantalla. La selección de rango debe seguir válida si la duración detectada difiere del metadato de biblioteca.
+- `plexohTvFocusable` aplica escala y borde de foco, pero la accesibilidad completa requiere pruebas de navegación D-pad por cada modal, chips, sliders, formularios y botones. Revisar que el escalado no recorte tarjetas o cause desplazamientos al navegar en TV.
+
+### Pendientes
+
+1. Medir cold start, consumo de red y RAM con y sin precarga; añadir preferencia/condición de precarga si los resultados lo justifican.
+2. Testear inicialización fallida de motores y presentación de estado real.
+3. Probar rutas por Intent, PiP Android 10/12+, rotación, background/foreground y notificación de actualización.
+4. Tests de coordinación de playback: dos reproductores, screencast, callbacks tras `onCleared`, auriculares y cierre de sesión.
+5. Decidir y probar persistencia de ecualizador; medir clipping y compatibilidad hardware.
+6. Matriz real de formatos/protocolos por motor y test de fallback en dispositivo, no solo selector unitario.
+7. Probar liberación de player de vista previa y navegación D-pad en TV con todos los controles.
+
+**Clasificación:** inicialización, PiP, coordinación de reproducción, audio FX y UI adaptativa están implementados; falta validación de ciclo de vida y dispositivos. La precarga al inicio es comportamiento observable por código y merece revisión por consumo de recursos; no es por sí sola un fallo.
