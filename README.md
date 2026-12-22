@@ -316,3 +316,11 @@ La inspección estática confirma ajustes persistidos con DataStore, carga por c
 ### Auditoría de biblioteca y base Room (en curso)
 La lectura estática confirma Room v8, migraciones 1→8, DAOs observables, deduplicación por URL/clave canónica, transacción para lotes y recuperación de descargas al iniciar. Falta probar migraciones desde bases históricas, cierres inesperados entre Room y WorkManager, archivos externos/permisos revocados y duplicados canónicos heredados. No se ha validado integridad de base en dispositivo ni CI del HEAD actual. Detalles en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
 
+
+### Auditoría de Cast/DLNA y modelos de karaoke IA (2026-12-22)
+La inspección estática confirma descubrimiento SSDP/UPnP, control DLNA, servidor LAN con token y soporte de rangos, proxies para streams con cabeceras y transcodificación de compatibilidad. Las pruebas existentes inspeccionadas cubren el proxy y la selección del servicio AVTransport, pero no demuestran cast end-to-end en una TV. Pendiente: probar ciclo de vida de servidores/proxies, archivos SAF de tamaño desconocido, Range/seek, desconexión, cancelación FFmpeg y seguridad en Wi-Fi compartido.
+
+Karaoke dispone de perfiles FAST y HIGH_QUALITY, validación de dimensiones ONNX, procesamiento por fragmentos, progreso/ETA, control de concurrencia y limpieza/cancelación en el worker. Riesgo prioritario: los perfiles consultados no fijan un SHA-256/firma para verificar la integridad y procedencia de los pesos descargados desde espejos HTTPS. Añadir verificación criptográfica y documentar licencia/procedencia antes de considerar cerrada esa parte. Falta validar calidad, artefactos, memoria y duración por modelo en dispositivo físico.
+
+La pantalla principal incluye accesos a hubs y herramientas; Ajustes presenta numerosas secciones en una lista larga. La búsqueda global y el colapso por secciones no quedaron confirmados en el tramo auditado; se mantienen como objetivos de ergonomía junto con favoritos/reordenamiento persistentes de herramientas, sin quitar funciones existentes. En la última consulta, el workflow Debug Test seguía en curso; no se afirma CI verde ni validación física. Detalles y checklist en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
+
