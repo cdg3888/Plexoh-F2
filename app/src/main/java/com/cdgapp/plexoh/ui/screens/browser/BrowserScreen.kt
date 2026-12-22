@@ -129,6 +129,7 @@ import com.cdgapp.plexoh.domain.model.MediaCategory
 import com.cdgapp.plexoh.domain.model.ShieldConfig
 import com.cdgapp.plexoh.domain.model.ShieldModule
 import com.cdgapp.plexoh.domain.model.ShieldProtectionMode
+import com.cdgapp.plexoh.domain.model.UserAgentMode
 import com.cdgapp.plexoh.ui.components.MediaPlayerDialog
 import com.cdgapp.plexoh.ui.components.QualitySelectorSheet
 import com.cdgapp.plexoh.ui.components.SnifferFilterSheet
