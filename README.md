@@ -371,3 +371,9 @@ El navegador todavía tiene incidencias que deben resolverse antes de considerar
 - **Ajustes propios del navegador:** botón compacto de engranaje/menú sándwich para reproductor, User-Agent, buscador, Shield/excepciones, popups/redirecciones, privacidad/cookies, pestañas y descargas; reutilizar las preferencias existentes.
 
 Estos puntos son requisitos pendientes, no funciones declaradas como implementadas. El detalle de diagnóstico y criterios de cierre está en [Auditoría.md](Auditor%C3%ADa.md) y el checklist operativo en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
+
+
+### Correcciones iniciales de navegador y pantalla completa (2026-12-22)
+Se aplicó un primer lote en `Remejoras-Cambios`: reutilización limitada de WebViews para evitar recargar la página al salir a Sniffer y volver, panel de navegador accesible por engranaje, preferencia persistente para abrir en el reproductor interno los vídeos HTML5 que ya haya identificado el Sniffer, y orientación de fullscreen basada en las dimensiones del vídeo cuando están disponibles. La preferencia de reproductor interno queda desactivada por defecto.
+
+**Validación pendiente:** la CI del commit final y pruebas físicas de Browser → Sniffer → Browser, incógnito/pestañas, vídeos 9:16 y 16:9 desde Biblioteca/Sniffer/navegador, rotación y retorno. La reproducción interna automática depende de una coincidencia exacta con una URL ya detectada; MSE/blob, DRM y medios no detectados no están garantizados. El panel actual es inicial y todavía debe ampliarse con el resto de ajustes del navegador.
