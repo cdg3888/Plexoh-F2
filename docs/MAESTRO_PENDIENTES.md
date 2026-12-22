@@ -320,3 +320,106 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - El informe nuevo muestra `heapLibreMiB=0` en varios fragmentos y `heapMaxMiB=512`. No demuestra por sí solo un OOM, pero es una señal para vigilar memoria y evitar aumentar la concurrencia sin una prueba controlada.
 - Se revierte únicamente el nivel de optimización del grafo a `BASIC_OPT`; se conserva `intraOpThreads=1`, el mismo modelo, el tamaño de fragmento, STFT/ISTFT, solapamiento y parámetros de separación. El diagnóstico seguirá registrando la configuración efectiva.
 - Próximo paso: compilar y validar CI con la reversión; después comparar en el mismo teléfono y con el mismo audio. No afirmar mejora de calidad ni velocidad hasta medir. Solo entonces evaluar una prueba separada de 2 hilos, vigilando memoria y calidad instrumental.
+
+## J. Organización de interfaz y experiencia de uso — solicitado 2026-12-22
+
+### Principios obligatorios
+- [ ] **No quitar ninguna función existente.** El objetivo es organizar, simplificar el acceso y mejorar la experiencia; no reducir capacidades.
+- [ ] **Protección estricta de Sniffing/Media Sniffer, NewPipeExtractor y yt-dlp:** no eliminar, reemplazar, reescribir ni refactorizar sus implementaciones, flujos, integraciones, contratos ni dependencias para esta tarea. Solo se permiten correcciones puntuales o mejoras de interfaz, estabilidad, compatibilidad y rendimiento que preserven el comportamiento. No modificar esas funciones por conveniencia arquitectónica.
+- [ ] No modificar ni restablecer preferencias existentes, claves de almacenamiento, identificadores de controles, selección de motores ni configuraciones guardadas al reorganizar pantallas.
+- [ ] Añadir funciones nuevas de audio, vídeo e IA en módulos o pantallas independientes, evitando cambios innecesarios en las funciones protegidas.
+- [ ] Mantener la rama de trabajo; no fusionar a `main`, no publicar Releases y no cancelar ejecuciones sin autorización explícita.
+
+### Inicio y acceso a herramientas
+- [ ] Cambiar únicamente el rótulo visible **“Herramientas de Sistema”** por **“Herramientas”**. Mantener todas las opciones existentes y sus acciones: Descarga Masiva, Media Sniffer, Escudo y Filtros, Estudio Karaoke / Extractor IA, Limpiar caché, Apagar app / Detener segundo plano, Transmitir a TV, Ajustes y Librerías y cualquier otra opción presente en el código.
+- [ ] Revisar la duplicidad visual entre el engranaje de la esquina superior (junto al botón de tema) y la entrada **“Ajustes y Librerías”**: ambos deben abrir la misma pantalla de ajustes, sin duplicar pantallas ni eliminar accesos. Se puede simplificar el título de la pantalla a **“Ajustes”**, conservando todas las funciones de librerías.
+- [ ] Priorizar una experiencia de pocos toques: acciones frecuentes visibles, botones claros, estados y resultados comprensibles y opciones avanzadas disponibles sin obligar al usuario a configurarlas cada vez.
+- [ ] Evitar exigir el giro manual de pantalla. Adaptar la interfaz a orientación disponible y móvil/TV; respetar las preferencias del sistema y no interrumpir ni reiniciar reproducción por cambios de orientación innecesarios.
+- [ ] Mantener navegación táctil en móviles y navegación por mando/teclado en Android TV, cuando corresponda.
+
+### Reorganización de Ajustes: categorías plegables y buscador
+- [ ] Reorganizar la pantalla larga de Ajustes en **secciones expandibles/plegables**, para que cada grupo pueda abrirse y cerrarse. No eliminar ni esconder permanentemente opciones.
+- [ ] Añadir una **lupa/campo de búsqueda** que filtre ajustes por nombre, descripción, valor o términos relacionados, incluyendo las opciones dentro de categorías cerradas.
+- [ ] Al tocar un resultado de búsqueda, abrir la categoría correcta y llevar el foco/scroll al control correspondiente.
+- [ ] Mostrar un mensaje claro si no hay coincidencias y permitir borrar la búsqueda fácilmente.
+- [ ] Mantener valores actuales, botones, interruptores, acciones, permisos y dependencias existentes. No cambiar el comportamiento de los controles como parte de la reorganización.
+- [ ] Categorías propuestas (ajustar los nombres a los controles reales tras auditar el código, sin perder ningún ajuste):
+  1. Apariencia e Inicio: tema/acento, personalización, favoritos, portapapeles y accesos directos.
+  2. Privacidad y Escudo: AdBlock, filtros, cookies, sesiones y reglas por página.
+  3. Descargas y captura: Turbo HTTP Downloader, descargas masivas, límites, formatos, subtítulos, etiquetas y captura.
+  4. Media Sniffer y motores de YouTube: filtros de medios/calidad/duración, NewPipeExtractor, yt-dlp, YouTube-DL Phantom y selector actual de motor.
+  5. Reproducción y transmisión: Media3, LibVLC, reproducción de vídeo, PiP, Chromecast/Google Cast, DLNA/UPnP y Smart TV.
+  6. Recorte y conversión: motores FFmpeg/Media3 para audio y vídeo, modo automático y fallback.
+  7. Audio, Music Hub y Karaoke: caché de audio, formatos, modelos y opciones existentes de karaoke.
+  8. Rendimiento y memoria: límites de caché, uso de memoria y opciones reales de rendimiento.
+  9. Librerías y actualizaciones: yt-dlp, NewPipeExtractor, FFmpeg, Shield, LibVLC, Media3 y otros componentes que ya muestre la app.
+  10. Privacidad, biometría y respaldo: PIN/biometría, exportación y restauración JSON.
+  11. Diagnóstico y mantenimiento: registros, copiar/exportar TXT, limpiar diagnóstico y funciones de mantenimiento.
+- [ ] Auditar la pantalla real y ubicar **todos** los ajustes actuales en alguna categoría; la lista anterior es organizativa, no una autorización para eliminar controles ni para mover su lógica.
+
+## K. Ampliación de Plexoh: suite multimedia sencilla y modular — propuesta pendiente
+
+### Experiencia y automatización
+- [ ] Diseñar las nuevas herramientas para que las operaciones comunes requieran idealmente uno o dos toques: seleccionar archivo, elegir una acción o perfil y ejecutar/guardar.
+- [ ] Usar ajustes automáticos razonables según archivo, dispositivo y compatibilidad; mantener opciones avanzadas disponibles de forma opcional.
+- [ ] Recordar la última configuración por herramienta cuando sea apropiado, sin cambiar los ajustes globales inesperadamente.
+- [ ] Añadir una cola de tareas con progreso real, tiempo transcurrido, estimación restante cuando sea fiable, pausa/cancelación cuando sea segura, resultados y errores claros.
+- [ ] Evitar trabajos simultáneos que puedan agotar RAM, CPU, batería o almacenamiento; adaptar concurrencia a las capacidades del dispositivo.
+- [ ] No obligar a girar el dispositivo manualmente para acceder a controles. Mantener interfaz adaptable a móvil y TV y controles accesibles.
+- [ ] No mostrar estimaciones inventadas: si no hay suficientes datos, indicar que se está calculando o que la estimación no está disponible.
+
+### Herramientas de audio a investigar
+- [ ] Estudio de audio con normalización de volumen, ganancia, medidores de pico/clipping y análisis de nivel percibido.
+- [ ] Ecualizador, compresor y limitador cuando haya implementación nativa/licencia compatible y el procesamiento pueda realizarse con calidad.
+- [ ] Recorte, unión y división de archivos de audio; detección opcional de silencios.
+- [ ] Cambio de velocidad preservando el tono, si el motor seleccionado lo soporta con calidad aceptable.
+- [ ] Conversión entre formatos compatibles y edición de metadatos/etiquetas ID3 y carátulas, conservando los flujos existentes.
+- [ ] Reducción de ruido/restauración por métodos nativos o modelos IA opcionales, sin prometer resultados antes de probarlos.
+- [ ] Separación opcional de voz, instrumental, batería, bajo y otros stems únicamente cuando el modelo lo soporte; comparar modelos disponibles y permitir selección explícita, sin ejecutar modelos pesados simultáneamente por defecto.
+- [ ] Investigar modelos/implementaciones abiertas como Demucs/ONNX y otras alternativas de separación, verificando el estado del proyecto, compatibilidad Android/ONNX, licencia del código y licencia de cada peso/modelo por separado.
+- [ ] Preservar como prioridad la calidad de karaoke ya alcanzada; no sustituir separación neuronal por filtros simples ni aceptar salidas falsas como fallback.
+
+### Herramientas de vídeo a investigar
+- [ ] Recortar principio/final, con previsualización y selección sencilla del rango.
+- [ ] Comprimir vídeo con perfiles simples (por ejemplo: tamaño menor, equilibrado, alta calidad) y, cuando sea viable, objetivo aproximado de tamaño final.
+- [ ] Convertir contenedores/códecs compatibles y ajustar resolución, bitrate, frecuencia de fotogramas y orientación, exponiendo controles avanzados solo cuando se soliciten.
+- [ ] Extraer audio, silenciar vídeo, sustituir o sincronizar audio y unir clips si los motores disponibles lo permiten.
+- [ ] Crear GIF, miniaturas y hojas de contacto como herramientas independientes si son viables.
+- [ ] Priorizar MP4 y HLS/M3U8 según el uso real del usuario; distinguir playlist HLS, segmentos y archivos de vídeo locales. Mantener atención a H.264/AVC, VP9 y AV1 según soporte real del dispositivo.
+- [ ] Evaluar Android Media3 Transformer y MediaCodec como opciones nativas para operaciones compatibles; conservar FFmpeg para las herramientas que ya lo usan y no retirar su integración global.
+- [ ] En operaciones de recorte/conversión, seleccionar el camino compatible menos costoso: evitar recodificar cuando se pueda copiar sin pérdida y sea seguro; usar aceleración de hardware cuando esté disponible.
+- [ ] No afirmar que todo archivo puede recortarse sin recodificación ni que todos los dispositivos soportan los mismos códecs; mostrar errores y alternativas claras.
+
+### IA y módulos opcionales
+- [ ] Crear un catálogo/centro de módulos opcionales con búsqueda por Audio, Vídeo, IA, Edición, Restauración y Conversión.
+- [ ] Mostrar antes de instalar: nombre, función, origen/código fuente, licencia, licencia del modelo/pesos, tamaño de descarga, espacio requerido, RAM/CPU/GPU aproximadas, formatos de entrada/salida y compatibilidad conocida.
+- [ ] Permitir descargar bajo demanda, verificar integridad/checksum, consultar actualizaciones y desinstalar los datos/modelos opcionales sin dañar la app principal.
+- [ ] Integrar de forma nativa las funciones ligeras cuando sea razonable; dejar modelos o componentes pesados como descargas opcionales para no inflar innecesariamente el APK.
+- [ ] Investigar modelos abiertos para reducción de ruido/restauración de audio, separación de stems, transcripción/subtítulos, mejora de resolución e interpolación de fotogramas. Proyectos candidatos como Real-ESRGAN o RIFE son solo líneas de investigación, no integraciones aprobadas.
+- [ ] Verificar por separado licencia, mantenimiento, dependencias, pesos, redistribución, ABI y viabilidad Android de cada proyecto. “Gratis”, “código visible” o “API pública” no bastan para clasificar una herramienta como open source.
+- [ ] Solo usar software y modelos con licencias abiertas compatibles y procedencia comprobada. No incorporar servicios propietarios, APIs cerradas, suscripciones ni dependencia obligatoria de servicios web.
+- [ ] No descargar ni ejecutar código arbitrario remoto como plugin. Los componentes ejecutables deben incorporarse como dependencias revisadas/compiladas; las descargas bajo demanda deben limitarse a artefactos verificados.
+- [ ] Mantener la app base funcional aunque los módulos IA opcionales no estén instalados o no haya conexión.
+
+### Arquitectura, compatibilidad y criterios de aceptación
+- [ ] Añadir las herramientas nuevas de manera incremental y aislada; primero inventariar la arquitectura real y las dependencias antes de proponer cambios.
+- [ ] Revisar las restricciones de Android 10/API 29 y dispositivos con memoria limitada; no asumir que una biblioteca que requiere API superior es compatible.
+- [ ] No añadir bibliotecas grandes ni modelos al APK principal sin una justificación de tamaño, compatibilidad y rendimiento.
+- [ ] Probar tiempos, consumo de memoria, temperatura, batería, calidad y compatibilidad con archivos reales antes de declarar una herramienta terminada.
+- [ ] Mantener las funciones existentes, especialmente Sniffing, NewPipe, yt-dlp, descargas, escudo/filtros, reproductores, biblioteca, transmisión y herramientas actuales. Las nuevas funciones no son motivo para quitar ni refactorizar las anteriores.
+- [ ] Documentar cada integración con licencia y fuente verificadas, tamaño, compatibilidad, limitaciones, pruebas y forma de desinstalación/actualización.
+- [ ] Implementar por fases: (1) reorganización de interfaz y Ajustes, (2) herramientas nativas ligeras de audio/vídeo, (3) cola y perfiles rápidos, (4) catálogo IA opcional, (5) pruebas de dispositivo y rendimiento.
+- [ ] Ninguna herramienta o propuesta de esta sección se considera implementada hasta que exista cambio de código, pruebas pertinentes y evidencia de funcionamiento.
+
+## Historial de actualizaciones
+
+### 2026-12-22 — Organización de interfaz y ampliación de suite
+- Se documentó la petición de renombrar visualmente “Herramientas de Sistema” a “Herramientas”, sin quitar opciones.
+- Se documentó que el engranaje superior y “Ajustes y Librerías” deben llevar a la misma pantalla; se propone simplificar el título a “Ajustes” sin perder el apartado de librerías.
+- Se añadió la reorganización de Ajustes en categorías plegables con lupa/búsqueda, incluyendo búsqueda dentro de categorías cerradas y navegación al control encontrado.
+- Se registró el requisito de UX: pocos clics, acciones frecuentes accesibles, orientación adaptable y sin exigir giro manual, manteniendo soporte móvil/TV.
+- Se añadió una propuesta de suite multimedia de audio/vídeo e IA opcional, con procesamiento por lotes, perfiles automáticos, cola de tareas, herramientas de edición/conversión y centro de módulos.
+- Se reiteró la restricción de no quitar ni refactorizar las funciones existentes de Sniffing, NewPipe y yt-dlp. Solo se permiten mejoras puntuales que preserven el comportamiento.
+- Se estableció que código y pesos de IA deben tener licencias abiertas compatibles verificadas por separado; las herramientas pesadas serán opcionales y bajo demanda.
+- Esta actualización es documentación de requisitos: **no implica que las funciones nuevas estén implementadas ni que se haya modificado el código de la app**.
+
