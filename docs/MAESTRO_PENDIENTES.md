@@ -899,3 +899,18 @@ En la consulta del 2026-12-22, el workflow `Debug Test` run `50968708212` para e
 - [ ] Tests exportar→importar, JSON truncado/malformado/enorme, versiones incompatibles, fallo parcial y tratamiento de cabeceras sensibles.
 
 **Clasificación:** interfaz con personalización parcial y mejora UX pendiente; respaldo funcional, pero necesita hardening y pruebas. Son riesgos de diseño por verificar, no vulnerabilidades explotadas confirmadas. Ver el detalle en `Auditoría.md`.
+
+
+## Auditoría de reproducción/MediaSession y reanudación de Karaoke — 2026-12-22
+
+- [x] Inspeccionados `YouTubeHubPlaybackManager.kt`, `YouTubeHubPlaybackService.kt`, `MusicPlaybackController.kt` y `SmartPlayerStrategyTest.kt`.
+- [x] Hay recuperación acotada para errores de superficie/codec, red/timeout y HTTP 403; el servicio libera MediaSession/scope al destruirse y el controlador musical cancela jobs y cierra proxy en `release()`.
+- [ ] Añadir pruebas integradas de fondo/notificación/audio focus, PiP, cambio rápido de fuente, red variable, URLs firmadas caducadas y carrera entre reintentos.
+- [ ] En carga de artwork se usa `body.bytes()` sin límite explícito observado; limitar bytes/dimensiones y probar imágenes enormes/corruptas.
+- [ ] Confirmar soporte real RTMP/RTSP; el test de estrategia selecciona Media3, pero el selector no demuestra compatibilidad efectiva.
+- [x] Tests Robolectric de Karaoke cubren duplicados de trabajo activo, trabajos distintos, cancelación/limpieza temporal, fallo sin reintento, indexación y presentación de progreso.
+- [ ] Test concurrente de `KaraokeWorkScheduler`: carrera entre consultar trabajo activo y `enqueueUniqueWork(KEEP)` podría devolver el ID del request nuevo aunque WorkManager conserve otro request. No se ha reproducido.
+- [ ] Validar muerte real de proceso/SO, reinicio, publicación/indexación fallida y reintento manual en dispositivo físico.
+- [ ] Calidad acústica, RAM/temperatura y rendimiento de ONNX siguen pendientes de pruebas físicas.
+
+Detalle en `Auditoría.md`. Estos puntos se clasifican como pendientes/riesgos por verificar, no como fallos confirmados.
