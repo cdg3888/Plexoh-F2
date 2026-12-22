@@ -2707,6 +2707,7 @@ private fun VideoPlaybackContent(
                 }
             }
         }
+        }
     }
 
     val relatedPaneContent: @Composable (Modifier) -> Unit = { paneModifier ->
