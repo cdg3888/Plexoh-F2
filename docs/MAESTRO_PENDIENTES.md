@@ -914,3 +914,19 @@ En la consulta del 2026-12-22, el workflow `Debug Test` run `50968708212` para e
 - [ ] Calidad acústica, RAM/temperatura y rendimiento de ONNX siguen pendientes de pruebas físicas.
 
 Detalle en `Auditoría.md`. Estos puntos se clasifican como pendientes/riesgos por verificar, no como fallos confirmados.
+
+
+## Auditoría Room / persistencia — 2026-12-22
+
+- [x] Revisados `PlexohDatabase.kt`, `Entities.kt`, `Daos.kt`, `HeaderJsonCodec.kt`, `DatabaseModule.kt` y el test de migración.
+- [x] Room v8 registra migraciones 1→8; hay test Robolectric del camino v1→v8 con filas semilla de descarga/lote y comprobaciones de varias tablas.
+- [ ] Ampliar cobertura de migración con más datos/índices/constraints históricos y fallos controlados; el test actual no representa todas las combinaciones de datos reales.
+- [ ] Definir retención del historial YouTube: consulta limita a 60 resultados, pero no se observó purga automática de filas antiguas.
+- [ ] Probar la política de conflicto de capturas: `insertIgnore` con URL normalizada única puede dejar metadatos/fecha/origen previos al volver a capturar una URL.
+- [ ] Determinar prioridad estable si una búsqueda de URL/clave canónica puede encontrar varias filas (`LIMIT 1` sin `ORDER BY`).
+- [ ] Evaluar rellenado de claves canónicas de filas antiguas o mantener el fallback de escaneo, midiendo rendimiento con bibliotecas grandes.
+- [ ] Revisar transiciones de estados guardados como texto y añadir tests de estados inválidos.
+- [ ] Verificar sincronización Room↔archivos↔WorkManager en borrado, cancelación, fallo y cierre inesperado.
+- [ ] Probar cabeceras JSON corruptas y asegurar tratamiento cuidadoso de cookies/tokens sensibles.
+
+Detalle y contexto: [Auditoría.md](../Auditor%C3%ADa.md). Estos son riesgos/decisiones por validar, no fallos reproducidos.
