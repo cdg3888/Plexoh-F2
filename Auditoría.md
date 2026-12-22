@@ -1,0 +1,264 @@
+# Auditoría técnica integral — Plexoh-F2
+
+**Fecha de corte:** 2026-12-22  
+**Repositorio:** https://github.com/cdg3888/Plexoh-F2  
+**Rama auditada:** `Remejoras-Cambios`  
+**Alcance:** auditoría estática del código fuente, configuración, pruebas presentes y estado visible de GitHub Actions. No equivale a una ejecución local completa ni a una validación en dispositivo físico.
+
+## 1. Propósito y reglas de trabajo
+
+Este documento conserva contexto técnico para continuar el proyecto en conversaciones futuras sin tener que reconstruir las decisiones.
+
+- No modificar ni fusionar `main`; no crear ramas nuevas durante esta auditoría.
+- No eliminar funciones existentes, motores, dependencias ni compatibilidad de formatos. Priorizar correcciones acotadas, organización, mediciones y pruebas de regresión.
+- Mantener íntegros los flujos actuales de Sniffer, NewPipe y yt-dlp; solo mejorar precisión, fiabilidad, rendimiento y UX con pruebas.
+- FFmpeg continúa siendo una dependencia global para los usos existentes. La preferencia de evitar FFmpeg en el procesamiento de karaoke no significa eliminarlo de otras herramientas.
+- Distinguir siempre: **presente en código**, **cubierto por tests**, **validado por CI** y **probado en dispositivo**. Son estados diferentes.
+- No publicar Releases ni fijar repositorio definitivo de distribución de APKs hasta que el usuario lo decida.
+- El usuario prueba en dispositivo Android físico; no depende del emulador. Su PC de desarrollo es de recursos limitados (Windows 10, Intel Celeron, 4 GB RAM), así que no proponer builds pesados sin evaluar consumo y alternativas.
+- No actualizar versiones de herramientas/dependencias de forma indiscriminada; inspeccionar compatibilidad y mantener versiones existentes cuando sean adecuadas.
+
+## 2. Resumen ejecutivo
+
+Plexoh-F2 es una suite multimedia Android en Kotlin/Compose con módulos `:app` y `:karaoke-studio`. El código observado contiene subsistemas sustanciales de extracción, descargas, navegador/Shield, Sniffer, reproducción híbrida, Cast/DLNA, biblioteca Room y separación de stems por ONNX.
+
+**Conclusión general:** hay una base funcional considerable y pruebas unitarias/Robolectric específicas, pero varias rutas críticas aún requieren pruebas de integración, dispositivos reales y validación del CI en el HEAD exacto. No se debe describir el proyecto completo como “validado” solamente por el wiring de Hilt o por la existencia de tests.
+
+### Estado global por área
+
+| Área | Presencia estática | Cobertura visible | Pendiente principal |
+|---|---|---|---|
+| Configuración/Manifest/CI | Configuración y workflows presentes | CI consultado, sin conclusión final al corte | Revisar permisos, inputs exportados y estado del HEAD |
+| Extracción NewPipe + yt-dlp | Implementada y enlazada por DI | Validaciones y tests parciales | End-to-end, fallos de red y recuperación |
+| Descargador HTTP turbo | Implementado con rangos/reintentos/reanudación | Tests de rangos y fallback | Cargas/cancelaciones/redes adversas y rendimiento real |
+| Shield/DoH | Implementado y enlazado | Tests de reglas, excepciones y formatos | WebView real, listas remotas, latencia y carreras |
+| Media Sniffer | Implementado | Tests HLS/DASH, filtros y variantes | Manifiestos reales, URLs firmadas, headers y sesiones largas |
+| Reproductores | Media3/ExoPlayer y LibVLC presentes | Parcial; no demuestra todos los formatos | Ciclo de vida, fondo, RTMP/RTSP y reproducción protegida |
+| YouTube Hub/Music Hub | Settings/DataStore, feeds y paginación presentes | Tests de políticas de paginación | Feeds reales, PiP/fondo y recuperación |
+| Room/biblioteca | Room v8, migraciones 1→8 y DAOs | Cobertura de operaciones parciales | Migración de DB históricas y consistencia Room/WorkManager |
+| Cast/DLNA | Descubrimiento, transporte, proxy y servidor LAN presentes | Tests de proxy y parser XML | TV real, Range/seek, desconexión y cierre de recursos |
+| Karaoke ONNX | Perfiles FAST/HIGH_QUALITY y worker presentes | Tests de cancelación/fallback/limpieza en escenarios concretos | Hashes de modelos, calidad, RAM y tiempo en hardware |
+| Inicio/Ajustes | Hubs, favoritos de sitios y acordeón de herramientas presentes | Revisión estática de UI | Búsqueda, secciones expandibles, accesos favoritos y persistencia |
+| Dispositivo físico | No validado durante esta auditoría | Sin evidencia aquí | Plan de pruebas en Android 10 y dispositivos modestos |
+
+## 3. Configuración, dependencias y CI
+
+### Configuración observada en auditorías anteriores
+- Android Gradle Plugin 8.7.2.
+- Kotlin 2.0.21 y KSP 2.0.21-1.0.27.
+- JVM 17 en configuración del proyecto; los workflows revisados configuran Java 21 para CI.
+- compileSdk/targetSdk 35, minSdk 24.
+- Variantes Mobile/TV y splits ABI.
+- Dependencias/tecnologías: AndroidX, Compose Material 3, Hilt, Room, WorkManager, Media3/ExoPlayer/Transformer/Session, LibVLC, Google Cast, yt-dlp Android, NewPipe Extractor, ONNX Runtime y herramientas de análisis.
+
+La configuración debe verificarse nuevamente antes de cualquier cambio; no asumir que todos los valores siguen iguales si el proyecto evoluciona.
+
+### Observaciones de Manifest pendientes de validación
+- `usesCleartextTraffic=true`: revisar usos HTTP heredados y migrar a excepciones específicas solo si no rompe compatibilidad.
+- `largeHeap=true`: medir necesidad real, especialmente en karaoke y equipos de 4 GB; no es una solución a fugas/OOM.
+- `REQUEST_INSTALL_PACKAGES`, permisos multicast/ubicación y actividades exportadas con filtros SEND/PROCESS_TEXT: rastrear usos y validar entradas externas. No declarar vulnerabilidad sin analizar el flujo completo.
+- Revisar FileProvider, URIs, permisos temporales y URLs externas.
+
+### CI al corte
+La ejecución observada fue [Debug Test run 50968708212](https://github.com/cdg3888/Plexoh-F2/actions/runs/50968708212), commit `5b54b1bea2cde5b236bd0a62a3f39b1882837e10`, rama `Remejoras-Cambios`. En la consulta del 2026-12-22 se encontraba `in_progress`: compilación APK Debug, Robolectric, lint y tests JVM no tenían conclusión final. Consultar [Actions](https://github.com/cdg3888/Plexoh-F2/actions) antes de declarar un estado actual.
+
+Una ejecución anterior tuvo error HTTP 429 de Maven Central al resolver Gson 2.10.1; esto no demuestra un error de código ni de lint. Ejecuciones canceladas por pushes sucesivos no cuentan como aprobadas. Los workflows con `concurrency.cancel-in-progress: true` pueden cancelar ejecuciones anteriores de la misma referencia.
+
+## 4. Extracción y descargas
+
+### Archivos revisados
+- `CompositeMediaExtractorEngine.kt`
+- `TurboHttpDownloader.kt`
+- `NewPipeMediaEngine.kt`
+- `YoutubeDLMediaEngine.kt`
+- `MediaDownloadWorker.kt`
+- `DownloadConcurrencyLimiter.kt`
+- `MediaExtractorEngine.kt`
+- `EngineModule.kt`
+- `BulkDownloadViewModel.kt`
+- `TurboHttpDownloaderTest.kt`
+
+### Confirmado por inspección
+- El extractor compuesto selecciona NewPipe o yt-dlp según URL/preferencia, con fallback para operaciones seleccionadas y propagación de cancelación.
+- NewPipe y yt-dlp validan entradas y usan directorios temporales separados por operación en los flujos inspeccionados.
+- Turbo HTTP incluye rangos paralelos, reanudación, validación de Content-Range, offsets largos, reintentos, fallback secuencial y cancelación de coroutine.
+- WorkManager y el limitador de concurrencia gestionan descargas, progreso, notificaciones y liberación de slots.
+- La vista de lotes analiza links con debounce, detecta duplicados y encola elementos.
+
+### Riesgos pendientes
+- El modo paralelo aplica `threads.coerceIn(4,8)`; incluso una preferencia menor podría acabar en al menos cuatro hilos. Medir consumo y ofrecer perfil de bajo consumo sin retirar Turbo.
+- Un fallo de rangos no atribuible a cancelación puede borrar archivos parciales/metadatos antes del fallback secuencial, potencialmente perdiendo progreso.
+- Añadir tests para EOF temprano, body vacío, Content-Length inconsistente, cancelar/reanudar, códigos HTTP 401/403/404/429/5xx, redirects, headers, disco lleno, nombres duplicados y rename fallido.
+- Probar cancelación al navegar fuera, reinicio de proceso, reinicio del dispositivo, descargas grandes y red lenta.
+- En fallback compuesto, comprobar restos, duplicados, retroceso de progreso y estado final consistente.
+- Confirmar que los permisos/locks se liberen siempre y que ningún elemento quede permanentemente DOWNLOADING.
+
+**Clasificación:** implementación sustancial con cobertura parcial; validación end-to-end pendiente.
+
+## 5. Shield y Media Sniffer
+
+### Archivos revisados
+- `RealStreamSnifferEngine.kt`
+- `RealShieldFilterProvider.kt`
+- `RuleMatcher.kt`
+- `AdGuardDohResolver.kt`
+- `ShieldViewModel.kt`
+- `SnifferViewModel.kt`
+- tests `RealStreamSnifferEngineTest.kt`, `RealShieldFilterProviderTest.kt`, `RuleMatcherTest.kt`
+
+### Confirmado por inspección
+- Shield carga reglas locales, gestiona listas remotas, allowlist, excepciones por sitio/módulo, bloqueo de redirecciones y algunos tipos de anuncios/tracking.
+- Las listas remotas tienen límites de tamaño y timeouts; el resolver DoH mantiene caché TTL y limita entradas/concurrencia.
+- Sniffer detecta URLs/segmentos, trata HLS/DASH, agrupa variantes, consulta Shield, deduplica y permite selección/exportación de resultados.
+- Hay tests para reglas, formatos, protocolos, segmentos, bloqueo y filtros.
+
+### Pendientes
+- Validar inicialización de reglas antes de la primera solicitud WebView y actualizaciones mientras se navega.
+- Probar listas vacías/malformadas, errores HTTP, límite de bytes, fallo al guardar y recuperación de la lista anterior.
+- Probar DNS DoH con IPv4/IPv6, captive portal, DNS filtrado, endpoint inaccesible y fallback del sistema. DoH no equivale a VPN ni garantiza bloqueo universal.
+- En HLS/DASH real, probar URLs relativas, query tokens, redirects, Content-Type incorrecto, codecs desconocidos, tokens expirados y headers Referer/Cookie.
+- Verificar que la selección de mejor variante conserve audio emparejado, headers y parámetros de autorización.
+- Revisar crecimiento de caché/estado en sesiones largas y cancelación al salir de pantalla.
+
+**Regla explícita:** no quitar ni reemplazar Sniffer, NewPipe o yt-dlp; mejorar con tests de regresión.
+
+## 6. Reproductores y sesiones
+
+La inspección previa encontró Media3/ExoPlayer, LibVLC, sesiones multimedia, controlador de música, reproducción YouTube, precarga y proxy local para URLs que necesitan headers.
+
+- La selección automática dirige RTMP/RTSP a Media3; no se observó un módulo RTMP explícito en las dependencias revisadas. Comprobar compatibilidad real antes de cambiar el selector.
+- Probar HLS/DASH protegidos, cabeceras, cookies, redirects, expiración, audio emparejado, PiP, controles de notificación, audio focus, rotación, segundo plano y recreación de proceso.
+- Asegurar que solo exista la sesión/controlador esperado, sin dos reproductores activos simultáneamente ni listeners retenidos.
+- Comparar Media3 y LibVLC sin retirar ninguno; registrar formatos que cada uno maneja de forma fiable.
+
+## 7. YouTube Hub / Music Hub / Shorts
+
+- `YouTubeHubSettingsStore.kt` persiste preferencias mediante DataStore.
+- `HomeViewModel.kt` mantiene estados de búsqueda, resultados, tokens de paginación, selección, playlists y reproducción.
+- Se observó paginación con guardas de generación, deduplicación por URL y precarga limitada en la auditoría previa.
+- Tests de política de paginación existen, pero no demuestran feeds reales.
+
+Pendiente:
+- Tokens repetidos, páginas vacías, errores/timeout, cambios rápidos de búsqueda/categoría/canal, resultados duplicados y recuperación de DataStore.
+- PiP, audio de fondo, sesión multimedia y comportamiento en TV con mando.
+- Verificar que la paginación no duplique ni pierda elementos y que las solicitudes obsoletas no actualicen la UI.
+
+## 8. Room, biblioteca y recuperación
+
+- Room v8 y migraciones 1→8 presentes.
+- DAOs observables, transacción de lotes, clave canónica de URL y recuperación de descargas al iniciar.
+- La programación de WorkManager no es atómica con la transacción Room; probar crash entre persistencia y enqueue.
+- La consulta de coincidencia canónica puede devolver el primer resultado sin orden explícito cuando hay duplicados heredados.
+- Índice único en `normalizedUrl`; clave canónica con índice no único: probar inserciones simultáneas y conflictos.
+- Verificar archivos borrados/movidos, SAF/MediaStore, permisos revocados, almacenamiento lleno, rename/delete fallidos y límites de lote.
+- Probar historial y progreso al reproducir, reinicio del proceso, importación inicial concurrente y migraciones desde DB históricas.
+
+No borrar registros o archivos válidos para “arreglar duplicados” sin política explícita y backup.
+
+## 9. Cast, DLNA y servidor LAN
+
+### Archivos revisados
+- `DlnaCompatibilityTranscoder.kt`
+- `DlnaDeviceDiscovery.kt`
+- `DlnaTransportController.kt`
+- `GoogleDlnaScreencastProvider.kt`
+- `LanMediaServer.kt`
+- `CastAndProxyTest.kt`
+
+### Confirmado
+- Descubrimiento SSDP/UPnP con MulticastLock y selección del servicio AVTransport.
+- Parser XML con DOCTYPE deshabilitado, timeouts y validación de URLs de control HTTP con resolución a direcciones locales/site-local/link-local/loopback.
+- Transporte SOAP con XML escapado, timeouts y cierre de conexión.
+- Servidor LAN con token aleatorio de 24 bytes, límites de cabeceras, GET/HEAD/OPTIONS y soporte Range de un intervalo; valida que archivos estén bajo raíces locales de Plexoh.
+- Proveedor gestiona rutas/sesiones Cast, descubrimiento DLNA, proxies y servidores locales; transcodificador serializa procesos FFmpeg con mutex.
+- Tests inspeccionados verifican proxy HTTP/CORS/HLS y preservación de URL AVTransport entre múltiples servicios UPnP.
+
+### Pendiente / riesgo
+- Servidor escucha en `0.0.0.0`: probar alcance de red, token, parada inmediata, desconexión y limpieza de todos los recursos.
+- `content://` con tamaño desconocido/no positivo no se transmite por el servidor actual; probar SAF y decidir copia temporal segura.
+- La validación DNS y conexión podrían resolver hostname en momentos distintos; evaluar DNS rebinding y redirects adversos.
+- Range solo admite un intervalo; probar rangos abiertos/sufijo, seek en TV, EOF y solicitudes malformadas.
+- Probar formatos/códecs, pistas de audio, subtítulos, archivos fragmentados, falta de espacio, cancelación FFmpeg, archivos temporales y desconexiones simultáneas.
+- Los tests no demuestran cast end-to-end ni compatibilidad con una TV real.
+
+**Clasificación:** implementación presente y tests parciales; validación de hardware pendiente.
+
+## 10. Karaoke, ONNX y modelos IA
+
+### Archivos revisados
+- `KaraokeQualityProfile.kt`
+- `OnnxStemSeparatorEngine.kt`
+- `MdxNetAudioProcessor.kt`
+- `KaraokeStudioWorker.kt`
+- `KaraokeWorkScheduler.kt`
+- `KaraokeStudioViewModel.kt`
+- `KaraokeBridgeModule.kt`
+- tests de ONNX, worker y reanudación UI.
+
+### Confirmado
+- Perfiles FAST y HIGH_QUALITY seleccionables; geometría de modelo, FFT, hop y solapamiento difieren por perfil.
+- FAST se recomienda para equipos de baja RAM o hasta 4 GiB detectados; el perfil seleccionado se guarda en SharedPreferences.
+- El motor valida dimensiones de entrada/salida ONNX frente al perfil, registra datos de memoria/tiempo y estima ETA.
+- Procesamiento por fragmentos, buffers reutilizables, tensor directo, solapamiento y comprobaciones de cancelación.
+- Worker WorkManager con foreground notification, progreso, diagnóstico y limpieza de temporales en rutas inspeccionadas.
+- El código evita fallback FFmpeg pesado tras OOM y reporta error cuando IA no produce un stem válido.
+- Descarga HTTPS desde varias URLs espejo, con archivo temporal y validación de tamaño/renombrado.
+
+### Riesgo prioritario: integridad del modelo
+En los perfiles revisados no se observó SHA-256 fijado ni firma verificable por modelo. HTTPS protege el transporte, pero el mínimo de tamaño no demuestra autenticidad ni integridad del peso. Antes de cerrar este punto:
+1. Obtener hashes de fuentes confiables y verificables por modelo.
+2. Fijar hash por versión/archivo y validar antes de aceptar el modelo.
+3. Documentar URL, revisión, licencia de código y licencia del peso por separado.
+4. No asumir que un espejo alternativo conserva versión, hash, licencia o comportamiento.
+5. Añadir tests de hash correcto/incorrecto, descarga truncada, archivo alterado y limpieza.
+
+### Pruebas de calidad/rendimiento pendientes
+- Probar ambos perfiles y todos los espejos con el mismo corpus; registrar duración, memoria Java/nativa, temperatura, artefactos, cortes, sincronía, calidad de instrumental y continuidad entre chunks.
+- Validar audio corto/largo y distintas frecuencias de muestreo/canales.
+- Probar cancelación durante descarga, STFT, inferencia, exportación y mux; no dejar WAV/temporales ni estado RUNNING colgado.
+- Probar reinicio/muerte de proceso y reintento WorkManager; confirmar que el usuario puede relanzar claramente trabajos interrumpidos.
+- El ETA de la fase ONNX no debe presentarse como ETA exacto de todo el pipeline de exportación.
+- No cambiar el perfil por defecto sin comparación de calidad y estabilidad en el dispositivo del usuario.
+
+**Criterios de aceptación derivados de pruebas previas del usuario:** preservar eliminación efectiva de voz; evitar golpes/ruido artificial intermitente, cortes bruscos y discontinuidad/desfase rítmico; no sacrificar calidad por velocidad sin comparación A/B. Los artefactos observados en una muestra de unos 20 segundos no deben generalizarse a todas las pistas.
+
+## 11. Inicio y Ajustes: objetivos UX
+
+Archivos revisados parcialmente: `HomeScreen.kt`, `HomeViewModel.kt`, `SettingsScreen.kt`, `SettingsViewModel.kt`, `YouTubeHubSettingsStore.kt`.
+
+- Inicio incluye YouTube Hub, Music Hub, favoritos de sitios, accesos a descargas, Sniffer, Shield, Cast, karaoke y un acordeón de herramientas.
+- Ajustes usa una lista larga con secciones para librerías, cookies, Cast, navegador, Sniffer/descargas, recorte, apariencia y más.
+- En los tramos inspeccionados, las secciones se renderizan en `LazyColumn`; no se confirmó búsqueda global ni que cada encabezado controle expansión. Verificar el archivo completo antes de declararlo ausente.
+- No confundir favoritos de sitios con favoritos de herramientas.
+- Objetivos solicitados por el usuario: buscador en Ajustes, grupos expandibles, menos pasos, accesos a herramientas favoritas, personalización/reordenamiento persistente de tarjetas de inicio y conservación de YouTube Hub/Music Hub.
+- Renombrar “Herramientas de sistema” a “Herramientas” si aún está así; revisar redundancia de “Ajustes y Librerías” frente al engranaje.
+- Diseño responsivo móvil/TV, uso con mando, accesibilidad, rotación y estado persistente tras reinicio.
+- No eliminar funciones para simplificar la interfaz; reorganizar y ofrecer accesos rápidos.
+
+## 12. Próximas etapas recomendadas
+
+Orden sugerido de trabajo, sin alterar código hasta que se acuerden cambios:
+1. **Completar auditoría de UI y navegación:** comprobar encabezados, acciones, persistencia, accesibilidad y diferencias Mobile/TV; hacer inventario de tarjetas y funciones.
+2. **Integridad/procedencia de modelos ONNX:** fuentes oficiales, hashes, licencias, versiones y pruebas de descarga.
+3. **Cast/DLNA:** tests de Range, content URIs, ciclo de vida, cierre de recursos y pruebas en TV.
+4. **Karaoke:** batería de calidad por modelo/perfil, cancelación y mediciones en dispositivo real.
+5. **Reproductores:** ciclo de vida, fondo/PiP, streams protegidos, RTMP/RTSP y coordinación de motores.
+6. **Room/WorkManager:** migraciones históricas, crash consistency, duplicados y archivos externos.
+7. **Descargas/Sniffer/Shield:** red adversa, reanudación, tokens/headers y rendimiento en equipo modesto.
+8. **CI:** esperar resultado del HEAD actual, corregir causas reales y ejecutar validación consolidada tras agrupar cambios documentales.
+9. **Auditoría final funcional:** checklist manual en Android físico y generación de APK de prueba; registrar dispositivo, versión, commit, pasos y resultado.
+
+## 13. Historial documental
+
+Documentos de seguimiento:
+- [README.md](README.md)
+- [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md)
+- [Auditoría.md](Auditoría.md) — contexto consolidado para futuras sesiones.
+
+Enlaces:
+- [Repositorio, rama Remejoras-Cambios](https://github.com/cdg3888/Plexoh-F2/tree/Remejoras-Cambios)
+- [Maestro de pendientes](https://github.com/cdg3888/Plexoh-F2/blob/Remejoras-Cambios/docs/MAESTRO_PENDIENTES.md)
+- [README](https://github.com/cdg3888/Plexoh-F2/blob/Remejoras-Cambios/README.md)
+- [GitHub Actions](https://github.com/cdg3888/Plexoh-F2/actions)
+
+**Límite de esta auditoría:** está basada en inspección estática de los archivos enumerados y resultados visibles de GitHub. No se afirma que se haya compilado localmente, ejecutado toda la suite, probado un televisor real o completado un plan de pruebas en dispositivo. Actualizar este documento cuando haya nuevas evidencias; no reemplazar hallazgos por suposiciones.
