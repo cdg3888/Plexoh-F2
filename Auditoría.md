@@ -633,3 +633,22 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 7. Probar liberación de player de vista previa y navegación D-pad en TV con todos los controles.
 
 **Clasificación:** inicialización, PiP, coordinación de reproducción, audio FX y UI adaptativa están implementados; falta validación de ciclo de vida y dispositivos. La precarga al inicio es comportamiento observable por código y merece revisión por consumo de recursos; no es por sí sola un fallo.
+
+
+## Auditoría pendiente — navegador: recargas involuntarias, fullscreen vertical y reproductor interno (2026-12-22)
+
+### Incidencias reportadas por el usuario
+- Al salir del navegador o abrir Media Sniffer, la página se actualiza sola. La causa raíz todavía no está demostrada; no asumir que el origen es el propio sitio web.
+- La pantalla completa de vídeos verticales no funciona correctamente en varios puntos de la app, incluidos Biblioteca y vídeos del Sniffer. Comprobar cada ruta y ambos motores (Media3 y LibVLC).
+- El navegador necesita una preferencia para que al pulsar Play el vídeo se abra en el reproductor interno de Plexoh, con opción persistente para activarlo por defecto.
+- El navegador necesita un botón de engranaje/menú compacto que concentre sus ajustes propios sin mezclar ni duplicar innecesariamente Ajustes globales.
+
+### Plan de diagnóstico y aceptación
+1. Instrumentar Browser → Sniffer → Browser, salida/retorno, cambio de pestaña, rotación y recreación. Registrar conteo de instancias WebView y llamadas de navegación en pruebas, sin registrar cookies/tokens. Distinguir recarga real, recomposición, restauración y reload iniciado por la web.
+2. Corregir ciclo de vida para preservar instancia, URL, historial, scroll y estado; entrar/salir de Sniffer no debe invocar recarga por sí mismo.
+3. Auditar fullscreen desde Biblioteca, Sniffer y navegador para Media3 y LibVLC. Respetar relación de aspecto/metadata de rotación vertical y horizontal, barras del sistema, orientación manual, controles y retorno con posición conservada.
+4. Enrutar el botón Play del WebView al reproductor interno solo si la preferencia está activa y el stream es compatible; mantener fallback web, headers necesarios y manejo seguro de cookies/URLs firmadas. DRM, blob y sitios no extraíbles necesitan una salida clara.
+5. Añadir panel específico de navegador accesible por engranaje/menú sándwich y conectar opciones al almacenamiento existente: reproductor interno, User-Agent, buscador, Shield/excepciones, popups/redirecciones, privacidad/cookies, JavaScript/contenido mixto y pestañas/descargas según funciones disponibles.
+6. Cerrar solo tras tests automatizados de navegación y preferencias, CI verde del commit exacto y prueba física de vídeos 9:16 y 16:9 desde Biblioteca, Sniffer y navegador.
+
+**Estado:** pendiente. Esto registra requisitos y síntomas comunicados; no afirma que se haya encontrado ni corregido el bug. No se cambió código funcional en esta actualización documental.
