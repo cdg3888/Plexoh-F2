@@ -360,3 +360,14 @@ Se identificó un riesgo prioritario en Smart Batch: el ViewModel elimina todos 
 
 ### Auditoría de ciclo de vida, audio y TV (2026-12-22)
 La aplicación inicia una precarga asíncrona de YouTube Hub que puede resolver y precachear un stream antes de que el usuario abra esa sección; debe medirse su impacto en datos, CPU y RAM. También faltan pruebas de PiP por versión Android, coordinación entre reproductores, persistencia del ecualizador, compatibilidad efectiva de protocolos por motor, liberación del reproductor de vista previa del recortador y navegación D-pad completa en TV. El código estático confirma la lógica base, no el funcionamiento de todos esos escenarios. Ver [Auditoría.md](Auditor%C3%ADa.md) y [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
+
+
+### Navegador Web: pendientes funcionales reportados (2026-12-22)
+
+El navegador todavía tiene incidencias que deben resolverse antes de considerar cerrada su UX:
+- **Recarga involuntaria:** al salir del navegador o abrir Media Sniffer, la página puede actualizarse sola. La causa raíz no está confirmada; se requiere instrumentar Browser → Sniffer → Browser sin perder URL, scroll, pestañas ni estado.
+- **Fullscreen vertical:** corregir el vídeo vertical en todos los puntos de entrada, especialmente Biblioteca y vídeos del Sniffer, verificando Media3 y LibVLC, relación de aspecto, rotación y retorno.
+- **Reproductor interno:** añadir una preferencia del navegador para abrir en el reproductor de Plexoh los vídeos al pulsar Play, con interruptor persistente y fallback cuando el sitio/formato no permita extraer el stream.
+- **Ajustes propios del navegador:** botón compacto de engranaje/menú sándwich para reproductor, User-Agent, buscador, Shield/excepciones, popups/redirecciones, privacidad/cookies, pestañas y descargas; reutilizar las preferencias existentes.
+
+Estos puntos son requisitos pendientes, no funciones declaradas como implementadas. El detalle de diagnóstico y criterios de cierre está en [Auditoría.md](Auditor%C3%ADa.md) y el checklist operativo en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
