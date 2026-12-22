@@ -12,6 +12,7 @@ import com.cdgapp.plexoh.domain.model.CapturedLinkItem
 import com.cdgapp.plexoh.domain.model.MediaFormatOption
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -114,27 +115,44 @@ class CaptureQueueViewModel @Inject constructor(
             return
         }
 
-        val allIds = allPendingItems.map { it.id }
-        
+        val allIds = allPendingItems.map { it.id }.distinct()
+
         viewModelScope.launch {
             _uiState.update { it.copy(isSmartProcessing = true) }
-            
-            // 1. Enqueue everything
-            val queuedCount = captureQueueRepository.enqueueSelectedForDownload(
-                ids = allIds,
-                audioOnly = audioOnly
-            )
-            
-            // 2. Clear successfully enqueued from the capture list (optional, based on "Clean" request)
-            // If the user wants to "Clean", we remove them from this view as they are now in the Library
-            captureQueueRepository.removeIds(allIds)
-
-            _uiState.update {
-                it.copy(
-                    isSmartProcessing = false,
-                    selectedIds = emptySet(),
-                    feedbackMessage = "Smart Batch: $queuedCount enlaces enviados a descargas y cola limpiada."
+            try {
+                val queuedCount = captureQueueRepository.enqueueSelectedForDownload(
+                    ids = allIds,
+                    audioOnly = audioOnly
                 )
+
+                // Never delete source links unless the repository confirms the entire batch.
+                // Partial/zero results remain visible so the user can inspect and retry safely.
+                val fullyQueued = queuedCount == allIds.size
+                if (fullyQueued) {
+                    captureQueueRepository.removeIds(allIds)
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isSmartProcessing = false,
+                        selectedIds = if (fullyQueued) emptySet() else it.selectedIds,
+                        feedbackMessage = when {
+                            fullyQueued -> "Smart Batch: $queuedCount enlaces enviados a descargas y cola limpiada."
+                            queuedCount > 0 -> "Smart Batch parcial: $queuedCount de ${allIds.size} enlaces enviados. Se conservaron los enlaces de captura para revisión."
+                            else -> "Smart Batch: no se confirmaron nuevas descargas. Se conservaron los enlaces de captura."
+                        }
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                _uiState.update { it.copy(isSmartProcessing = false) }
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSmartProcessing = false,
+                        feedbackMessage = "Smart Batch no pudo completarse. Se conservaron los enlaces de captura para revisión."
+                    )
+                }
             }
         }
     }
