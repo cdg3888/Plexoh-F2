@@ -161,6 +161,14 @@ class BrowserViewModel @Inject constructor(
         .map { it.userAgentMode }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserAgentMode.MOBILE)
 
+    val browserUseInternalPlayer: StateFlow<Boolean> = preferences.state
+        .map { it.browserUseInternalPlayer }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setBrowserUseInternalPlayer(enabled: Boolean) {
+        preferences.setBrowserUseInternalPlayer(enabled)
+    }
+
     val snifferFilter: StateFlow<SnifferFilterConfig> = preferences.state
         .map { it.snifferFilter }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SnifferFilterConfig())
@@ -1002,6 +1010,21 @@ class BrowserViewModel @Inject constructor(
 
     fun openStreamPreview(stream: DetectedStream) {
         _uiState.update { it.copy(isSheetVisible = false, previewStream = stream) }
+    }
+
+    /**
+     * Opens a stream in Plexoh's internal player only when the Sniffer has
+     * already identified that exact media URL. Returns false for unknown URLs
+     * so the WebView can continue native page playback instead of interrupting it.
+     */
+    fun openDetectedStreamInInternalPlayer(rawUrl: String): Boolean {
+        val candidate = rawUrl.trim()
+        if (candidate.isBlank()) return false
+        val stream = streamSnifferEngine.detectedStreams.value.firstOrNull {
+            it.url == candidate || it.preferredDownloadUrl == candidate
+        } ?: return false
+        openStreamPreview(stream)
+        return true
     }
 
     fun closeStreamPreview() {
