@@ -535,3 +535,17 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Sustituir afirmaciones generales de “funciona” por estado respaldado por pruebas, enlazando CI y casos físicos.
 - [ ] Revisar que README, Maestro, Gradle, manifiestos y workflows no se contradigan; indicar fecha y commit de auditoría.
 - [ ] Entregar resumen final con: estructura real, funciones verificadas, defectos confirmados, funciones parciales, dependencias/licencias/riesgos, resultados CI/dispositivo y orden recomendado de próximos pasos.
+
+
+
+### Hallazgos del inventario estructural real — 2026-12-22
+- [x] Consultar el árbol Git recursivo de `Remejoras-Cambios`; resultado no truncado: 327 entradas, 209 archivos, 118 directorios y 150 archivos Kotlin. Árbol auditado: commit `678d53fb7ac04c46def8726daa6293beb91474e7`.
+- [x] Inventariar los 7 workflows existentes: `All in One.yml`, `Apk Debug Release & Test.yml`, `Cancelar y Limpiar.yml`, `Validación completa sin publicar.yml`, `android-ci Compilación y Pruebas.yml`, `merge-dependabot.yml` y `release-apk.yml`.
+- [x] Detectar un archivo de 0 bytes: `app/applet/app/src/main/java/com/cdgapp/plexoh/ui/navigation/PlexohNavigation.kt`. Hay tres scripts Python de apoyo en `app/applet/`. **No eliminar**: primero comprobar si es artefacto experimental, copia accidental o parte de algún flujo de trabajo.
+- [x] Confirmar que existe `app/src/main/assets/default_shield_rules.txt`; debe mapearse con el código de Shield y pruebas de listas.
+- [ ] Revisar línea por línea los 150 archivos Kotlin; agrupar primero por subdirectorio y registrar responsabilidades, llamadas, estado y pruebas sin asumir que el nombre de archivo prueba su comportamiento.
+- [ ] Comparar `app/applet/` con el código activo de `app/src/main`: determinar qué es fuente de verdad y si los scripts de edición de navegación son herramientas auxiliares o duplicación histórica.
+- [ ] Generar el inventario completo de archivos y responsabilidades como tabla o documento auxiliar, incluyendo recursos, assets, tests, scripts y workflows; evitar que el README principal se convierta en una lista de cientos de rutas.
+- [ ] Revisar los 7 workflows completos: triggers, jobs, condiciones, matrices, artefactos, firmas, publicación, limpieza y efectos sobre ramas. En particular, auditar `Cancelar y Limpiar.yml` y `release-apk.yml` antes de ejecutar acciones.
+- [ ] Estado de CI al corte: run #143 [Debug Test](https://github.com/cdg3888/Plexoh-F2/actions/runs/50965416006), commit `678d53fb`, estaba **pending**; run #142 del commit `f045d7e3` quedó cancelado y run #141 del commit `42bd89c5` figuraba en progreso en la consulta. No tomar ejecuciones de commits anteriores como prueba del HEAD actual.
+- [ ] Actualizar este estado con el resultado final de run #143 y volver a revisar la rama/commit antes de cerrar la auditoría.
