@@ -549,3 +549,14 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Revisar los 7 workflows completos: triggers, jobs, condiciones, matrices, artefactos, firmas, publicación, limpieza y efectos sobre ramas. En particular, auditar `Cancelar y Limpiar.yml` y `release-apk.yml` antes de ejecutar acciones.
 - [ ] Estado de CI al corte: run #143 [Debug Test](https://github.com/cdg3888/Plexoh-F2/actions/runs/50965416006), commit `678d53fb`, estaba **pending**; run #142 del commit `f045d7e3` quedó cancelado y run #141 del commit `42bd89c5` figuraba en progreso en la consulta. No tomar ejecuciones de commits anteriores como prueba del HEAD actual.
 - [ ] Actualizar este estado con el resultado final de run #143 y volver a revisar la rama/commit antes de cerrar la auditoría.
+
+
+### Revisión estática inicial de archivos críticos — 2026-12-22
+- [x] Revisar `HomeScreen.kt`, `HomeViewModel.kt`, `PlexohNavigation.kt` y `Theme.kt` parcialmente: Inicio ya incluye tarjetas YouTube Hub/Music Hub, carrusel, sitios favoritos, acordeón de herramientas y selector rápido de tema. El ViewModel soporta agregar/eliminar sitios y cambiar su visibilidad en Inicio.
+- [x] Hallazgo confirmado: el sistema actual de favoritos se centra en sitios web; no equivale a un sistema de favoritos de herramientas ni a reordenamiento persistente de tarjetas Hub. Implementar estas capacidades sin sustituir el gestor actual de sitios.
+- [x] Confirmar que `Theme.kt` ya tiene una paleta base y `PlexohColorPalette`; revisar el inventario exacto de acentos y su persistencia antes de sumar temas.
+- [x] Revisar `MediaTrimmerEngine.kt`: hay cadena de motores y fallback FFmpeg/Media3. Deben probarse las rutas por formato, sin eliminar ninguno de los motores.
+- [x] Revisar `OnnxStemSeparatorEngine.kt` y `KaraokeQualityProfile.kt`: el flujo karaoke todavía usa `FfmpegBridge` para preparar/converter audio y otros comandos previos/posteriores a la inferencia; perfiles FAST/HIGH_QUALITY existen con modelos diferentes y selección por memoria/preferencia.
+- [ ] Migrar solo las operaciones multimedia dentro del flujo karaoke que el usuario pidió evitar con FFmpeg, usando APIs nativas Android si cubren el formato/calidad requeridos; mantener FFmpeg global para las demás herramientas. Comparar salidas y medir rendimiento antes de cambiar el camino por defecto.
+- [ ] Verificar que la opción de modelo elegida en UI corresponde al perfil/modelo realmente cargado, que el archivo descargado coincide con el perfil y que los pesos tienen licencia/sha256 documentados.
+- [ ] Continuar la revisión estática por grupos de archivos: extracción/downloader, Shield, reproducción, sniffer, Room/biblioteca, cast, workers, settings y tests. Este resultado es parcial, no la auditoría completa de 150 archivos.
