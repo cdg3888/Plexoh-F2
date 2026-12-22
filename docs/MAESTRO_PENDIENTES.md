@@ -1073,3 +1073,44 @@ Detalle en [Auditoría.md](../Auditor%C3%ADa.md). Son validaciones pendientes; n
 - [ ] Ampliar el panel con ajustes restantes (popups/redirecciones, privacidad/cookies, descargas y restauración de pestañas) después de validar el primer lote.
 
 **Limitación conocida de esta primera integración:** el reproductor interno automático depende de que la URL del elemento HTML5 coincida con una URL ya detectada. No captura de forma universal streams MSE/blob, DRM ni vídeos que el Sniffer no haya identificado; en esos casos debe seguir funcionando el reproductor web.
+
+
+## N. Nuevas funciones solicitadas — Plexoh Audio Studio y Plexoh Video Studio (2026-12-22)
+
+**Estado:** requisitos consolidados en la lista maestra; todavía son propuestas/pendientes de implementación y auditoría, no funciones que deban considerarse terminadas. Integrarlas sin romper las funciones existentes.
+
+### N1. Plexoh Audio Studio — biblioteca y proyectos
+- [ ] Crear una entrada clara desde Estudio Karaoke hacia un espacio de trabajo de audio más amplio, manteniendo accesible el flujo actual de separación.
+- [ ] Permitir importar uno o varios audios a una biblioteca/proyecto y ejecutar tareas individuales o por lotes con estados, progreso, cancelación y resultados visibles.
+- [ ] Añadir selector de tarea: quitar voz, crear instrumental, separar stems y otras operaciones que admita cada motor.
+- [ ] Permitir seleccionar entre múltiples modelos, herramientas y proyectos open source; mostrar qué tarea/modelo admite cada opción y sus requisitos.
+- [ ] Mantener las herramientas pesadas como componentes instalables bajo demanda cuando sea viable; no descargar modelos grandes sin una acción explícita del usuario. Preferir capacidades nativas cuando sean prácticas.
+- [ ] Ofrecer comparación de resultados/modelos sin cambiar automáticamente el modelo ni degradar la calidad que ya funciona.
+- [ ] Añadir editor multipista, edición básica de pistas y controles de reproducción/solo/mute cuando la arquitectura lo permita.
+- [ ] Añadir herramientas de mezcla y mastering, limpieza/restauración de audio y conversión de formatos, con procesamiento por lotes.
+- [ ] Añadir análisis musical: BPM, tonalidad y métricas pertinentes; grabación vocal; transcripción y letras, incluidas exportaciones sincronizadas LRC/SRT cuando sean compatibles.
+- [ ] Evaluar herramientas complementarias open source como metrónomo, afinador, generador de tonos y análisis de señal.
+- [ ] Mantener una interfaz directa, rápida y de pocos pasos; no exigir configuraciones manuales complejas para las tareas comunes.
+- [ ] Mantener como criterio de aceptación la calidad de separación, eliminación de voz y ausencia de artefactos; medir velocidad y RAM antes de cambiar modelos/parámetros.
+- [ ] Documentar licencias, origen, tamaño, ABI/compatibilidad, almacenamiento y política de actualización de cada modelo/componente antes de incorporarlo.
+
+### N2. Plexoh Video Studio — edición y procesamiento
+- [ ] Añadir recorte de vídeo con selección de inicio/fin, vista previa, cancelación y liberación correcta del reproductor/recursos.
+- [ ] Añadir unión de clips, edición básica y control de velocidad, con validación de formatos y límites.
+- [ ] Añadir compresión con opciones comprensibles de calidad, resolución, códec y tamaño objetivo cuando sea técnicamente posible.
+- [ ] Añadir codificación y conversión entre formatos compatibles; mostrar progreso, tamaño estimado/real, espacio requerido, errores y archivo final.
+- [ ] Añadir extracción, sustitución o ajuste de pista de audio.
+- [ ] Añadir manejo de subtítulos y tareas compatibles de conversión/optimización de archivos.
+- [ ] Permitir procesamiento por lotes y cancelar trabajos de forma segura, limpiando temporales sin borrar originales.
+- [ ] Reutilizar motores existentes cuando sean adecuados; auditar FFmpeg/transcodificación y límites de memoria/almacenamiento antes de duplicar capacidades.
+- [ ] Integrar únicamente herramientas/modelos open source con licencias verificadas; los componentes pesados deben poder instalarse bajo demanda cuando sea viable.
+
+### N3. Reglas obligatorias para estas funciones
+- [ ] No sustituir ni refactorizar de forma destructiva Sniffing, NewPipe ni yt-dlp/YTDL: conservar sus flujos actuales y limitar los cambios a pulido/mejoras con pruebas de regresión.
+- [ ] No retirar funciones existentes para hacer espacio a los nuevos módulos.
+- [ ] Mantener descargas/modelos opcionales bajo demanda, informar el espacio requerido y evitar descargas o procesamiento pesado inesperado.
+- [ ] Diseñar tareas largas con progreso real, tiempo transcurrido/restante cuando sea estimable, cancelación y recuperación clara ante errores.
+- [ ] Validar permisos, privacidad, almacenamiento, ciclo de vida y consumo de RAM/CPU/red; no añadir telemetría ni analítica no solicitada.
+- [ ] Implementar por etapas: inventario de motores/licencias y arquitectura; biblioteca/proyectos; tareas de audio; herramientas de vídeo; pruebas integradas y documentación.
+- [ ] Registrar cada función con archivos afectados, pruebas, CI y estado de validación física. No marcar como completa solo por estar planificada o por compilar.
+
