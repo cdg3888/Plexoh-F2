@@ -117,6 +117,35 @@ class BrowserViewModel @Inject constructor(
     private var deepExtractionJob: Job? = null
     private var persistTabsJob: Job? = null
 
+    // Keep a small LRU of live WebViews so leaving Browser for Sniffer/settings
+    // does not destroy and reload the current page. Older inactive tabs still
+    // have their saved Bundle as a fallback.
+    private val webViewControllers = LinkedHashMap<String, PlexohWebViewController>()
+
+    @Synchronized
+    fun controllerForTab(tabId: String): PlexohWebViewController {
+        webViewControllers.remove(tabId)?.let { existing ->
+            webViewControllers[tabId] = existing
+            return existing
+        }
+        val created = PlexohWebViewController()
+        webViewControllers[tabId] = created
+        while (webViewControllers.size > 3) {
+            val eldestId = webViewControllers.entries.firstOrNull()?.key ?: break
+            if (eldestId == tabId) break
+            webViewControllers.remove(eldestId)?.destroyRetainedWebView()
+        }
+        return created
+    }
+
+    override fun onCleared() {
+        synchronized(this) {
+            webViewControllers.values.forEach { it.destroyRetainedWebView() }
+            webViewControllers.clear()
+        }
+        super.onCleared()
+    }
+
     val blockedCount: StateFlow<Int> = shieldFilterProvider.blockedCount
     val shieldConfig = shieldFilterProvider.shieldConfig
     val allowlistedHosts = shieldFilterProvider.allowlistedHosts
