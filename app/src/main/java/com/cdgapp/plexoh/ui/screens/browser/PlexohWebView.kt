@@ -96,7 +96,8 @@ class PlexohJavascriptBridge internal constructor(
     private val onShieldBlockedNotice: (BlockReason, String) -> Unit,
     private val onUrlChanged: (String) -> Unit,
     private val onBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?) -> Unit,
-    private val onBlobDownloadFailedCallback: (String) -> Unit
+    private val onBlobDownloadFailedCallback: (String) -> Unit,
+    private val onInternalVideoPlayRequested: (String) -> Boolean
 ) {
     private data class PendingBlobTransfer(
         val fileName: String,
@@ -108,6 +109,14 @@ class PlexohJavascriptBridge internal constructor(
 
     fun clearPendingBlobs() {
         pendingBlobTransfers.clear()
+    }
+
+    @JavascriptInterface
+    fun onInternalVideoPlayRequested(url: String?): Boolean {
+        val target = url?.trim()?.takeIf {
+            it.startsWith("https://", true) || it.startsWith("http://", true)
+        } ?: return false
+        return runCatching { onInternalVideoPlayRequested.invoke(target) }.getOrDefault(false)
     }
 
     @JavascriptInterface
@@ -414,6 +423,8 @@ fun PlexohWebView(
     onOpenUrlInNewTab: (String) -> Unit = {},
     onBrowserDownloadStarted: (String) -> Unit = {},
     onBrowserDownloadFailed: (String) -> Unit = {},
+    onInternalVideoPlayRequested: (String) -> Boolean = { false },
+    useInternalVideoPlayer: Boolean = false,
     onShowCustomViewCallback: (View, WebChromeClient.CustomViewCallback) -> Unit = { _, cb -> cb.onCustomViewHidden() },
     onHideCustomViewCallback: () -> Unit = {},
     onRenderProcessCrashed: (isCrashLoop: Boolean) -> Unit = {},
@@ -431,7 +442,8 @@ fun PlexohWebView(
         onShieldBlockedNotice,
         onUrlChanged,
         onBrowserBlobDownloaded,
-        onBrowserDownloadFailed
+        onBrowserDownloadFailed,
+        onInternalVideoPlayRequested
     ) {
         PlexohJavascriptBridge(
             shieldFilterProvider = shieldFilterProvider,
@@ -440,7 +452,8 @@ fun PlexohWebView(
             onShieldBlockedNotice = onShieldBlockedNotice,
             onUrlChanged = onUrlChanged,
             onBlobDownloaded = onBrowserBlobDownloaded,
-            onBlobDownloadFailedCallback = onBrowserDownloadFailed
+            onBlobDownloadFailedCallback = onBrowserDownloadFailed,
+            onInternalVideoPlayRequested = onInternalVideoPlayRequested
         )
     }
 
@@ -493,6 +506,13 @@ fun PlexohWebView(
             wv.evaluateJavascript(buildAntiAdBlockScriptlet(effectiveAntiAdblock), null)
             wv.evaluateJavascript(buildCosmeticAdBlockScript(effectiveAds, cosmeticSelectors), null)
         }
+    }
+
+    LaunchedEffect(useInternalVideoPlayer) {
+        controller.webView?.evaluateJavascript(
+            buildInternalVideoPlayerScript(useInternalVideoPlayer),
+            null
+        )
     }
 
     LaunchedEffect(userAgentMode) {
@@ -855,6 +875,10 @@ fun PlexohWebView(
                             view?.evaluateJavascript(buildSocialPostObserverScript(), null)
                             view?.evaluateJavascript(buildStreamSnifferInterceptorScript(), null)
                             view?.evaluateJavascript(buildPassiveMediaObserverScript(), null)
+                            view?.evaluateJavascript(
+                                buildInternalVideoPlayerScript(useInternalVideoPlayer),
+                                null
+                            )
                         }
 
                         override fun onReceivedError(
@@ -3400,6 +3424,57 @@ private fun buildVideoPlayAdBlockerScript(blockVideoAds: Boolean): String = """
                 attributeFilter: ['class', 'src']
             });
         }
+    })();
+""".trimIndent()
+
+private fun buildInternalVideoPlayerScript(enabled: Boolean): String = """
+    (function() {
+        window.__plexohInternalPlayerEnabled = $enabled;
+        if (!$enabled || window.__plexohInternalPlayerInstalled) return;
+        window.__plexohInternalPlayerInstalled = true;
+
+        function attach(video) {
+            if (!video || video.__plexohInternalPlayerBound) return;
+            video.__plexohInternalPlayerBound = true;
+            video.addEventListener('play', function() {
+                if (!window.__plexohInternalPlayerEnabled) return;
+                var now = Date.now();
+                if (video.__plexohInternalPlayerLastRequest && now - video.__plexohInternalPlayerLastRequest < 1500) return;
+                var mediaUrl = video.currentSrc || video.src || '';
+                if (!/^https?:\\/\\//i.test(mediaUrl)) return;
+                video.__plexohInternalPlayerLastRequest = now;
+                var handled = false;
+                try {
+                    if (window.PlexohShieldBridge && window.PlexohShieldBridge.onInternalVideoPlayRequested) {
+                        handled = !!window.PlexohShieldBridge.onInternalVideoPlayRequested(mediaUrl);
+                    }
+                } catch (ignored) {}
+                if (handled) {
+                    try { video.pause(); } catch (ignored) {}
+                }
+            }, true);
+        }
+
+        function scan(root) {
+            if (!root) return;
+            if (root.tagName && root.tagName.toLowerCase() === 'video') attach(root);
+            if (root.querySelectorAll) {
+                var videos = root.querySelectorAll('video');
+                for (var i = 0; i < videos.length; i++) attach(videos[i]);
+            }
+        }
+
+        scan(document);
+        try {
+            new MutationObserver(function(records) {
+                for (var i = 0; i < records.length; i++) {
+                    var nodes = records[i].addedNodes || [];
+                    for (var j = 0; j < nodes.length; j++) {
+                        if (nodes[j].nodeType === 1) scan(nodes[j]);
+                    }
+                }
+            }).observe(document.documentElement || document, { childList: true, subtree: true });
+        } catch (ignored) {}
     })();
 """.trimIndent()
 
