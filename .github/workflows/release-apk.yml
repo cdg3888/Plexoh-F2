@@ -19,14 +19,15 @@ concurrency:
 
 jobs:
   publish:
+    # Las publicaciones solo se permiten desde main. En workflow_dispatch iniciado
+    # desde otra rama, el job se omite por seguridad.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
     steps:
-      - name: Checkout
+      - name: Checkout del commit que disparó la ejecución
         uses: actions/checkout@v4
-        with:
-          ref: main
 
       - name: Set up Java 21
         uses: actions/setup-java@v5
