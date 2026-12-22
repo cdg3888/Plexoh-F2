@@ -1835,7 +1835,9 @@ private fun VideoResultsList(
                                         } else {
                                             Icon(
                                                 Icons.Rounded.DownloadForOffline,
-                                                contentDescription = directQualityLabel?.let { "Descargar $it (mantén para opciones)" } ?: "Descargar",
+                                                contentDescription = directQualityLabel?.let {
+                                        "Descargar $it (mantén para opciones)"
+                                    } ?: "Descargar",
                                                 tint = if (directQualityLabel != null) PlexohColors.ElectricCyan else Color.White
                                             )
                                         }
@@ -2766,7 +2768,9 @@ private fun VideoPlaybackContent(
                             } else {
                                 Icon(
                                     Icons.Rounded.DownloadForOffline,
-                                    contentDescription = directQualityLabel?.let { "Descargar $it (mantén para opciones)" } ?: "Descargar",
+                                    contentDescription = directQualityLabel?.let {
+                                        "Descargar $it (mantén para opciones)"
+                                    } ?: "Descargar",
                                     tint = if (directQualityLabel != null) PlexohColors.ElectricCyan else Color.White
                                 )
                             }
@@ -3690,7 +3694,11 @@ private fun ShortActionButton(
 }
 
 @Composable
-private fun ShortsPlaylistDialog(playlistNames: List<String>, onDismiss: () -> Unit, onSelectPlaylist: (String) -> Unit) {
+private fun ShortsPlaylistDialog(
+    playlistNames: List<String>,
+    onDismiss: () -> Unit,
+    onSelectPlaylist: (String) -> Unit
+) {
     var createMode by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
     AlertDialog(
@@ -3728,7 +3736,11 @@ private fun ShortsPlaylistDialog(playlistNames: List<String>, onDismiss: () -> U
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cerrar", color = PlexohColors.TextSecondary) } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar", color = PlexohColors.TextSecondary)
+            }
+        }
     )
 }
 
@@ -3759,7 +3771,11 @@ private fun YouTubeHubDownloadDialog(
     }
     LaunchedEffect(availableVariants) {
         val chosen = selectedHeight
-        if (availableVariants.isNotEmpty() && chosen != null && availableVariants.none { it.height == chosen }) {
+        if (
+            availableVariants.isNotEmpty() &&
+            chosen != null &&
+            availableVariants.none { it.height == chosen }
+        ) {
             selectedHeight = availableVariants.firstOrNull { it.height <= chosen }?.height
                 ?: availableVariants.first().height
         }
