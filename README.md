@@ -313,3 +313,6 @@ La lectura estática confirma servicios Media3 con MediaSession, controlador de 
 ### Auditoría funcional de YouTube Hub / Shorts (en curso)
 La inspección estática confirma ajustes persistidos con DataStore, carga por categorías/búsqueda/canales, paginación con token y guardas de generación, deduplicación por URL, precarga limitada y tests de política de paginación. Queda pendiente probar feeds reales, tokens repetidos/páginas vacías, cambios rápidos de contexto, recuperación de DataStore, PiP/fondo y sesiones largas en dispositivo. El detalle está en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md); no se afirma que CI o pruebas end-to-end estén aprobadas.
 
+### Auditoría de biblioteca y base Room (en curso)
+La lectura estática confirma Room v8, migraciones 1→8, DAOs observables, deduplicación por URL/clave canónica, transacción para lotes y recuperación de descargas al iniciar. Falta probar migraciones desde bases históricas, cierres inesperados entre Room y WorkManager, archivos externos/permisos revocados y duplicados canónicos heredados. No se ha validado integridad de base en dispositivo ni CI del HEAD actual. Detalles en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
+
