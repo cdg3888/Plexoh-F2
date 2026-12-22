@@ -945,3 +945,30 @@ Detalle y contexto: [Auditoría.md](../Auditor%C3%ADa.md). Estos son riesgos/dec
 - [ ] Probar sesiones largas, memoria, scroll y cambios de pestaña en dispositivo físico.
 
 Detalle en [Auditoría.md](../Auditor%C3%ADa.md). Riesgos pendientes de validación; no son fallos reproducidos.
+
+
+## Auditoría de seguridad, diagnósticos, cookies y CI/release — 2026-12-22
+
+### WebView, entradas externas y archivos
+- [ ] Revisar endurecimiento de WebView: JavaScript bridge expuesto a páginas cargadas, mixed content en modo compatibilidad y `usesCleartextTraffic=true`; hacer pruebas de compatibilidad antes de cambiar políticas.
+- [ ] Probar navegación de esquemas externos/`intent://`, redirecciones, URL malformadas, TLS/SSL inválido, renderer muerto, allowlist y entradas de sitios hostiles.
+- [ ] La transferencia blob permite hasta 96.000.000 caracteres Base64 (código indica 70 MB) y acumula todo en memoria; medir pico de RAM, concurrencia y cancelación; evaluar escritura incremental.
+- [ ] Auditar entrada externa de `ShareCaptureActivity`/`ShareDownloadActivity`: extras grandes/múltiples URLs, doble entrega, `onNewIntent`, URL final tras redirecciones y descargas duplicadas.
+- [ ] Revisar `file_paths.xml`: FileProvider no exportado y con URI grants, pero declara raíces amplias `external-files-path path="."` y `files-path path="."`; rastrear todos los emisores y reducir alcance si no rompe flujos legítimos.
+
+### Cookies y diagnósticos
+- [ ] Probar importación de cookies grandes/corruptas, múltiples archivos parcialmente fallidos, expiración, dominios/subdominios y limpieza de temporales en éxito/error/cancelación.
+- [ ] Evitar que valores de cookies/tokens se registren; probar nombres de cookies duplicados entre dominios y prefijos `__Host-`/`__Secure-`.
+- [ ] Añadir redacción de URLs/tokens en logs/stack traces antes de exportar o enviar reportes, con consentimiento explícito y resumen de datos enviados.
+- [ ] Probar GitHub Issue Reporter con token inválido, HTTP 401/403/429, repo destino malformado y respuesta API con error; no filtrar contenido sensible de respuesta.
+- [ ] Probar escritura interrumpida/concurrente de logs, limpieza, reinicio y recuperación de JSON de incidencias corrupto.
+
+### Build, CI y publicación
+- [ ] Ejecutar CI completa sobre HEAD final y documentar el resultado real; runs queued/cancelled no son aprobación.
+- [ ] El workflow de release hace `apksigner verify` solo si encuentra `apksigner`; endurecerlo para fallar si la herramienta no está disponible, como ya hace el workflow manual de validación.
+- [ ] Evaluar `lint.checkReleaseBuilds=false`, `detekt.ignoreFailures=true` y `ktlint.ignoreFailures=true`; definir qué análisis deben bloquear release.
+- [ ] Validar APKs de todos los flavors/ABI, instalación/actualización, firma constante, checksum y ausencia de pérdida de datos.
+- [ ] El valor por defecto de actualización es `cdg3888/Plexoh-Update`; verificar el destino efectivo por CI sin dar por fijado el repositorio definitivo de distribución.
+- [ ] Evaluar pinning de GitHub Actions a SHA completo, permisos mínimos, SBOM/licencias de dependencias y licencias de pesos IA.
+
+Detalle técnico y clasificación en [Auditoría.md](../Auditor%C3%ADa.md). La inspección fue estática; no se ha reproducido explotación ni se declara CI verde.
