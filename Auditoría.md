@@ -336,3 +336,46 @@ Riesgos y pruebas pendientes:
 - Auditoría estática solamente; no se ejecutó la app ni tests en dispositivo durante esta pasada.
 - Los tests existentes de Sniffer y Shield cubren algunos estados de ViewModel, pero no sustituyen pruebas UI de inicio/ajustes ni pruebas de respaldo JSON.
 - Antes de cerrar esta área, añadir pruebas enfocadas y ejecutar CI sobre el commit final de documentación/código.
+
+
+## Auditoría adicional: reproducción en segundo plano y reanudación de Karaoke — 2026-12-22
+
+### YouTube Hub / Media3 PlaybackManager
+
+**Archivos revisados:** `YouTubeHubPlaybackManager.kt`, `YouTubeHubPlaybackService.kt`, `MusicPlaybackController.kt`, `SmartPlayerStrategyTest.kt`.
+
+Confirmado por lectura:
+- El reproductor configura atributos de audio, manejo de desconexión de auriculares y wake mode de red.
+- Hay recuperación acotada de errores de superficie/codec, fallos de red/timeout y HTTP 403, con reintentos limitados por URL, invalidación de caché/preload y resolución de stream fresco.
+- Para fallos de decodificador intenta una variante AVC cuando está disponible; guarda posición de reproducción y restaura varios parámetros de audio/subtítulos/velocidad al reintentar.
+- El servicio MediaSession cancela trabajo de artwork, cancela su scope y libera la sesión al destruirse; al quitar la tarea se detiene si el reproductor no está reproduciendo.
+- `MusicPlaybackController.release()` cancela jobs de temporizador/resolución/precarga/métricas, cierra el proxy de cabeceras y cancela el scope.
+- `SmartPlayerStrategyTest` verifica decisiones de motor y preferencia explícita, pero no prueba reproducción real ni el ciclo de vida del servicio.
+
+Pendientes:
+- Pruebas integradas para pantalla bloqueada, notificación, audio focus, llamada/auriculares desconectados, Wi-Fi↔datos, PiP, volver desde PiP, cambio rápido de vídeo, URLs firmadas caducadas y recuperación de HTTP 403.
+- Confirmar que reintentos cancelados no reinicien un elemento anterior cuando el usuario ya cambió de vídeo; comprobar carreras entre red, codec y surface retry.
+- Verificar que caché, preload, headers y recursos del player se liberen al cerrar reproducción o cambiar fuente, sin romper reproducción en segundo plano.
+- En `YouTubeHubPlaybackService.loadArtworkBitmap`, el cuerpo HTTP se lee completo mediante `bytes()` antes de decodificar; no se observó límite de tamaño explícito en el tramo inspeccionado. Añadir límite de bytes/dimensiones y prueba con artwork enorme/corrupto para evitar consumo excesivo de memoria.
+- Confirmar con reproducción real qué formatos maneja cada motor. La prueba de estrategia actualmente codifica RTMP/RTSP como Media3; el soporte efectivo debe comprobarse en dispositivo y no inferirse del selector.
+
+### Karaoke Worker y scheduler
+
+**Archivos y tests revisados:** `KaraokeStudioWorker.kt`, `KaraokeWorkScheduler.kt`, `KaraokeStudioWorkerAndSchedulerTest.kt`, `KaraokeUiResumptionTest.kt`.
+
+Confirmado:
+- El scheduler calcula nombre único normalizado por archivo/operación/formato, detecta trabajo activo, usa `ExistingWorkPolicy.KEEP` y espera la operación enqueue persistida antes de devolver.
+- Tests Robolectric cubren no duplicar la misma tarea activa, permitir trabajos distintos, cancelación de FFmpeg y limpieza temporal, fallo sin reintento, indexación de salida y presentación de progreso/errores.
+- La UI tiene tests de insignia de tareas, reanudación visual del progreso, cancelación y limpieza de trabajos fallidos.
+- El worker registra etapa/progreso, notificación foreground, diagnóstico sanitizado y elimina temporales en rutas de cancelación/error.
+- Si `runAttemptCount >= 1`, el worker devuelve fallo explicativo en lugar de relanzar automáticamente el procesamiento interrumpido; la intención es evitar repetir un trabajo pesado sin intervención.
+
+Pendientes:
+- Probar muerte real del proceso/SO y comportamiento de WorkManager tras reinicio, no solo la cancelación simulada en Robolectric.
+- Existe una posible carrera entre la consulta de trabajo activo y el enqueue único: si otro caller encola el mismo trabajo en ese intervalo, `KEEP` podría conservar el trabajo ajeno mientras el método devuelve el ID del request recién creado. No está confirmado como fallo reproducido; crear test concurrente y, si ocurre, devolver el ID real persistido.
+- Verificar que la UI permite relanzar claramente trabajos fallidos/interrumpidos y que no interpreta un FAILED anterior como trabajo activo.
+- Probar almacenamiento lleno, error de publicación/indexación, permisos SAF revocados y salida ya existente.
+- Las pruebas de worker cubren varios casos valiosos, pero no prueban la calidad acústica, consumo de memoria/temperatura ni la ejecución del modelo en dispositivo físico.
+
+**Estado:** lógica de recuperación y pruebas de worker/UI más maduras que lo que acredita una simple inspección estática; faltan pruebas de ciclo de vida real, concurrencia y hardware.
+
