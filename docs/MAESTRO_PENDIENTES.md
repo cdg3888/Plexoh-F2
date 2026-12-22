@@ -930,3 +930,18 @@ Detalle en `Auditoría.md`. Estos puntos se clasifican como pendientes/riesgos p
 - [ ] Probar cabeceras JSON corruptas y asegurar tratamiento cuidadoso de cookies/tokens sensibles.
 
 Detalle y contexto: [Auditoría.md](../Auditor%C3%ADa.md). Estos son riesgos/decisiones por validar, no fallos reproducidos.
+
+
+## Auditoría YouTube Hub: paginación y DataStore — 2026-12-22
+
+- [x] Revisados `ShortsViewModel.kt`, `YouTubeHubSettingsStore.kt` y `ShortsPaginationPolicyTest.kt`.
+- [x] Confirmadas guardas por generación/cancelación y pruebas unitarias de offsets, tamaño de página y deduplicación canónica en `ShortsPaginationPolicy`.
+- [ ] La concatenación en `loadNextPage()` deduplica por URL exacta; probar alias de un mismo vídeo entre páginas y aplicar deduplicación canónica en la integración si corresponde.
+- [ ] Probar token repetido/ciclo, página vacía, error y reintento; añadir protección contra bucles de paginación.
+- [ ] Probar cambio rápido de categoría/canal durante carga y asegurar que ninguna respuesta vieja modifica la nueva lista.
+- [ ] Probar feeds reales de búsqueda, canal, vídeos y Shorts con fallback de proveedores, tokens caducados y red inestable.
+- [ ] Canales seguidos y sugerencias se serializan como JSON en DataStore; los decodificadores convierten JSON malformado en listas vacías. Definir diagnóstico/recuperación y probar que una edición posterior no destruya preferencias recuperables.
+- [ ] Revisar recuperación del Flow de ajustes si DataStore falla al iniciar; verificar que `settingsLoaded` y la carga inicial no quedan bloqueados.
+- [ ] Probar sesiones largas, memoria, scroll y cambios de pestaña en dispositivo físico.
+
+Detalle en [Auditoría.md](../Auditor%C3%ADa.md). Riesgos pendientes de validación; no son fallos reproducidos.
