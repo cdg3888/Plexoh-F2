@@ -151,3 +151,49 @@ Esta segunda pasada revisó el árbol de Git, la divergencia con `main`, la conf
 ### Estado CI correlacionado
 
 Run [#250](https://github.com/cdg3888/Plexoh-F2/actions/runs/51186808938), commit `dce351f5da0ff93e267a18a9ea0752f8116e1fa6`: JVM, Robolectric, Debug arm64 y job de análisis estático terminaron en éxito; Release se omitió. El job verde no valida el dispositivo ni elimina los avisos de KtLint/Detekt porque sus fallos no bloquean el workflow. No se considera reparado FFmpeg/yt-dlp.
+
+## Segunda pasada de auditoría estática — 2026-12-22 (rama `Remejoras-Cambios`)
+
+**Base inspeccionada:** `5103517503e97dcf13400571a77136aa463e09ce`. Esta sección documenta riesgos de código; no declara reparaciones ni validación física.
+
+### P1 — Clasificación de dominios por subcadena
+
+En `YtDlpDownloadPolicy`, `isYouTubeUrl` e `isInstagramUrl` usan `String.contains` sobre la URL completa. Esto permite falsos positivos con hosts que solo contienen esos textos (por ejemplo, un host que termina en `youtube.com.example.org`). La clasificación se usa en distintas rutas de extracción, reintentos y selección de opciones, por lo que el falso positivo puede cambiar el comportamiento aplicado a una URL ajena.
+
+**Acción propuesta:** parsear la URL y comparar el host normalizado con dominios exactos y subdominios permitidos; contemplar explícitamente `youtu.be` e `instagr.am`. Añadir pruebas positivas y negativas para dominios señuelo, mayúsculas, puertos y URLs malformadas antes de cambiar la política.
+
+### P1 — Acumulación ilimitada de salida en el recortador
+
+En `MediaTrimmerEngine.executeFfmpegTrim`, todas las líneas de salida de FFmpeg se añaden a un `StringBuilder`. Al informar un error se conservan solo los últimos 1.600 caracteres, pero la memoria ya se consumió acumulando el registro completo. El impacto depende de la salida que produzca FFmpeg y de la duración del proceso; es un riesgo evitable en dispositivos con memoria limitada.
+
+**Acción propuesta:** sustituir el acumulador por una cola circular de tamaño/límite fijo y mantener suficiente contexto final para diagnosticar el fallo. Verificar que el progreso siga funcionando y que no se pierda el código de salida.
+
+### P1 — Cancelación y espera de proceso FFmpeg
+
+El manejador de cancelación llama a `destroy()` y, desde API 26, puede usar `destroyForcibly()`; el flujo normal de lectura puede salir al cancelarse y luego llegar a `waitFor()`. No hay un tiempo máximo explícito para esa espera en este método. Debe probarse especialmente en API 24/25, donde no se usa `destroyForcibly()`, para asegurar que no quede una corrutina esperando un proceso que no terminó.
+
+**Acción propuesta:** diseñar cancelación con terminación, espera acotada y limpieza garantizada, sin bloquear el hilo de UI ni convertir una cancelación en éxito. Añadir pruebas de cancelación y comprobar que los temporales se eliminan.
+
+### P2 — Comparación permisiva de versiones yt-dlp
+
+`YtDlpEngineInitializer.versionsMatch` acepta igualdad o prefijos en ambos sentidos. Esta comparación puede confundir versiones que comparten un prefijo, especialmente si cambian los componentes numéricos o sufijos de builds NIGHTLY. No se debe sustituir por una comparación semántica genérica sin confirmar el formato real de las versiones publicadas por el canal NIGHTLY.
+
+**Acción propuesta:** recopilar ejemplos reales de versión instalada y etiqueta remota; definir un parser para esos formatos y pruebas de igualdad, versiones distintas con prefijo común, prefijos `v`, cadenas vacías y sufijos. Mientras tanto, no marcar este punto como causa raíz confirmada.
+
+### P2 — Inicialización silenciosa y cobertura de ABI
+
+`PlexohApplication.onCreate` envuelve las inicializaciones de YoutubeDL y FFmpeg en `runCatching` sin registrar el error. Esto oculta información diagnóstica temprana aunque otras rutas registren errores posteriores. Además, la ejecución Debug Test #251 (`5103517503e97dcf13400571a77136aa463e09ce`) pasó las pruebas JVM, Robolectric, Lint/análisis estático y APK Debug arm64-v8a; el job Release fue omitido. Eso no verifica las variantes Release ni todos los ABI incluidos en la configuración de producción.
+
+**Acción propuesta:** registrar resultado y excepción saneada de inicialización sin exponer URLs/cookies; validar por separado los APK y bibliotecas nativas de las variantes realmente distribuidas. No ejecutar Release ni publicar artefactos sin autorización.
+
+### Estado de esta pasada
+
+- [x] Revisar la implementación de clasificación de dominios y la política de rutas de bibliotecas.
+- [x] Revisar acumulación de logs y cancelación en el proceso FFmpeg del recortador.
+- [x] Confirmar resultado y SHA de Debug Test #251.
+- [ ] Crear pruebas para dominios señuelo y versiones NIGHTLY.
+- [ ] Implementar y probar un límite de memoria para logs FFmpeg.
+- [ ] Implementar y probar cancelación acotada del proceso FFmpeg.
+- [ ] Añadir diagnóstico explícito de inicialización.
+- [ ] Verificar Release/ABI mediante artefactos existentes o una ejecución autorizada; no publicar.
+

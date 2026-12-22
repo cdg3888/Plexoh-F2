@@ -1927,3 +1927,16 @@ La auditoría distingue código leído, hipótesis upstream y verificaciones aú
 - [ ] Las pruebas de FFmpeg en Karaoke usan un puente falso y modelos inválidos para probar limpieza/cancelación; no prueban la carga ELF real, el comando nativo real ni la calidad del audio de salida.
 - [ ] La ejecución #250 [51186808938](https://github.com/cdg3888/Plexoh-F2/actions/runs/51186808938) terminó con JVM, Robolectric, Debug arm64 y job Lint/Static Analysis en éxito; Release fue omitida. El artefacto de análisis estático se publicó, pero la configuración descrita arriba hace que Detekt/KtLint no sean bloqueantes. No se validó el teléfono físico.
 - [ ] Mantener la causa raíz FFmpeg/yt-dlp como **no confirmada** hasta reproducir con logs completos, binario/ABI identificados y una prueba controlada que compare extracción, descarga, recorte y Karaoke.
+
+## Auditoría adicional — procesos FFmpeg y política yt-dlp (2026-12-22)
+
+- [ ] **P1 — Dominios:** reemplazar las comprobaciones `contains("youtube.com")` y `contains("instagram.com")` por validación de host permitido; añadir pruebas de dominios señuelo.
+- [ ] **P1 — Memoria del recortador:** limitar la salida retenida de FFmpeg; ahora `MediaTrimmerEngine.executeFfmpegTrim` acumula todas las líneas aunque el diagnóstico solo usa el tramo final.
+- [ ] **P1 — Cancelación:** asegurar terminación y espera acotada de FFmpeg en `MediaTrimmerEngine`, especialmente en API 24/25; comprobar limpieza de temporales.
+- [ ] **P2 — Versiones yt-dlp:** revisar `versionsMatch`, que acepta prefijos en ambos sentidos; definir reglas a partir de etiquetas reales NIGHTLY y cubrirlas con tests.
+- [ ] **P2 — Diagnóstico de inicio:** registrar fallos de inicialización de YoutubeDL/FFmpeg en `PlexohApplication` sin incluir datos sensibles.
+- [x] Confirmar que Debug Test #251, SHA `5103517503e97dcf13400571a77136aa463e09ce`, finalizó correctamente para JVM, Robolectric, Lint/análisis estático y APK Debug arm64-v8a; Release quedó omitido.
+- [ ] No interpretar CI verde como prueba de funcionamiento físico, ni como validación de Release o de todos los ABI.
+- [ ] Mantener los cambios funcionales separados; primero añadir pruebas y corregir cada riesgo de forma aislada.
+
+Informe ampliado: `docs/AUDITORIA_FFMPEG_YTDLP_GITHUB_API_2026-12-22.md`.
