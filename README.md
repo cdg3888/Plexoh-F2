@@ -298,3 +298,7 @@ La descripción de funciones de este README es un mapa de arquitectura y no impl
 - **Seguridad y compatibilidad:** siguen pendientes la revisión contextual de permisos/componentes exportados, tráfico HTTP claro, uso de heap ampliado y dependencias nativas/licencias.
 - **Funciones nuevas propuestas, no declaradas como terminadas:** personalización de Inicio con pulsación prolongada y reordenamiento persistente de tarjetas; herramientas favoritas configurables; más temas; suite modular de audio/vídeo; selección de modelos de IA de código abierto verificados; módulos pesados descargables bajo demanda.
 - **Compatibilidad multimedia:** conservar FFmpeg para sus usos existentes. Cualquier migración nativa debe limitarse a las operaciones expresamente seleccionadas, comparar resultados y superar regresión antes de cambiar el flujo por defecto.
+
+
+### Auditoría funcional de descargas (estado: en curso)
+La inspección estática confirma motores NewPipe/yt-dlp con fallback, descarga HTTP por rangos/reanudación, cola WorkManager y límite de concurrencia. Hay pruebas de rangos y Content-Range, pero todavía faltan pruebas de cancelación/reanudación real, red intermitente, espacio insuficiente y validación end-to-end en dispositivo. Los hallazgos detallados y tareas están en [`docs/MAESTRO_PENDIENTES.md`](docs/MAESTRO_PENDIENTES.md). No se ha declarado aprobada la ejecución CI del HEAD actual.
