@@ -610,3 +610,26 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Seguir la auditoría estática por dominios (extracción/downloader, Shield, playback, biblioteca/Room, sniffer, Cast/DLNA, workers, ajustes y pruebas) y registrar cada hallazgo con ruta, evidencia, impacto, prueba y estado.
 - [ ] Mantener la regla de conservación: organizar y ajustar las funciones existentes; no eliminar motores, dependencias ni capacidades como solución automática.
 
+
+
+### Auditoría etapa siguiente — módulos reales, preferencias y CI (2026-12-22)
+
+#### Evidencia revisada
+- [x] Árbol Git de la rama: 327 entradas, sin truncamiento; incluye `:app`, `:karaoke-studio`, tests JVM, workflows y documentación.
+- [x] Confirmado en `EngineModule.kt` que Hilt enlaza implementaciones concretas para extractor compuesto, procesador yt-dlp, Shield real, sniffer real, screencast Google/DLNA y repositorio Room. Esto confirma el cableado DI, no la corrección funcional integral de cada flujo.
+- [x] Confirmado en `app/build.gradle.kts` el uso de Media3 Transformer, Media3 ExoPlayer/HLS/UI/Session, yt-dlp Android, NewPipe Extractor, LibVLC, Google Cast, Room, WorkManager, Hilt, Compose, Kover, detekt y ktlint.
+- [x] Confirmado que existen suites de pruebas para migraciones Room, downloader, Cast/proxy, estrategia de reproductor, Shield, sniffer, scheduler/worker de karaoke, UI de reanudación y motor ONNX. La presencia de tests no implica que hayan pasado en el último workflow.
+- [x] Confirmado que `HomeScreen.kt` usa `combinedClickable` y que `HomeViewModel.kt` expone atajos y favoritos de sitios; la personalización/reordenamiento persistente de tarjetas principales y favoritos de herramientas debe verificarse aparte, no darse por implementada por la existencia de favoritos de sitios.
+- [x] Confirmado que preferencias actuales incluyen acento de tema, mostrar/ocultar tarjeta del portapapeles y accesos directos, motor de YouTube, reproductor, límites de descargas y ajustes de recorte. No equivale a una galería completa de temas ni a reordenamiento libre de módulos.
+
+#### CI actual: ejecución #153
+- [x] Ejecución #153, commit `86c43442d043fc3df2e7a26295a88f1b85f0ec17`: al consultar estaba en curso. Jobs de APK Debug, Robolectric y pruebas unitarias aún en ejecución; Release omitido por la selección del workflow.
+- [x] Job `Lint y Analisis Estatico` terminó en failure, pero el log apunta a error de resolución de dependencia: Maven Central respondió HTTP 429 al descargar `com.google.code.gson:gson:2.10.1`. El fallo observado es de límite de solicitudes/red durante la resolución, no evidencia suficiente de un error de lint del código. Se debe repetir lint con caché o tras el límite y evaluar el resultado real.
+- [x] Como lint falla, detekt/ktlint/Kover quedan omitidos por las condiciones del workflow; no presentarlos como aprobados. Además, el job no encontró los reportes XML/HTML de lint esperados en esa ejecución.
+- [ ] Revisar el estado final de todos los jobs de la ejecución #153 y su resumen de tests; actualizar este registro cuando termine.
+- [ ] Considerar robustez de CI ante HTTP 429: reintentos/backoff o separación de resolución/caché, sin ocultar fallos reales ni desactivar lint.
+- [ ] Revisar `concurrency.cancel-in-progress: true`: ejecuciones nuevas en la misma ref pueden cancelar las anteriores; confirmar que es intencional para el flujo habitual y evitar confundir ejecuciones canceladas con pruebas fallidas.
+- [ ] Comprobar dependencias declaradas frente a usos reales con Dependency Analysis y revisar advertencias de versiones/licencias; no quitar dependencias hasta confirmar su uso indirecto, JNI y compatibilidad.
+- [ ] Verificar con lectura completa de `HomeScreen.kt` y `HomeViewModel.kt` la persistencia de atajos, accesos a herramientas, acciones de pulsación prolongada y cobertura de pruebas de la interfaz.
+- [ ] Auditar cada motor end-to-end: entrada -> selección de motor -> ejecución -> cancelación/reintento -> almacenamiento -> notificación/estado -> exportación. Registrar evidencia y limitaciones por función.
+- [ ] No declarar “funciona” solo por existencia de clase, binding Hilt, botón, test o compilación; usar estados separados: presente, cableado, probado automáticamente, probado en dispositivo, defectuoso/no confirmado.
