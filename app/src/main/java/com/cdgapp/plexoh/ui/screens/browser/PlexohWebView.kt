@@ -97,7 +97,7 @@ class PlexohJavascriptBridge internal constructor(
     private val onUrlChanged: (String) -> Unit,
     private val onBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?) -> Unit,
     private val onBlobDownloadFailedCallback: (String) -> Unit,
-    private val onInternalVideoPlayRequested: (String) -> Boolean
+    private val onInternalVideoPlayRequestedCallback: (String) -> Boolean
 ) {
     private data class PendingBlobTransfer(
         val fileName: String,
@@ -116,7 +116,7 @@ class PlexohJavascriptBridge internal constructor(
         val target = url?.trim()?.takeIf {
             it.startsWith("https://", true) || it.startsWith("http://", true)
         } ?: return false
-        return runCatching { onInternalVideoPlayRequested.invoke(target) }.getOrDefault(false)
+        return runCatching { onInternalVideoPlayRequestedCallback.invoke(target) }.getOrDefault(false)
     }
 
     @JavascriptInterface
@@ -453,7 +453,7 @@ fun PlexohWebView(
             onUrlChanged = onUrlChanged,
             onBlobDownloaded = onBrowserBlobDownloaded,
             onBlobDownloadFailedCallback = onBrowserDownloadFailed,
-            onInternalVideoPlayRequested = onInternalVideoPlayRequested
+            onInternalVideoPlayRequestedCallback = onInternalVideoPlayRequested
         )
     }
 
