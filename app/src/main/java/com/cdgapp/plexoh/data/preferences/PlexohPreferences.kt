@@ -20,6 +20,7 @@ enum class DefaultSearchEngine(val label: String, val queryPrefix: String) {
 data class PlexohSettingsState(
     val firstRunCompleted: Boolean = false,
     val browserHomeUrl: String = "",
+    val browserUseInternalPlayer: Boolean = false,
     val searchEngine: DefaultSearchEngine = DefaultSearchEngine.DUCKDUCKGO,
     val userAgentMode: UserAgentMode = UserAgentMode.MOBILE,
     val snifferFilter: SnifferFilterConfig = SnifferFilterConfig(),
@@ -83,6 +84,11 @@ class PlexohPreferences @Inject constructor(
     fun setSearchEngine(engine: DefaultSearchEngine) = update {
         prefs.edit().putString(KEY_SEARCH_ENGINE, engine.name).apply()
         it.copy(searchEngine = engine)
+    }
+
+    fun setBrowserUseInternalPlayer(enabled: Boolean) = update {
+        prefs.edit().putBoolean(KEY_BROWSER_INTERNAL_PLAYER, enabled).apply()
+        it.copy(browserUseInternalPlayer = enabled)
     }
 
     fun setUserAgentMode(mode: UserAgentMode) = update {
@@ -331,6 +337,7 @@ class PlexohPreferences @Inject constructor(
         val current = state.value
         return JSONObject().apply {
             put("browserHomeUrl", current.browserHomeUrl)
+            put("browserUseInternalPlayer", current.browserUseInternalPlayer)
             put("searchEngine", current.searchEngine.name)
             put("userAgentMode", current.userAgentMode.name)
             put("defaultBulkQuality", current.defaultBulkQuality.name)
@@ -364,6 +371,7 @@ class PlexohPreferences @Inject constructor(
 
     fun importSettingsJson(obj: JSONObject) {
         if (obj.has("browserHomeUrl")) setBrowserHomeUrl(obj.optString("browserHomeUrl"))
+        if (obj.has("browserUseInternalPlayer")) setBrowserUseInternalPlayer(obj.optBoolean("browserUseInternalPlayer", false))
         enumOrDefaultOrNull<DefaultSearchEngine>(obj.optString("searchEngine"))?.let(::setSearchEngine)
         enumOrDefaultOrNull<UserAgentMode>(obj.optString("userAgentMode"))?.let(::setUserAgentMode)
         enumOrDefaultOrNull<BulkQualityOption>(obj.optString("defaultBulkQuality"))?.let(::setDefaultBulkQuality)
@@ -431,6 +439,7 @@ class PlexohPreferences @Inject constructor(
         return PlexohSettingsState(
             firstRunCompleted = prefs.getBoolean(KEY_FIRST_RUN_COMPLETED, false),
             browserHomeUrl = prefs.getString(KEY_BROWSER_HOME_URL, "") ?: "",
+            browserUseInternalPlayer = prefs.getBoolean(KEY_BROWSER_INTERNAL_PLAYER, false),
             searchEngine = search,
             userAgentMode = ua,
             snifferFilter = SnifferFilterConfig(
@@ -487,6 +496,7 @@ class PlexohPreferences @Inject constructor(
     companion object {
         private const val KEY_FIRST_RUN_COMPLETED = "first_run_completed"
         private const val KEY_BROWSER_HOME_URL = "browser_home_url"
+        private const val KEY_BROWSER_INTERNAL_PLAYER = "browser_use_internal_player"
         private const val KEY_SEARCH_ENGINE = "search_engine"
         private const val KEY_USER_AGENT_MODE = "user_agent_mode"
         private const val KEY_SNIFFER_TYPE = "sniffer_type"
