@@ -324,3 +324,9 @@ Karaoke dispone de perfiles FAST y HIGH_QUALITY, validación de dimensiones ONNX
 
 La pantalla principal incluye accesos a hubs y herramientas; Ajustes presenta numerosas secciones en una lista larga. La búsqueda global y el colapso por secciones no quedaron confirmados en el tramo auditado; se mantienen como objetivos de ergonomía junto con favoritos/reordenamiento persistentes de herramientas, sin quitar funciones existentes. En la última consulta, el workflow Debug Test seguía en curso; no se afirma CI verde ni validación física. Detalles y checklist en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
 
+
+
+### Auditoría de UI, navegación y respaldo (2026-12-22)
+La lectura estática confirma que Inicio permite ocultar la tarjeta de portapapeles y accesos de sitios, pero no se encontró en los flujos revisados una configuración para ordenar tarjetas o fijar herramientas favoritas. Ajustes está organizado en una lista larga de secciones; los encabezados revisados son visuales y no colapsables, y no se encontró búsqueda global. Se mantienen como mejoras solicitadas, conservando todos los controles actuales.
+
+El respaldo JSON versión 2 incluye datos de favoritos, Ver Después, enlaces capturados, Shield y ajustes; algunas entradas de Ver Después pueden llevar `headersJson` con tokens/cookies. La importación usa `readText()` sin límite de tamaño visible y aplica secciones a varios DAOs sin transacción global ni validación de versión claramente obligatoria en el método inspeccionado. Son riesgos de robustez/privacidad que requieren tests y decisiones de producto, no vulnerabilidades explotadas confirmadas. Detalle y checklist en [Auditoría.md](Auditoría.md) y [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
