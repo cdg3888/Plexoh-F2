@@ -593,3 +593,20 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Obtener y registrar resultados reales del CI para el commit actual y ejecutar pruebas faltantes; “hay test” no significa “test aprobado”.
 - [ ] Completar recorrido archivo por archivo y matriz de cada función: operativa verificada / parcialmente implementada / fallo reproducido / no verificada / nueva pendiente.
 - [ ] Completar auditoría de workflows, ramas, permisos mínimos, publicación, limpieza/cancelación y manejo de secretos. No ejecutar publicación ni limpieza destructiva durante la auditoría.
+
+
+### Etapa siguiente de auditoría — configuración, permisos y CI (2026-12-22)
+
+- [x] Releer la configuración real de Gradle de la rama `Remejoras-Cambios`: AGP 8.7.2, Kotlin 2.0.21, KSP 2.0.21-1.0.27, Java/JVM 17, compileSdk/targetSdk 35, minSdk 24, variantes Mobile/TV y ABI splits. No se modificaron versiones.
+- [x] Registrar límites actuales de compilación: Gradle `-Xmx2560m`, metaspace 640 MiB, Kotlin daemon `-Xmx1280m`, máximo 2 workers; configuración de caché y configuration-cache activadas. Evaluar rendimiento en el PC de 4 GB antes de cambiar valores.
+- [x] Revisar permisos y componentes del manifest principal. Hallazgos para revisión contextual, no eliminación automática: `usesCleartextTraffic=true`, `largeHeap=true`, `REQUEST_INSTALL_PACKAGES`, permisos Wi-Fi multicast/ubicación heredados y actividades de captura exportadas con filtros SEND/PROCESS_TEXT. Trazar cada uso real, superficie de entrada y requisito de función antes de proponer cambios.
+- [x] Revisar módulo `:karaoke-studio`: usa ONNX Runtime Android 1.19.2 y Media3, con minSdk 24/JVM 17; el módulo no declara FFmpeg directamente en su Gradle, por lo que debe rastrearse su puente a través de `:app` y no inferir ausencia de llamadas FFmpeg.
+- [x] Consultar el estado de Debug Test #143 (run 50965416006), asociado al commit `678d53fb7ac04c46def8726daa6293beb91474e7`: la ejecución terminó **cancelada**, no aprobada. El estado combinado del commit no devolvió checks. Debe ejecutarse/consultarse una validación nueva sobre el HEAD vigente antes de considerar CI verde.
+- [ ] Auditar por completo cada permiso del manifest y sus usos en código; comprobar validación de inputs en componentes exportados, autoridades FileProvider, enlaces externos y llamadas desde otras apps.
+- [ ] Revisar el efecto funcional de `usesCleartextTraffic=true` y documentar excepciones necesarias (por ejemplo, streaming/proxy local) sin bloquear funciones legítimas.
+- [ ] Confirmar si `largeHeap=true` aporta beneficio medible; no quitarlo ni asumir que resuelve OOM sin comparar memoria real.
+- [ ] Revisar dependencias transitivas y licencias, incluidas bibliotecas nativas y pesos de modelos, y medir tamaño por ABI antes de plantear reorganización del empaquetado.
+- [ ] Comparar README, este maestro, manifests, Gradle y workflows con el mismo commit auditado; no considerar documentos o ejecuciones de otros commits evidencia del estado actual.
+- [ ] Seguir la auditoría estática por dominios (extracción/downloader, Shield, playback, biblioteca/Room, sniffer, Cast/DLNA, workers, ajustes y pruebas) y registrar cada hallazgo con ruta, evidencia, impacto, prueba y estado.
+- [ ] Mantener la regla de conservación: organizar y ajustar las funciones existentes; no eliminar motores, dependencias ni capacidades como solución automática.
+
