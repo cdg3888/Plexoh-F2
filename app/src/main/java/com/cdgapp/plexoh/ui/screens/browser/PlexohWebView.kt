@@ -372,6 +372,18 @@ class PlexohWebViewController {
         canGoBack = wv.canGoBack()
         canGoForward = wv.canGoForward()
     }
+
+    internal fun destroyRetainedWebView() {
+        val wv = webView ?: return
+        webView = null
+        runCatching { wv.onPause() }
+        runCatching { wv.stopLoading() }
+        runCatching { wv.removeJavascriptInterface("PlexohShieldBridge") }
+        runCatching { (wv.parent as? ViewGroup)?.removeView(wv) }
+        runCatching { wv.destroy() }
+        canGoBack = false
+        canGoForward = false
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -535,22 +547,24 @@ fun PlexohWebView(
             documentStartHandler.value = null
             controller.webView?.let { wv ->
                 if (!isIncognito) {
+                    // Keep the live WebView in its tab controller while another
+                    // Plexoh destination (for example Sniffer) is displayed.
+                    // Recreating it with restoreState can issue a fresh page load.
                     runCatching { CookieManager.getInstance().flush() }
                     val bundle = Bundle()
                     wv.saveState(bundle)
                     if (!bundle.isEmpty) {
                         onSaveState(bundle)
                     }
+                    runCatching { wv.removeJavascriptInterface("PlexohShieldBridge") }
+                    runCatching { wv.onPause() }
                 } else {
                     wv.clearHistory()
                     wv.clearFormData()
                     wv.clearCache(false)
+                    controller.destroyRetainedWebView()
                 }
-                wv.stopLoading()
-                wv.removeJavascriptInterface("PlexohShieldBridge")
-                wv.destroy()
             }
-            controller.webView = null
         }
     }
 
@@ -618,11 +632,19 @@ fun PlexohWebView(
         }
     }
 
+    val existingWebView = controller.webView
     key(webViewRecreateNonce) {
         AndroidView(
             modifier = modifier,
             factory = { ctx ->
-                WebView(ctx).apply {
+                (existingWebView ?: WebView(ctx)).apply {
+                    if (parent != null) {
+                        (parent as? ViewGroup)?.removeView(this)
+                    }
+                    onResume()
+                    pageState.currentUrl = url?.takeIf { it.startsWith("http", true) }
+                    pageState.currentHost = pageState.currentUrl?.let(DomainUtils::extractHost)
+                    pageState.currentTitle = title
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
@@ -1412,12 +1434,23 @@ fun PlexohWebView(
                 } else {
                     null
                 }
-                if (recoverUrl != null) {
+                if (existingWebView != null && recoverUrl == null) {
+                    // This is the same live page returning from another app screen.
+                    // Do not restore a Bundle or call loadUrl: both can reload it.
+                    pageState.currentUrl = url?.takeIf { it.startsWith("http", true) }
+                    pageState.currentHost = pageState.currentUrl?.let(DomainUtils::extractHost)
+                    pageState.currentTitle = title
+                    lastHandledNonce.value = loadNonce
+                    controller.syncNavigationFlags()
+                } else if (recoverUrl != null) {
                     lastHandledNonce.value = loadNonce
                     controller.loadUrl(recoverUrl)
                 } else if (savedStateBundle != null && !savedStateBundle.isEmpty) {
-                    restoreState(savedStateBundle)
+                    val restored = runCatching { restoreState(savedStateBundle) }.getOrNull()
                     lastHandledNonce.value = loadNonce
+                    if (restored == null && targetUrl.isNotBlank()) {
+                        controller.loadUrl(targetUrl)
+                    }
                     controller.syncNavigationFlags()
                 } else if (targetUrl.isNotBlank()) {
                     lastHandledNonce.value = loadNonce
