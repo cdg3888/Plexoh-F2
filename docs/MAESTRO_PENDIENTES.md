@@ -560,3 +560,13 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Migrar solo las operaciones multimedia dentro del flujo karaoke que el usuario pidió evitar con FFmpeg, usando APIs nativas Android si cubren el formato/calidad requeridos; mantener FFmpeg global para las demás herramientas. Comparar salidas y medir rendimiento antes de cambiar el camino por defecto.
 - [ ] Verificar que la opción de modelo elegida en UI corresponde al perfil/modelo realmente cargado, que el archivo descargado coincide con el perfil y que los pesos tienen licencia/sha256 documentados.
 - [ ] Continuar la revisión estática por grupos de archivos: extracción/downloader, Shield, reproducción, sniffer, Room/biblioteca, cast, workers, settings y tests. Este resultado es parcial, no la auditoría completa de 150 archivos.
+
+
+### Auditoría inicial de integración, Cast y automatización CI
+- [x] Confirmar en `EngineModule.kt` que la implementación inyectada de `ScreencastProvider` es `GoogleDlnaScreencastProvider`. Existe `StubScreencastProvider` con resultados de función no soportada, pero no es la implementación enlazada en ese módulo. Revisar referencias/tests antes de clasificarlo como código huérfano.
+- [x] Confirmar que `GitHubAppUpdateManager` utiliza el repositorio `BuildConfig.GITHUB_REPO`; Gradle declara `cdg3888/Plexoh-Update` como valor por defecto. El destino definitivo de distribución no está decidido; no fijarlo por iniciativa propia.
+- [x] Confirmar que `YtDlpEngineInitializer` inicializa yt-dlp y FFmpeg y usa canal `NIGHTLY` para actualización. Pendiente medir si inicialización/actualización explica parte de la demora de YouTube Hub/Shorts.
+- [x] Revisar los encabezados y secciones principales de los 7 workflows: existen flujos manuales con opción de Release/publicación, `release-apk.yml` responde a push en `main` y workflow_dispatch, `Cancelar y Limpiar.yml` puede cancelar runs y ofrece una acción combinada de limpieza, y `merge-dependabot.yml` puede hacer squash-merge de PRs de Dependabot tras sus condiciones.
+- [ ] Auditar a fondo permisos, condiciones exactas, ramas objetivo, cancelación, eliminación de ramas, publicación y secretos de los workflows; no ejecutar publicación/cancelación/limpieza durante la auditoría.
+- [ ] Revisar la lógica completa de `GitHubAppUpdateManager` (host permitido, SHA-256, espacio libre, URL de descarga, versión y lanzamiento del instalador) y escribir pruebas para fallos HTTP/integridad/URL si faltan.
+- [ ] Revisar la política de actualización NIGHTLY de yt-dlp y la dependencia FFmpeg sin cambiar el comportamiento hasta tener métricas y pruebas de regresión.
