@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -151,6 +152,7 @@ fun BrowserScreen(
     val shieldConfig by viewModel.shieldConfig.collectAsStateWithLifecycle()
     val searchEngine by viewModel.searchEngine.collectAsStateWithLifecycle()
     val userAgentMode by viewModel.userAgentMode.collectAsStateWithLifecycle()
+    val useInternalVideoPlayer by viewModel.browserUseInternalPlayer.collectAsStateWithLifecycle()
     val favorites by viewModel.favorites.collectAsStateWithLifecycle()
     val isFavorite by viewModel.isCurrentUrlFavorite.collectAsStateWithLifecycle()
     val isSiteAllowlisted by viewModel.isCurrentSiteAllowlisted.collectAsStateWithLifecycle()
@@ -161,6 +163,7 @@ fun BrowserScreen(
 
     val activeTab = uiState.activeTab
     val webController = viewModel.controllerForTab(activeTab.id)
+    var isBrowserSettingsVisible by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
@@ -312,6 +315,7 @@ fun BrowserScreen(
                         onEnterFullscreen = { viewModel.setFullscreen(true) },
                         onOpenTabs = { viewModel.setTabsSheetVisible(true) },
                         onOpenFavorites = { viewModel.setFavoritesSheetVisible(true) },
+                        onOpenBrowserSettings = { isBrowserSettingsVisible = true },
                         onShieldPillClick = {
                             if (hasActivePage) {
                                 viewModel.setSiteShieldSheetVisible(true)
@@ -452,6 +456,8 @@ fun BrowserScreen(
                                 isIncognito = activeTab.isIncognito,
                                 isSiteAllowlisted = isSiteAllowlisted,
                                 isVideoPlayAdsBlocked = isSiteVideoAdsBlocked,
+                                useInternalVideoPlayer = useInternalVideoPlayer,
+                                onInternalVideoPlayRequested = viewModel::openDetectedStreamInInternalPlayer,
                                 onUrlChanged = viewModel::onWebViewUrlChanged,
                                 onUserAgentChanged = viewModel::onWebViewUserAgentChanged,
                                 onTitleChanged = viewModel::onWebViewTitleChanged,
@@ -556,6 +562,93 @@ fun BrowserScreen(
             )
         }
     }
+    }
+
+    if (isBrowserSettingsVisible) {
+        ModalBottomSheet(
+            onDismissRequest = { isBrowserSettingsVisible = false },
+            containerColor = PlexohColors.SurfaceCard,
+            contentColor = PlexohColors.TextPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = "Ajustes del navegador",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = PlexohColors.ElectricCyan
+                )
+                HorizontalDivider(color = PlexohColors.BorderSubtle)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Abrir vídeos en el reproductor interno", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Cuando el Sniffer ya haya identificado el vídeo, abrirlo en el reproductor de Plexoh al pulsar Play. Los vídeos no compatibles siguen en la página.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PlexohColors.TextSecondary
+                        )
+                    }
+                    Switch(
+                        checked = useInternalVideoPlayer,
+                        onCheckedChange = viewModel::setBrowserUseInternalPlayer,
+                        modifier = Modifier.testTag("browser_internal_player_switch")
+                    )
+                }
+                HorizontalDivider(color = PlexohColors.BorderSubtle)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Buscador predeterminado", fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DefaultSearchEngine.values().forEach { engine ->
+                            FilterChip(
+                                selected = searchEngine == engine,
+                                onClick = { viewModel.selectSearchEngine(engine) },
+                                label = { Text(engine.label) },
+                                modifier = Modifier.testTag("browser_search_" + engine.name.lowercase())
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Identificación del navegador", fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        UserAgentMode.values().forEach { mode ->
+                            FilterChip(
+                                selected = userAgentMode == mode,
+                                onClick = { viewModel.setBrowserUserAgentMode(mode) },
+                                label = { Text(mode.label) },
+                                modifier = Modifier.testTag("browser_ua_" + mode.name.lowercase())
+                            )
+                        }
+                    }
+                    Text(
+                        "Cambiar User-Agent puede requerir recargar el sitio para que los cambios tengan efecto.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PlexohColors.TextSecondary
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        isBrowserSettingsVisible = false
+                        onOpenShieldSettings()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Ajustes globales del Escudo")
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
     }
 
     if (uiState.isSheetVisible) {
@@ -856,6 +949,7 @@ private fun BrowserTopBar(
     onEnterFullscreen: () -> Unit,
     onOpenTabs: () -> Unit,
     onOpenFavorites: () -> Unit,
+    onOpenBrowserSettings: () -> Unit,
     onShieldPillClick: () -> Unit
 ) {
     val urlBarContent: @Composable (Modifier) -> Unit = { barModifier ->
@@ -1040,6 +1134,21 @@ private fun BrowserTopBar(
                         color = PlexohColors.TextPrimary
                     )
                 }
+            }
+
+            IconButton(
+                onClick = onOpenBrowserSettings,
+                modifier = Modifier
+                    .size(34.dp)
+                    .plexohTvFocusable(shape = CircleShape)
+                    .testTag("browser_settings_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Ajustes del navegador",
+                    tint = PlexohColors.ElectricCyan,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
             Surface(
