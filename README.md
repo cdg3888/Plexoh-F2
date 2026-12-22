@@ -241,3 +241,14 @@ Estas son versiones declaradas en el catálogo de Gradle; no equivalen a un SBOM
 ### Política de cambios
 
 **No quitar funciones, módulos ni dependencias por iniciativa propia.** Primero inventariar, medir, agrupar y detectar solapamientos; después proponer ajustes de organización, configuración y rendimiento que mantengan las funciones existentes. Las integraciones nuevas deben ser modulares y opcionales cuando sean pesadas. Cualquier retirada futura requiere autorización explícita.
+
+
+
+### Inventario real de Git (corte: commit `678d53fb`, 2026-12-22)
+
+Se consultó el árbol recursivo de la rama y se obtuvieron **327 entradas: 209 archivos y 118 directorios**, incluidos **150 archivos Kotlin**. El árbol no está truncado. Esto es un inventario estructural real; aún no significa que cada uno de esos archivos haya sido revisado línea por línea.
+
+- Hay 7 workflows en `.github/workflows/`: `All in One.yml`, `Apk Debug Release & Test.yml`, `Cancelar y Limpiar.yml`, `Validación completa sin publicar.yml`, `android-ci Compilación y Pruebas.yml`, `merge-dependabot.yml` y `release-apk.yml`.
+- Se encontró un archivo Kotlin de **0 bytes** en `app/applet/app/src/main/java/com/cdgapp/plexoh/ui/navigation/PlexohNavigation.kt`, junto con scripts Python de edición de navegación en `app/applet/`. Debe determinarse si es una copia experimental/artefacto auxiliar o si algún proceso depende de ella. No se elimina automáticamente.
+- Existe el archivo `app/src/main/assets/default_shield_rules.txt`, además de recursos/manifiestos y configuración específica de mobile/TV; deben incluirse en las revisiones de Shield y empaquetado.
+- Los resultados de CI varían por commit. En el momento del inventario, el run #143 [Debug Test](https://github.com/cdg3888/Plexoh-F2/actions/runs/50965416006) para el commit `678d53fb` estaba **pending**; el run #142 del commit `f045d7e3` estaba cancelado. No se declara validado este cambio hasta que finalice una ejecución apropiada.
