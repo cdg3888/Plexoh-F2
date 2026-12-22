@@ -410,3 +410,32 @@ Pendientes:
 
 **Clasificación:** esquema y migraciones están implementados y existe un test de migración v1→v8. Retención, conflictos/deduplicación y consistencia Room↔archivos↔WorkManager necesitan pruebas adicionales. No se ha demostrado pérdida de datos ni corrupción reproducible.
 
+
+
+## Auditoría adicional: paginación YouTube Hub y persistencia de ajustes — 2026-12-22
+
+### Archivos revisados
+
+`ShortsViewModel.kt`, `YouTubeHubSettingsStore.kt` y `ShortsPaginationPolicyTest.kt`. Lectura estática, sin ejecución de feeds reales ni pruebas en dispositivo.
+
+### Confirmado por lectura
+
+- El ViewModel usa contadores de generación y cancela trabajos de carga anterior al cambiar categoría/búsqueda/canal; la paginación evita iniciar otra carga si `isLoadingMore` está activo y verifica categoría/canal/token antes de aplicar resultados. Son protecciones positivas contra resultados obsoletos.
+- Los tests de `ShortsPaginationPolicy` cubren cálculo de offsets, páginas de 15 elementos, límites negativos, deduplicación por ID de YouTube entre URLs equivalentes y merge de proveedor primario/fallback. No equivalen a probar toda la integración del ViewModel ni respuestas reales de proveedores.
+- En `loadNextPage()`, la deduplicación aplicada al agregar la página compara `sourceUrl` exacta contra las URLs ya presentes. URLs diferentes del mismo vídeo (por ejemplo, `/shorts/ID`, `watch?v=ID` o `youtu.be/ID`) podrían entrar duplicadas entre páginas si el proveedor cambia la forma de URL; existe una política canónica en otro nivel, pero no se usa en esta concatenación concreta.
+- La paginación conserva `page.nextPageToken` sin una comprobación visible en ese bloque de que el token nuevo sea distinto del consumido. Si un proveedor devuelve repetidamente el mismo token, puede repetirse el intento al volver a alcanzar el umbral de carga. No se ha reproducido; añadir test con token repetido/página vacía y una protección contra ciclos.
+- Si una página falla, se presenta un mensaje y el token anterior permanece disponible para permitir reintento. Verificar que el usuario puede volver a dispararlo de forma accesible y que un error no deja el indicador de carga atascado.
+- Los ajustes de YouTube Hub guardan canales seguidos y sugerencias personalizadas como JSON dentro de DataStore; las listas tienen límites de 40 canales y 20 sugerencias al modificarse. Si el JSON guardado está malformado, los decodificadores retornan lista vacía; una modificación posterior puede sobrescribir el valor corrupto con una lista nueva sin una recuperación explícita. Añadir pruebas de corrupción y decidir si se registra diagnóstico o se conserva una copia recuperable.
+- La lectura de ajustes en el ViewModel registra error con `catch`, actualiza el mensaje de UI, pero un Flow que falla y termina puede no emitir ajustes iniciales; revisar recuperación/recolección y asegurar que el hub no queda indefinidamente en estado inicial si DataStore lanza una excepción real.
+
+### Pendientes
+
+1. Aplicar deduplicación por ID/clave canónica también al fusionar páginas del ViewModel, preservando la primera aparición y sus metadatos, y añadir test de páginas con URLs equivalentes.
+2. Probar tokens nulos, repetidos, ciclos A→B→A, página vacía con token nuevo, página vacía con token igual, error de red, reintento y cambio de categoría durante la petición.
+3. Test de carrera: cargar página A y cambiar rápido a B; asegurar que A no modifica elementos/token ni dispara precarga en B.
+4. Probar feed real de canal, Shorts, búsqueda y fallback de proveedores, incluyendo respuestas parciales, enlaces duplicados y tokens caducados.
+5. Añadir tests de JSON DataStore corrupto para canales/sugerencias y estrategia de diagnóstico/recuperación que no borre silenciosamente preferencias válidas.
+6. Verificar el estado UI tras excepción de DataStore, incluido `settingsLoaded`, carga inicial, preferencias por defecto y recuperación tras reiniciar.
+7. Validar en dispositivo sesiones largas, memoria de listas/resoluciones, scroll al cargar páginas, cambios de pestaña y conexión inestable.
+
+**Clasificación:** existen guardas de concurrencia y tests unitarios útiles de política de paginación; la integración con proveedores, tokens repetidos, deduplicación entre páginas y recuperación de preferencias requieren cobertura adicional. No se declara un fallo reproducido.
