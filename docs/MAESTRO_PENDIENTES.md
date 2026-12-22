@@ -456,3 +456,82 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Probar el toque corto, la pulsación prolongada, arrastrar/soltar, navegación accesible y restablecimiento del diseño.
 - [ ] No marcar esta tarea como terminada hasta comprobar el comportamiento en el código y validar la persistencia en un dispositivo.
 
+
+
+---
+
+## Auditoría integral del proyecto y organización de funciones — 2026-12-22
+
+**Alcance:** auditoría completa de estructura, archivos, funciones, dependencias, estados de funcionamiento y pruebas; actualizar este Maestro y el README con evidencias. Esta tarea documental no modifica ni elimina funcionalidades de la app.
+
+### Reglas no negociables
+- [x] Registrar explícitamente la instrucción del usuario: **no quitar nada; ajustar, organizar y mejorar manteniendo las funciones existentes**.
+- [ ] No eliminar ni sustituir NewPipeExtractor, yt-dlp, FFmpeg, LibVLC, Media3, módulos, pantallas ni dependencias solo para simplificar.
+- [ ] Antes de cualquier refactor, crear inventario de usos directos/indirectos y mapa de dependencias; explicar riesgo, beneficio y pruebas de regresión.
+- [ ] Mantenerse en `Remejoras-Cambios`; no modificar `main`, no crear ramas nuevas, no publicar Release ni fusionar PR sin autorización explícita.
+- [ ] Separar claramente estados: **implementado en código**, **compila**, **tests pasan**, **probado en dispositivo**, **parcial/defectuoso**, **propuesto/no implementado**. No marcar una función “funciona” solo porque exista en README.
+
+### Inventario de estructura, módulos y archivos
+- [ ] Generar inventario exacto desde el árbol Git de `Remejoras-Cambios`: rutas, cantidad y tipos de archivos, recursos, assets, modelos, manifests, scripts, workflows y documentación. No usar un esquema aproximado como si fuera listado completo.
+- [ ] Para cada archivo Kotlin, registrar paquete, clases/objetos/interfaces, funciones públicas relevantes, dependencias que usa, llamadas entrantes/salientes, estado de pruebas y pantallas/servicios que lo invocan.
+- [ ] Auditar `:app` y `:karaoke-studio` por separado, incluidos source sets, variantes, recursos, manifests, reglas ProGuard/R8 y configuración de ABI.
+- [ ] Dibujar el flujo de arranque: `PlexohApplication` → DI/Hilt → `MainActivity` → navegación → pantallas/ViewModels → casos de uso/repositorios → motores/DB/workers.
+- [ ] Crear mapa de flujos de datos para navegador, extracción, descargas, reproducción, biblioteca, sniffer, recorte, cast/DLNA, escudo, actualización y karaoke.
+- [ ] Identificar código duplicado, clases huérfanas, funciones sin llamadas, rutas de fallback, banderas obsoletas, TODO/FIXME y errores silenciosos; no borrar nada sin autorización.
+
+### Auditoría de Gradle, versiones y dependencias
+- [ ] Documentar `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`, archivos Gradle de cada módulo, wrapper y configuración de compilación.
+- [ ] Confirmar versiones declaradas y resueltas, dependencias directas/transitivas, uso efectivo por módulo, posibles duplicados, tamaño añadido al APK, bibliotecas nativas/ABI, licencias y mantenimiento.
+- [ ] Revisar compatibilidad entre AGP 8.7.2, Kotlin 2.0.21, KSP, Java 17, compileSdk/targetSdk 35, minSdk 24, Compose, Media3, ONNX Runtime, LibVLC, yt-dlp/FFmpeg y sabores Mobile/TV. No cambiar versiones en bloque.
+- [ ] Generar un SBOM/inventario de dependencias y matriz de licencias. Distinguir licencia del código fuente, dependencias nativas, codecs, modelos y pesos.
+- [ ] Investigar CVE y actualizaciones recomendadas sin aplicarlas automáticamente; priorizar correcciones compatibles y de bajo riesgo.
+- [ ] Medir impacto de LibVLC, FFmpeg y ONNX en tamaño APK, memoria, arranque y distribución por ABI. No eliminar bibliotecas por tamaño: primero explorar empaquetado, carga bajo demanda y configuración por variante manteniendo las funciones.
+- [ ] Auditar configuración de memoria/concurrencia Gradle en la máquina de desarrollo de recursos limitados y en CI; evitar elevar heap o concurrencia sin medición.
+
+### Auditoría de funcionamiento por área
+- [ ] **Inicio/UI:** inicio en frío/caliente, navegación inferior, estado vacío, errores, tema, accesibilidad, orientación y persistencia.
+- [ ] **Navegador:** navegación, pestañas, incógnito, cookies, UA móvil/escritorio, descargas, apertura de enlaces, formularios, historial y restauración de estado.
+- [ ] **Plexoh Shield:** interruptores/categorías, listas locales/remotas, actualizaciones, DoH, caché, excepciones, falsos positivos y efecto en consumo de red.
+- [ ] **YouTube Hub / Shorts:** extracción, reproducción, scroll/gestos, historial, canales, recomendaciones/relacionados, errores de yt-dlp/NewPipe, dependencias de red y comportamiento cuando un motor falla.
+- [ ] **Music Hub:** archivos locales, cola, metadatos/portadas, formatos FLAC/WAV/MP3, ecualizador, temporizador, controles multimedia y reproducción en segundo plano.
+- [ ] **Motores de extracción:** selector AUTO/NewPipe/yt-dlp, actualización de componentes, compatibilidad de URLs, subtítulos, metadatos y fallback real; nunca afirmar que una opción funciona sin trazar su ruta de ejecución.
+- [ ] **TurboHttpDownloader:** rangos, tamaños >2 GiB, ventanas/metadata, reanudación, respuestas parciales, integridad, cancelación, excepciones, OOM, temporales y límites de concurrencia.
+- [ ] **Media Sniffer:** detección de recursos, HLS/M3U8, DASH/MPD, MP4 y audio; diferenciar manifiestos, segmentos y archivos completos; revisar falsos positivos, estimación de calidad y exportación.
+- [ ] **Reproductores:** estrategia Media3/LibVLC, compatibilidad por códec, fallback, caché, audio focus, PiP, rotación, controles externos, pantalla apagada, sincronía y TV.
+- [ ] **Biblioteca/Room:** entidades/DAOs, migraciones y esquema real, escaneo, URI/permisos, duplicados, borrados, miniaturas, respaldo/restauración JSON y coherencia de metadatos.
+- [ ] **Recorte y edición actual:** localizar cada punto de entrada y el motor real usado; comprobar precisión de corte, audio, sincronía, orientación, salida, limpieza de temporales y actualización de biblioteca. FFmpeg se conserva para sus usos actuales.
+- [ ] **Cast/DLNA:** permisos, descubrimiento, servidor local, proxy de cabeceras, seguridad, compatibilidad de TVs y pruebas reales.
+- [ ] **Estudio Karaoke/ONNX:** selección de modelos, perfiles y parámetros, descarga/verificación de pesos, preprocesado, STFT/ONNX/ISTFT, chunks/overlap, cancelación, OOM, artefactos, continuidad, exportación y mediciones en móvil. Preservar calidad y no sustituir IA por filtros/fallbacks falsos.
+- [ ] **Actualizador/diagnósticos:** destino del repositorio configurable, integridad de APK, firma, permisos de instalación, logs sensibles, retención y exportación de informes.
+- [ ] **Seguridad/permisos:** revisar `usesCleartextTraffic=true`, `largeHeap=true`, `REQUEST_INSTALL_PACKAGES`, permisos de red/localización/Wi-Fi, servicios exportados, providers y manejo de URI. Documentar y probar antes de cambiar.
+- [ ] **Mobile vs TV:** verificar D-Pad/foco, navegación con mando, layouts horizontales/verticales, tamaños táctiles y accesibilidad sin romper la versión móvil.
+
+### Estado de pruebas y CI
+- [ ] Enumerar workflows reales en `.github/workflows/`, triggers, condiciones, matrices, artefactos, secretos, firma, limpieza y posibles acciones de publicación/cancelación.
+- [ ] Verificar el HEAD actual y la rama de cada ejecución; el historial de ejecuciones antiguas no valida commits posteriores.
+- [ ] Ejecutar/consultar la matriz que corresponda: compilación Debug Mobile, Debug TV, tests JVM, Robolectric, Lint, Detekt, ktlint, análisis de dependencias y APK Debug arm64-v8a.
+- [ ] Validar Release y firma por separado cuando se autorice y estén disponibles los secretos; Debug verde no equivale a Release validado.
+- [ ] Añadir pruebas específicas para rutas críticas que hoy carezcan de cobertura; registrar fallos de infraestructura por separado de fallos reales de aserciones.
+- [ ] Prueba física de aceptación: teléfono Android 10 ARM64 del usuario y dispositivo Android TV disponible. Registrar modelo/ABI, versión, tamaño de entrada, tiempo, memoria, salida y resultado visible; no declarar validación visual desde CI.
+- [ ] Adjuntar evidencia de cada resultado (run/commit/log/test/dispositivo) y fecha; mantener abiertos los casos sin evidencia.
+
+### Nuevas funciones y organización solicitadas (NO implementadas todavía)
+- [ ] **Suite de audio:** agrupar herramientas de separación vocal/instrumental, modelos seleccionables, limpieza/restauración, conversión, recorte, mezcla y exportación. Los modelos pesados se descargan bajo demanda y nunca se ejecutan simultáneamente por defecto en dispositivos con RAM limitada.
+- [ ] **Selector de modelos de karaoke:** mostrar nombre/versión, licencia, tamaño, requisitos, calidad/rendimiento conocidos, formatos, integridad y ubicación del modelo; separar selección de UI, perfil de parámetros y motor real usado.
+- [ ] **Suite de vídeo:** recorte y unión de clips, compresión por objetivo de tamaño/calidad/resolución/bitrate, conversión, perfiles, extracción/reemplazo/sincronización de audio y procesamiento por lotes. Evaluar primero Media3 Transformer/MediaCodec nativo sin quitar FFmpeg ni sus usos actuales.
+- [ ] **Herramientas IA de vídeo:** investigar upscale, denoise, restauración e interpolación solo tras verificar licencias de código y pesos, compatibilidad Android, consumo de RAM/almacenamiento y rendimiento real.
+- [ ] **Catálogo modular:** mostrar fuente, licencia, versión, tamaño, espacio libre requerido, RAM estimada, ABI, formatos, checksum, instalación/actualización/pausa/desactivación/desinstalación y errores. Descargar pesos como datos verificados; no ejecutar código arbitrario remoto.
+- [ ] **Cola unificada:** progreso, tiempo transcurrido y estimación restante solo cuando sea calculable, pausa/cancelación/reintento, historial, resultados y límites de trabajos simultáneos.
+- [ ] **Temas visuales:** ampliar paletas y combinaciones, vista previa, persistencia, contraste y soporte móvil/TV; conservar el tema actual.
+- [ ] **Inicio personalizable:** pulsación prolongada para reordenar YouTube Hub, Music Hub y otras tarjetas; modo explícito “Personalizar Inicio”; seleccionar y ordenar herramientas favoritas; ocultar solo de Inicio, nunca borrar/desactivar; guardar preferencias y permitir restablecer únicamente el diseño.
+- [ ] **Organización sin pérdida:** clasificar las herramientas existentes por categorías/centros y accesos rápidos sin mover o eliminar sus implementaciones antes de confirmar las dependencias entre ellas.
+- [ ] **Criterio open source:** para nuevas IA/servicios, verificar código, modelos/pesos, dependencias y codecs por separado. No integrar servicios propietarios ni confundir “gratis” con “código abierto”.
+
+### Documentación y entregables de la auditoría
+- [x] Añadir al README un resumen de módulos, stack declarado, requisitos y mapa arquitectónico orientativo.
+- [x] Añadir al README una matriz que diferencia áreas implementadas/declaradas de las validaciones todavía necesarias.
+- [x] Documentar nuevas funciones de audio, vídeo, catálogo modular, cola y personalización de Inicio como propuestas, no como funciones ya terminadas.
+- [ ] Completar inventario exhaustivo archivo por archivo con la rama y commit auditados.
+- [ ] Sustituir afirmaciones generales de “funciona” por estado respaldado por pruebas, enlazando CI y casos físicos.
+- [ ] Revisar que README, Maestro, Gradle, manifiestos y workflows no se contradigan; indicar fecha y commit de auditoría.
+- [ ] Entregar resumen final con: estructura real, funciones verificadas, defectos confirmados, funciones parciales, dependencias/licencias/riesgos, resultados CI/dispositivo y orden recomendado de próximos pasos.
