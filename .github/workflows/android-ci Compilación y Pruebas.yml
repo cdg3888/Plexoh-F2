@@ -24,10 +24,10 @@ on:
         description: "Publicar GitHub Release (si el .jks esta configurado)"
         required: false
         type: boolean
-        default: true
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -369,8 +369,10 @@ jobs:
   build-release:
     name: Compilar APK Release
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    if: inputs.tarea == 'apk-release' || inputs.tarea == 'todo-completo' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[validate-release]'))
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    if: github.event_name == 'workflow_dispatch' && (inputs.tarea == 'apk-release' || inputs.tarea == 'todo-completo')
     steps:
       - name: Descargar codigo
         uses: actions/checkout@v4
@@ -406,17 +408,37 @@ jobs:
             exit 1
           fi
 
-      - name: Compilar APKs Release firmados (Mobile y TV)
+      - name: Compilar APK Release Mobile
         if: steps.signing.outputs.ready == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
-          ./gradlew assembleMobileRelease assembleTvRelease
+          ./gradlew assembleMobileRelease
+          --no-daemon
           --warning-mode all
           --no-configuration-cache
-          --max-workers=2
+          --max-workers=1
+          --stacktrace
+          "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+
+      - name: Liberar memoria de Gradle entre variantes
+        if: steps.signing.outputs.ready == 'true'
+        run: ./gradlew --stop || true
+
+      - name: Compilar APK Release TV
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: >-
+          ./gradlew assembleTvRelease
+          --no-daemon
+          --warning-mode all
+          --no-configuration-cache
+          --max-workers=1
           --stacktrace
           "-PplexohVersionName=${{ steps.signing.outputs.version }}"
 
