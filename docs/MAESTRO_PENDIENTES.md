@@ -703,3 +703,37 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - **CI aprobada para el HEAD vigente:** no confirmada; las ejecuciones previas fueron canceladas o estaban en cola.
 - **Validación en dispositivo en esta etapa:** no realizada.
 - **Clasificación:** implementaciones sustanciales con cobertura parcial; faltan pruebas end-to-end y de redes adversas.
+
+## Auditoría funcional de reproducción y sesiones multimedia — 2026-12-22
+
+**Alcance de esta pasada:** lectura estática de `SmartPlayerStrategy.kt`, `PlexohPlaybackService.kt`, `MusicPlaybackController.kt`, `YouTubeHubPlaybackManager.kt`, `LocalStreamHeaderProxy.kt`, `PlaybackCoordinationBus.kt`, `SmartPlayerStrategyTest.kt`, `app/build.gradle.kts` y el bloque de servicios del Manifest. No se ejecutó la app ni CI en esta pasada.
+
+### Confirmado en el código
+
+- [x] Hay un servicio Media3 `PlexohPlaybackService` con `MediaSession`, notificación de reproducción, audio focus/gestión de auriculares desconectados, caché, track selector de audio y conexión con `PlexohAudioEffectsManager`.
+- [x] `MusicPlaybackController` conecta un `MediaController` al servicio; modela cola, reproducción anterior/siguiente, shuffle/repeat, actualización periódica de posición y un único reintento de resolución ante HTTP 403 para la pista actual.
+- [x] `YouTubeHubPlaybackManager` usa Media3/ExoPlayer, `DefaultPreloadManager`, caché dinámica, headers por URL, subtítulos, selección/fallback AVC, recuperación acotada ante algunos errores de codec/superficie/red/403 y un método explícito `release()` que libera reproductor y preloader.
+- [x] `PlaybackCoordinationBus` coordina la pausa cruzada entre música y YouTube, los controles de transporte y el cierre de sesión YouTube mediante registro de callbacks.
+- [x] `LocalStreamHeaderProxy` usa loopback por defecto; el modo LAN Cast enlaza a `0.0.0.0`, exige token, restringe el acceso a URLs registradas y limita el conjunto de headers reenviables en modo LAN. Tiene límites para el mapa de URLs y cierre del socket/ejecutor.
+- [x] El Manifest declara ambos servicios de reproducción como `mediaPlayback` y expone el filtro Media3 `MediaSessionService`. La exposición parece intencional para controladores multimedia externos; debe probarse y no se marca como vulnerabilidad confirmada.
+
+### Riesgos y tareas pendientes — no son bugs confirmados
+
+- [ ] **Matriz de protocolos:** `SmartPlayerStrategy` clasifica `rtmp://` y `rtsp://` como Media3 en AUTO, pero las dependencias declaradas en `app/build.gradle.kts` muestran ExoPlayer base/HLS/UI/Session/Datasource/Transformer, sin un módulo RTMP explícito. Confirmar RTMP y RTSP reales en el dispositivo; si RTMP no está soportado por la configuración final, dirigirlo al motor compatible o mostrar un error claro sin eliminar capacidades.
+- [ ] **DASH:** AUTO dirige `.mpd`/etiqueta DASH a LibVLC y hay test unitario para esa regla. Validar reproducción real con URLs DASH con token, audio/vídeo separados, redirects y códecs; comparar con Media3 antes de modificar la regla.
+- [ ] **Propiedad del ciclo de vida:** comprobar todos los sitios que invocan `YouTubeHubPlaybackManager.release()`, cómo se conserva/recrea el reproductor al navegar, y que el preloader no quede vivo o se libere mientras todavía lo usa una pantalla. Verificar cierre de jobs, listeners, service y superficie de vídeo.
+- [ ] **Servicio en segundo plano:** comprobar permisos y restricciones de Android 10+ y versiones recientes, transición foreground/background, detener servicio al desactivar reproducción de fondo, y que la reproducción continúe o se detenga según la preferencia sin perder la sesión inesperadamente.
+- [ ] **Coordinación:** pruebas de carrera entre iniciar música/YouTube/cast, callbacks registrados y cierre de sesión; verificar que callbacks antiguos no sigan actuando tras destruir controladores.
+- [ ] **Errores y reintentos:** comprobar que 403, timeout y errores de codec no creen bucles, que cancelaciones no se conviertan en error visible, que no se repita una pista obsoleta tras cambiar de vídeo y que la posición reanudada sea válida.
+- [ ] **Proxy HLS/LAN:** probar playlists anidadas, URI de claves/subtítulos, rangos HTTP, redirects entre orígenes, expiración de token, clientes de la LAN y cierre mientras hay solicitudes activas. Verificar que no se expongan cookies/Authorization a otro origen por redirects y que URLs/header-map se limpien al terminar.
+- [ ] **Cobertura de pruebas:** los tests inspeccionados para `SmartPlayerStrategy` comprueban rutas AUTO/preferencia, fallback por ID, DASH, HTTP/HLS/RTMP/RTSP y rutas locales; no demuestran reproducción end-to-end ni compatibilidad de códecs. Añadir pruebas instrumentadas o un checklist de dispositivo con MP4 local, HLS, DASH, RTSP/RTMP, rotación, pantalla apagada, auriculares, llamadas/interrupciones y cast.
+- [ ] **Rendimiento en dispositivos modestos:** medir memoria, tiempo al primer frame, buffering y consumo con preloading activado/desactivado; confirmar que el buffer de YouTube y la precarga no disparen presión de memoria en teléfonos con RAM limitada.
+
+### Estado de esta auditoría
+
+- **Implementación estática presente:** sí.
+- **Pruebas unitarias de selección de motor inspeccionadas:** sí.
+- **Pruebas reales de reproducción/codec/servicio en dispositivo en esta pasada:** no realizadas.
+- **CI verde para el HEAD vigente:** no confirmado en esta pasada.
+- **Clasificación:** subsistema implementado con controles de recuperación y cobertura parcial; requiere pruebas de integración y ciclo de vida.
+
