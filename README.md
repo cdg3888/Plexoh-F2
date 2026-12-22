@@ -356,3 +356,7 @@ El actualizador valida HTTPS, host, versión y estructura APK, y verifica SHA-25
 
 ### Auditoría de cola de captura y herramientas multimedia (2026-12-22)
 Se identificó un riesgo prioritario en Smart Batch: el ViewModel elimina todos los enlaces pendientes tras llamar al encolado, sin usar el conteo retornado para determinar cuáles se aceptaron. Si el resultado es parcial o cero, podría perderse de la vista un enlace no encolado. Está documentado como hallazgo por flujo estático y necesita un test específico; el código aún no se cambió. También quedan pruebas de recorte FFmpeg/Media3, protección del original, cancelación, limpieza de caché con reproducción activa y estimaciones HLS/DASH. Ver [Auditoría.md](Auditor%C3%ADa.md) y [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
+
+
+### Auditoría de ciclo de vida, audio y TV (2026-12-22)
+La aplicación inicia una precarga asíncrona de YouTube Hub que puede resolver y precachear un stream antes de que el usuario abra esa sección; debe medirse su impacto en datos, CPU y RAM. También faltan pruebas de PiP por versión Android, coordinación entre reproductores, persistencia del ecualizador, compatibilidad efectiva de protocolos por motor, liberación del reproductor de vista previa del recortador y navegación D-pad completa en TV. El código estático confirma la lógica base, no el funcionamiento de todos esos escenarios. Ver [Auditoría.md](Auditor%C3%ADa.md) y [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
