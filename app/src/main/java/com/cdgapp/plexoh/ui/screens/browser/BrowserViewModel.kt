@@ -282,6 +282,10 @@ class BrowserViewModel @Inject constructor(
         preferences.setSearchEngine(engine)
     }
 
+    fun setBrowserUserAgentMode(mode: UserAgentMode) {
+        preferences.setUserAgentMode(mode)
+    }
+
     fun navigateTo(rawInput: String) {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) return
