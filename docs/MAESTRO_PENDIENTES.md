@@ -570,3 +570,26 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - [ ] Auditar a fondo permisos, condiciones exactas, ramas objetivo, cancelación, eliminación de ramas, publicación y secretos de los workflows; no ejecutar publicación/cancelación/limpieza durante la auditoría.
 - [ ] Revisar la lógica completa de `GitHubAppUpdateManager` (host permitido, SHA-256, espacio libre, URL de descarga, versión y lanzamiento del instalador) y escribir pruebas para fallos HTTP/integridad/URL si faltan.
 - [ ] Revisar la política de actualización NIGHTLY de yt-dlp y la dependencia FFmpeg sin cambiar el comportamiento hasta tener métricas y pruebas de regresión.
+
+
+### Auditoría técnica ampliada: configuración, seguridad y funciones
+- [x] Confirmar módulos Gradle: `:app` y `:karaoke-studio`.
+- [x] Registrar configuración observada: AGP 8.7.2, Kotlin 2.0.21, JVM 17, compileSdk/targetSdk 35, minSdk 24, flavors mobile/tv y splits ABI sin APK universal por defecto.
+- [x] Detectar que Release lint no bloquea (`checkReleaseBuilds=false`) y Detekt/ktlint permiten fallos (`ignoreFailures=true`). Pendiente decidir cómo reforzar CI sin romper el desarrollo.
+- [x] Registrar la configuración de memoria: Gradle Xmx 2560 MiB, Kotlin daemon Xmx 1280 MiB y dos workers; probar en el PC limitado antes de cambiar.
+- [ ] Revisar permiso por permiso del Manifest, cada componente `exported`, intent filters, FileProvider y necesidad de `usesCleartextTraffic=true`; mantener funciones y justificar excepciones.
+- [ ] Verificar dependencias directas/transitivas, tamaño por ABI, licencias de código y binarios nativos (LibVLC, FFmpeg/yt-dlp, Media3, Cast y ONNX Runtime); no retirar dependencias como solución automática.
+- [x] Confirmar que el actualizador de APK restringe URL a HTTPS/hosts permitidos y verifica SHA-256 cuando el digest está disponible.
+- [ ] Valorar publicar checksum SHA-256 en cada Release y exigirlo al actualizar; diseñar compatibilidad con releases existentes antes de cambiar la política.
+- [x] Confirmar que yt-dlp usa canal NIGHTLY y que el inicializador puede programar actualización en segundo plano según las preferencias.
+- [ ] Medir tiempos de inicio de yt-dlp/FFmpeg, actualizaciones y extracción por separado; evaluar canal estable/opción manual sin quitar el mecanismo actual.
+- [x] Confirmar que el recortador tiene fallback de motor y utiliza Media3 Transformer además de FFmpeg.
+- [ ] Añadir/ejecutar pruebas de recorte para cancelación, limpieza temporal, audio/vídeo, codecs y validación del archivo de salida.
+- [x] Confirmar que la pantalla principal ya ofrece selector rápido de tema, favoritos de sitios y acordeón de herramientas; ViewModel persiste acento y fijado de sitios.
+- [ ] Implementar cuando corresponda reordenamiento por pulsación prolongada/arrastre de YouTube Hub y Music Hub, persistencia del orden y selección de herramientas favoritas, sin retirar accesos actuales.
+- [x] Confirmar que karaoke valida forma/dimensiones de modelo ONNX y sigue usando FfmpegBridge para preparación/exportación/vídeo.
+- [ ] Mantener FFmpeg globalmente. Aislar y planificar migración nativa solo de las operaciones karaoke que el usuario desee sustituir; comparar resultados y no eliminar puentes hasta superar regresión.
+- [x] Inventariar la presencia de tests para Cast/proxy, descargas, Shorts, Room, playback, biblioteca, escudo, sniffer, URLs, worker/actualizador y karaoke.
+- [ ] Obtener y registrar resultados reales del CI para el commit actual y ejecutar pruebas faltantes; “hay test” no significa “test aprobado”.
+- [ ] Completar recorrido archivo por archivo y matriz de cada función: operativa verificada / parcialmente implementada / fallo reproducido / no verificada / nueva pendiente.
+- [ ] Completar auditoría de workflows, ramas, permisos mínimos, publicación, limpieza/cancelación y manejo de secretos. No ejecutar publicación ni limpieza destructiva durante la auditoría.
