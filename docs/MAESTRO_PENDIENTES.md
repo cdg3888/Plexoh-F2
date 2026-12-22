@@ -1854,3 +1854,16 @@ Estas cuatro líneas proceden del apartado “Roadmap y Mejoras Futuras Recomend
 - [ ] Anotar tareas Gradle ejecutadas, variante, resultado y enlace al workflow/artefacto. No marcar una categoría como aprobada si el workflow no la ejecutó.
 - [ ] Implementar en cambios pequeños, preservar versiones/dependencias existentes cuando sean compatibles y no tocar `main`, crear ramas ni publicar releases sin autorización.
 
+## K. Diagnóstico de Release fallido — ejecución 51047449372
+
+- Ejecución inspeccionada: [Publish Android release #28](https://github.com/cdg3888/Plexoh-F2/actions/runs/51047449372), job `157610727844`.
+- Resultado observado: fallaron las pruebas previas a Release; no se compilaron APK firmados, no se verificaron assets ni se publicó Release.
+- Los reportes adjuntos indican 6 fallos en Mobile Debug y los mismos 6 en TV Debug, dentro de `KaraokeStudioWorkerAndSchedulerTest`; cada suite reportó 55 pruebas completadas.
+- Diagnóstico exacto del XML: los seis casos agotaron el timeout esperando estados RUNNING/SUCCEEDED/FAILED/CANCELLED, mientras el último estado observado seguía siendo `ENQUEUED`. No es un fallo de aserciones de negocio: el trabajo de WorkManager no avanzó en el entorno de prueba.
+- Se añadió en el commit `f3603d00cdf2c53975e4165c1c180ac047a0853a` un intento de hacer determinista el helper de espera de Robolectric usando `WorkManagerTestInitHelper.getTestDriver` para liberar condiciones y retrasos. **Pendiente de ejecutar CI**; no asumir que lo corrige hasta que el workflow lo confirme.
+- Importante: el run muestra la rama `Remejoras-Cambios`, pero el workflow `.github/workflows/release-apk.yml` contiene `actions/checkout` con `ref: main`. Por tanto, la ejecución comprobó el código de `main`, no necesariamente el HEAD de la rama seleccionada. Ese workflow es de publicación y debe reservarse para la versión que se pretende publicar; validar cambios de la rama con el workflow de Debug Test.
+- [ ] Revisar el nuevo resultado CI y, si continúa `ENQUEUED`, inspeccionar configuración del TestScheduler/TaskExecutor y reportes completos antes de alterar lógica de producción.
+- [ ] No desactivar ni debilitar pruebas para conseguir un Release verde.
+- [ ] Tras estabilizar la suite actual, ampliar unitarias/Robolectric en lotes pequeños: Smart Batch (completo/parcial/cero/duplicados/cancelación), descargas HTTP (rangos/tamaño/reanudación), Room (migraciones con datos), scheduler y limpieza de temporales.
+- [ ] Mantener Compose UI instrumentadas, accesibilidad y validación TV como categorías separadas; no declarar cubiertas por JVM/Robolectric.
+
