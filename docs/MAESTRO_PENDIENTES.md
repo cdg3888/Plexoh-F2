@@ -972,3 +972,16 @@ Detalle en [Auditoría.md](../Auditor%C3%ADa.md). Riesgos pendientes de validaci
 - [ ] Evaluar pinning de GitHub Actions a SHA completo, permisos mínimos, SBOM/licencias de dependencias y licencias de pesos IA.
 
 Detalle técnico y clasificación en [Auditoría.md](../Auditor%C3%ADa.md). La inspección fue estática; no se ha reproducido explotación ni se declara CI verde.
+
+
+## Auditoría adicional: actualizador, URLs, caché y letras — 2026-12-22
+
+- [ ] Actualizador: `SUPPORTED_ABIS` declara solo `arm64-v8a`, mientras Gradle genera splits de 4 ABI en configuración normal. Alinear selección de APK con arquitectura real y probar cada flavor/ABI.
+- [ ] El SHA-256 de la APK se verifica solo si GitHub proporciona `digest`; definir política segura cuando falta y añadir límite de bytes descargados/comprobación del tamaño final.
+- [ ] Probar actualización completa: checksum malo/ausente, APK truncada, espacio insuficiente, cancelación, redirects, firma y actualización sobre instalación existente.
+- [ ] Probar que el fallback de GitHub API 403/429 solo ofrece abrir la página de Releases y no trata un enlace HTML como APK.
+- [ ] Ampliar tests de `SocialUrlNormalizer`: URL con credenciales, IDN/punycode, puertos, escapes, parámetros repetidos y redirect cross-domain. La normalización no sustituye validación por operación.
+- [ ] Auditar caché/proxy de reproducción: límites/eviction, cierre de sockets, redacción de tokens, filtrado de Cookie/Authorization por origen y HLS complejo (keys, URLs relativas, variantes, redirects, rangos, cancelación).
+- [ ] Letras LRCLIB: probar LRC con múltiples timestamps, centésimas/milésimas, metadata, tiempos fuera de duración, respuesta vacía/grande/lenta y carrera al cambiar de canción; diferenciar fallo de red de “sin letra” si la UI lo necesita.
+
+Detalle en [Auditoría.md](../Auditor%C3%ADa.md). La revisión fue estática; no se validó un update real en dispositivo.
