@@ -405,7 +405,12 @@ class CaptureQueueRepository @Inject constructor(
                 itemTitles = titlesMap,
                 itemThumbnails = thumbsMap
             )
-            capturedLinkDao.updateStatusForIds(snapshot.map { it.id }, "QUEUED")
+            // A count-only result cannot identify which URLs were accepted. Mark all source
+            // rows as queued only when the whole snapshot was accepted; on partial results keep
+            // the capture rows visible for review instead of silently losing unconfirmed links.
+            if (result.newQueuedCount == snapshot.size) {
+                capturedLinkDao.updateStatusForIds(snapshot.map { it.id }, "QUEUED")
+            }
             result.newQueuedCount
         }
     }
