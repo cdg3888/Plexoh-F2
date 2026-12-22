@@ -285,3 +285,16 @@ Se consultó el árbol recursivo de la rama y se obtuvieron **327 entradas: 209 
 - **Pantalla principal:** `HomeScreen.kt` usa `combinedClickable`, muestra YouTube Hub, Music Hub, favoritos y acordeón de herramientas; `HomeViewModel` persiste tema/acento y favoritos de sitios. En el código inspeccionado no se ha confirmado un sistema de arrastrar y reordenar las tarjetas de Hub ni de fijar herramientas arbitrarias como favoritos de ejecución. La personalización solicitada sigue pendiente.
 - **Tests existentes:** el árbol contiene tests unitarios para Cast/proxy, descarga, paginación Shorts, migración Room, estrategia de reproducción, escaneo de biblioteca, filtros de escudo, sniffer, normalización URL, concurrencia/actualizador, thumbnails y karaoke. La presencia de tests no acredita que estén pasando en el commit actual; consultar resultado de CI.
 - **Limitación de esta fase:** es una inspección estática de configuración y archivos principales. Aún falta recorrer todos los archivos fuente, mapear llamadas por función, contrastar licencias de dependencias/modelos y ejecutar la matriz de pruebas; los elementos no probados se deben marcar como “por verificar”, no como operativos.
+
+
+---
+
+## Estado de auditoría técnica (2026-12-22)
+
+La descripción de funciones de este README es un mapa de arquitectura y no implica que cada ruta haya sido validada en un dispositivo. La auditoría exhaustiva está en curso en [`docs/MAESTRO_PENDIENTES.md`](docs/MAESTRO_PENDIENTES.md), donde se separan funciones declaradas, evidencia de CI, pruebas pendientes y nuevas propuestas.
+
+- **Conservación funcional:** la estrategia es organizar, ajustar y mejorar el proyecto existente. No se eliminan motores o dependencias de forma preventiva.
+- **Validación CI:** Debug Test #143 (commit `678d53fb7ac04c46def8726daa6293beb91474e7`) figura como cancelado; no debe presentarse como compilación o pruebas aprobadas.
+- **Seguridad y compatibilidad:** siguen pendientes la revisión contextual de permisos/componentes exportados, tráfico HTTP claro, uso de heap ampliado y dependencias nativas/licencias.
+- **Funciones nuevas propuestas, no declaradas como terminadas:** personalización de Inicio con pulsación prolongada y reordenamiento persistente de tarjetas; herramientas favoritas configurables; más temas; suite modular de audio/vídeo; selección de modelos de IA de código abierto verificados; módulos pesados descargables bajo demanda.
+- **Compatibilidad multimedia:** conservar FFmpeg para sus usos existentes. Cualquier migración nativa debe limitarse a las operaciones expresamente seleccionadas, comparar resultados y superar regresión antes de cambiar el flujo por defecto.
