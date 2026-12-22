@@ -379,3 +379,34 @@ Pendientes:
 
 **Estado:** lógica de recuperación y pruebas de worker/UI más maduras que lo que acredita una simple inspección estática; faltan pruebas de ciclo de vida real, concurrencia y hardware.
 
+
+
+## Auditoría adicional: persistencia Room, migraciones y DAOs — 2026-12-22
+
+### Alcance revisado
+
+**Archivos:** `PlexohDatabase.kt`, `Entities.kt`, `Daos.kt`, `HeaderJsonCodec.kt`, `DatabaseModule.kt` y `PlexohDatabaseMigrationTest.kt`. Inspección estática; no se ejecutó el conjunto de pruebas durante esta pasada.
+
+### Confirmado por lectura
+
+- Room está en versión 8 y registra una cadena explícita de migraciones 1→2→3→4→5→6→7→8 en el módulo Hilt. El test de migración crea una base v1 con filas de descarga/lote y comprueba que sobreviven datos básicos, que Room abre la base migrada y que varias tablas nuevas aceptan consultas/escrituras.
+- La migración 7→8 agrega `canonicalMediaKey` e índices para descargas y enlaces capturados, pero no calcula ni rellena la clave para las filas históricas. El repositorio tiene una ruta de compatibilidad que vuelve a inspeccionar filas antiguas, lo que ayuda a conservar deduplicación, aunque puede costar más que una búsqueda indexada.
+- `YouTubeHistoryDao.observeRecentHistory()` devuelve las 60 entradas más recientes, pero el DAO no expone una política de retención ni una eliminación automática de entradas antiguas. El límite de consulta no limita el crecimiento físico de `youtube_history`.
+- `CapturedLinkDao.insertIgnore()` usa `OnConflictStrategy.IGNORE` con un índice único en `normalizedUrl`. Una captura repetida puede no actualizar la fecha, el origen ni los metadatos de una fila existente. Confirmar si se busca deduplicar sin cambios o refrescar la información; no se considera un fallo sin conocer la intención funcional.
+- `CapturedLinkDao.findByUrlOrCanonicalKey()` usa `LIMIT 1` sin orden explícito. Si hay datos históricos con varias filas que coincidan por URL/clave canónica, la fila elegida no está definida por una regla de prioridad visible en esa consulta.
+- Los estados de descargas, lotes, capturas y análisis se guardan como texto; las entidades comentan los valores esperados, pero el esquema no impone restricciones SQL para evitar estados desconocidos. Validar transiciones y normalización en las capas que escriben los estados.
+- `HeaderJsonCodec.decode()` devuelve un mapa vacío ante JSON inválido y descarta claves/valores vacíos; es tolerante a corrupción, pero no diferencia “sin cabeceras” de “cabeceras corruptas”. Las cabeceras pueden contener cookies o tokens, por lo que su almacenamiento/exportación debe seguir tratado como dato sensible.
+- `BrowserTabDao.replaceTabs()` sí agrupa borrado y reemplazo bajo `@Transaction`, un patrón positivo que conviene mantener.
+
+### Pendientes y pruebas recomendadas
+
+1. Añadir tests DAO para recaptura de la misma URL: comprobar el comportamiento elegido para `capturedAtMillis`, `source`, título, miniatura, estado y análisis ya existente.
+2. Probar duplicados por clave canónica con URLs distintas y datos antiguos sin clave; definir prioridad determinista para las coincidencias múltiples y medir el coste del fallback en bibliotecas grandes.
+3. Decidir una política de retención del historial (límite por antigüedad o cantidad) y probar que no elimina entradas activas ni rompe la reanudación de reproducción.
+4. Ampliar migraciones con filas representativas en cada tabla, índices/constraints y casos con datos preexistentes duplicados; probar además rollback/recuperación ante fallo de migración. El test actual acredita el camino v1→v8 con datos semilla limitados, no todos los estados históricos posibles.
+5. Auditar los llamadores de `deleteById(s)`, `clearAll()` y actualizaciones de estado para confirmar que archivos físicos, trabajos WorkManager y filas Room se mantienen sincronizados tras borrado, cancelación, fallo o cierre inesperado.
+6. Añadir tests de estados inválidos y transición de estados, entradas vacías para listas `IN (:ids)`/`IN (:urls)`, JSON de cabeceras corrupto y recuperación tras escritura interrumpida.
+7. Considerar rellenar claves canónicas históricas en una migración controlada solo si la función de normalización puede ejecutarse de forma segura dentro de la migración; si no, mantener el fallback y medirlo antes de cambiar la estrategia.
+
+**Clasificación:** esquema y migraciones están implementados y existe un test de migración v1→v8. Retención, conflictos/deduplicación y consistencia Room↔archivos↔WorkManager necesitan pruebas adicionales. No se ha demostrado pérdida de datos ni corrupción reproducible.
+
