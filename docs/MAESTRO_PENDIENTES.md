@@ -1059,3 +1059,17 @@ Detalle en [Auditoría.md](../Auditor%C3%ADa.md). Son validaciones pendientes; n
 4. M4: integrar panel compacto y conectar preferencias.
 
 **Criterio de cierre:** tests de regresión + CI en el commit final + prueba manual en dispositivo real; documentar limitaciones de sitio/formato.
+
+
+### Implementación inicial del navegador y fullscreen — 2026-12-22 (código en CI)
+- [x] Añadir preferencia persistente `browserUseInternalPlayer` con valor predeterminado desactivado y soporte de exportación/importación de ajustes.
+- [x] Añadir acceso por engranaje al panel compacto de ajustes del navegador: reproductor interno, buscador y User-Agent, con acceso a Ajustes globales del Escudo.
+- [x] Reutilizar una pequeña LRU de WebViews normales entre destinos para evitar destruir la página al abrir Sniffer/otras pantallas; limitar a tres pestañas vivas y destruirlas al limpiar el ViewModel. Las pestañas antiguas recurren al estado guardado.
+- [x] No forzar orientación horizontal al entrar en fullscreen HTML5 del navegador.
+- [x] En el reproductor de Biblioteca/Sniffer, escoger orientación a partir de las dimensiones de vídeo cuando estén disponibles y respetar la elección manual.
+- [x] Añadir detección de evento Play HTML5 que abre el reproductor interno solo si el Sniffer ya conoce exactamente la URL; si no hay coincidencia compatible, la página conserva su reproducción.
+- [ ] Validar compilación, pruebas JVM/Robolectric y lint en el commit final. La CI se debe consultar antes de marcar el lote como validado.
+- [ ] Prueba física: Browser → Sniffer → Browser sin recarga, tres o más pestañas, incógnito, MP4 directo y HLS/MSE, vídeos 9:16 y 16:9 en Biblioteca/Sniffer/navegador, rotación y retorno.
+- [ ] Ampliar el panel con ajustes restantes (popups/redirecciones, privacidad/cookies, descargas y restauración de pestañas) después de validar el primer lote.
+
+**Limitación conocida de esta primera integración:** el reproductor interno automático depende de que la URL del elemento HTML5 coincida con una URL ya detectada. No captura de forma universal streams MSE/blob, DRM ni vídeos que el Sniffer no haya identificado; en esos casos debe seguir funcionando el reproductor web.
