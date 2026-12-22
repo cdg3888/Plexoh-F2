@@ -771,3 +771,38 @@ Marcar [x] solo con evidencia concreta: implementación revisada, prueba pertine
 - **CI verde para el HEAD vigente:** no confirmado.
 - **Clasificación:** flujo sustancial implementado con protección contra respuestas obsoletas y cobertura parcial; pendientes pruebas reales de proveedores, errores y sesiones prolongadas.
 
+## Auditoría de Room, biblioteca, migraciones y recuperación — 2026-12-22
+
+**Alcance:** lectura estática de `PlexohDatabase.kt`, `Entities.kt`, `Daos.kt`, `RoomLibraryRepository.kt` y `HeaderJsonCodec.kt`. No se ejecutaron migraciones sobre bases reales ni pruebas de recuperación en dispositivo.
+
+### Confirmado en el código
+
+- [x] Room declara versión 8 y ocho entidades: descargas, lotes, favoritos, ver después, enlaces capturados, pestañas, allowlist de Shield e historial YouTube.
+- [x] Hay migraciones explícitas 1→2→3→4→5→6→7→8; la 7→8 añade claves canónicas e índices a descargas y enlaces capturados.
+- [x] DAOs ofrecen flujos observables, consultas de duplicados, upserts, actualización de progreso/estado y operaciones para limpiar historial/enlaces.
+- [x] La biblioteca usa transacciones para encolar lotes; normaliza URLs, deduplica por clave canónica o URL normalizada, registra lotes y programa trabajo.
+- [x] Al iniciar, el repositorio intenta recuperar descargas interrumpidas y escanear/importar la carpeta de descargas; los trabajos que no aparecen como activos/encolados se vuelven a encolar.
+- [x] El borrado de elementos completados intenta eliminar el archivo propio antes de quitar el registro; el renombrado actualiza archivo/MediaStore y el registro.
+- [x] Historial YouTube observa los 60 elementos recientes y usa `sourceUrl` como clave primaria.
+
+### Riesgos y tareas pendientes — no son bugs confirmados
+
+- [ ] **Migraciones reales:** `exportSchema = false` dificulta comparar automáticamente el esquema esperado; añadir pruebas instrumentadas de actualización desde cada versión publicada (1–7) hasta 8, validando datos, índices, nullability y consultas. No se debe usar migración destructiva.
+- [ ] **Base dañada/espacio insuficiente:** probar fallo durante migración, inserción y actualización de estado; comprobar recuperación, mensajes claros y preservación de datos.
+- [ ] **Recuperación de descargas:** validar reinicio de proceso/dispositivo con trabajos ENQUEUED/RUNNING, estado PAUSED, archivos parciales y WorkManager que ya no tiene trabajo asociado. Confirmar que no se duplique un worker ni se marque como completada una salida incompleta.
+- [ ] **Consistencia transaccional:** verificar que crear lote, insertar filas y programar workers sobreviva a cierre inesperado. La transacción de Room no hace atómica la programación externa de WorkManager; comprobar el caso de crash entre ambos pasos y diseñar reconciliación si fuera necesario.
+- [ ] **Duplicados canónicos:** la consulta `findByUrlOrCanonicalKey` devuelve el primer match sin orden explícito cuando hay varias coincidencias; revisar bases históricas con duplicados y definir política de selección/consolidación sin borrar archivos o registros válidos.
+- [ ] **URLs capturadas:** el índice único cubre `normalizedUrl`, mientras la clave canónica tiene índice no único; probar capturas simultáneas de URLs equivalentes, conflicto IGNORE, actualización de metadatos y límites de parámetros SQL en lotes grandes.
+- [ ] **Archivos externos:** probar SAF/MediaStore, permisos revocados, archivos movidos/borrados manualmente, almacenamiento lleno, nombre duplicado y fallos al renombrar/borrar. Confirmar que no se eliminen archivos fuera de las carpetas/URIs propiedad de Plexoh.
+- [ ] **Historial:** comprobar que la clave primaria por URL conserva un solo registro por URL y que la reproducción periódica actualiza posición y fecha correctamente; validar límites/limpieza de historial y restauración tras recrear proceso.
+- [ ] **Importación inicial:** el repositorio inicia recuperación e importación en coroutines independientes; probar carreras con la pantalla de biblioteca y descargas nuevas, e informar fallos en lugar de depender únicamente de `runCatching`.
+- [ ] **Pruebas:** no se inspeccionó en esta pasada una suite de pruebas de migración/integridad de Room; añadir tests para versiones históricas, deduplicación, reanudación y operaciones de archivos con temporales.
+
+### Estado de esta auditoría
+
+- **Esquema, migraciones y DAOs presentes:** sí.
+- **Transacción y deduplicación de lotes presentes:** sí.
+- **Migraciones/integridad probadas con bases reales en esta pasada:** no.
+- **CI verde para el HEAD vigente:** no confirmado.
+- **Clasificación:** persistencia sustancial y recuperación implementada, con validación de migraciones e integridad pendiente.
+
