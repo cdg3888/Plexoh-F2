@@ -669,3 +669,8 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 - La derivación al reproductor interno solo cubre URLs HTTP(S) detectadas exactamente. MSE/blob, DRM, URLs que cambian y medios no detectados deben continuar en la web; no se declara compatibilidad universal.
 - El ajuste de orientación del navegador permite que el sistema gestione la rotación; probar en móvil y Android TV. El reproductor interno depende de las dimensiones reportadas por Media3/LibVLC y debe verificarse con vídeos verticales y horizontales.
 - **No declarar el lote terminado** hasta que la ejecución de CI del commit final esté verde y se pruebe en un dispositivo físico. La prueba física no puede sustituirse por Robolectric.
+
+
+## Auditoría focalizada de FFmpeg, yt-dlp y actualizador — 2026-12-22
+
+Se añadió el informe `docs/AUDITORIA_FFMPEG_YTDLP_GITHUB_API_2026-12-22.md` en la rama `Remejoras-Cambios`. Registra los síntomas del usuario, archivos inspeccionados, hipótesis y pruebas necesarias. Punto importante: la versión declarada `youtubedl-android:ffmpeg:0.18.1` coincide con una incidencia upstream abierta sobre `libc++_shared.so` ausente; debe verificarse en la APK instalada antes de modificar dependencias. El error `I/O operation on closed file` de yt-dlp y el HTTP 403 del actualizador de Plexoh se tratan como fallos distintos hasta demostrar relación. No se modificó código funcional ni se validó el arreglo en dispositivo.

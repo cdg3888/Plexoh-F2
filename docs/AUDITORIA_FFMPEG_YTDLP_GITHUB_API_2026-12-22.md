@@ -1,0 +1,112 @@
+# Auditoría de FFmpeg, yt-dlp, actualizador y dependencias — 2026-12-22
+
+## Estado y alcance
+
+- Rama auditada: `Remejoras-Cambios`.
+- HEAD inspeccionado antes de este informe: `8aed7894f9a5d256835d9558f327b4f7af4a7f9c`.
+- Método: inspección estática del código y configuración; revisión de README, `Auditoría.md`, `docs/MAESTRO_PENDIENTES.md`, catálogo Gradle, manifest, pruebas y una incidencia pública del upstream.
+- No se ejecutó la APK en un dispositivo desde esta auditoría, no se descargó/desempaquetó la APK instalada y no se reprodujo el error. Por tanto, los hallazgos distinguen hechos del código, hipótesis y verificaciones pendientes.
+- No se cambió código funcional, dependencias ni workflows en esta auditoría. No se modificó `main` ni se publicó una Release.
+
+## Evidencia del usuario
+
+Captura de «Ajustes y Librerías», 2026-12-22:
+1. yt-dlp: `SourceFile:280 (wrapActionableErrorIfNeeded)`; descarga con `ERROR: I/O operation on closed file`.
+2. yt-dlp: error de extracción con el mismo texto.
+3. AppUpdater: no pudo comprobar la Release por HTTP 403/límite de la API GitHub.
+4. yt-dlp: actualización en segundo plano omitida con `failed to update youtube-dl`.
+
+Son al menos dos clases de fallo visibles: ejecución/actualización de yt-dlp y consulta de Releases de Plexoh. No se deben tratar como un solo error sin una traza completa correlacionada.
+
+## Hallazgos confirmados por lectura
+
+### P0/P1 — yt-dlp: actualización fallida y operaciones de medios
+
+Archivos:
+- `app/src/main/java/com/cdgapp/plexoh/data/engines/ytdlp/YtDlpEngineInitializer.kt`
+- `app/src/main/java/com/cdgapp/plexoh/data/engines/ytdlp/YoutubeDLMediaEngine.kt`
+- `app/src/main/java/com/cdgapp/plexoh/PlexohApplication.kt`
+
+Confirmado:
+- El inicializador utiliza el canal `NIGHTLY`, llama a `YoutubeDL.updateYoutubeDL(...)` y registra la versión instalada.
+- Existe un fallback de descarga directa de yt-dlp, pero solo se intenta si la excepción coincide con el detector de fallo de consulta a GitHub y se obtuvo previamente una etiqueta remota. El error «I/O operation on closed file» no coincide por sí mismo con ese detector.
+- El fallback directo escribe a `yt-dlp.download.tmp`, comprueba solo tamaño mínimo y firma ZIP/shebang, intenta reemplazar el binario y borra el temporal en `finally`. No se ha comprobado si la biblioteca dejó el binario anterior intacto ante el error observado.
+- Los fallos de actualización en segundo plano se capturan y se registran; además, el código marca el intento como atendido y guarda la hora para evitar reintentos continuos. Esto reduce tormentas de reintentos, pero puede aplazar una recuperación después de un fallo transitorio.
+- `PlexohApplication.onCreate()` invoca la inicialización de YoutubeDL y FFmpeg con `runCatching` sin registrar el error. Si la inicialización falla ahí, el fallo inicial queda oculto en los diagnósticos.
+- La captura no incluye la excepción completa ni permite saber si el binario quedó corrupto, si un stream se cerró prematuramente o si el error proviene de la ejecución Python/yt-dlp. La causa raíz continúa sin confirmar.
+
+Acciones:
+- Añadir registro explícito y no sensible del resultado de inicialización de YoutubeDL/FFmpeg.
+- Capturar traza completa, versión instalada, ABI y etapa de la operación para distinguir actualización, extracción de metadatos y descarga.
+- Verificar integridad/ejecutabilidad del binario antes y después de una actualización fallida; diseñar reemplazo atómico con respaldo/rollback antes de cambiar el actualizador.
+- Revisar que no se ejecute una actualización mientras hay operaciones activas de yt-dlp/FFmpeg, y probar cancelación/reinicio de proceso.
+- No forzar actualización automática ni borrar paquetes/binarios existentes como solución provisional.
+
+### P1 — FFmpeg nativo: dependencia potencialmente incompleta
+
+Archivos:
+- `gradle/libs.versions.toml`: `youtubedlAndroid = "0.18.1"`.
+- `app/build.gradle.kts`: dependencias `youtubedl.library` y `youtubedl.ffmpeg`.
+- `app/src/main/AndroidManifest.xml`: `android:extractNativeLibs="true"`.
+- `app/src/main/java/com/cdgapp/plexoh/data/engines/MediaTrimmerEngine.kt`.
+
+Confirmado:
+- Plexoh declara los artefactos `library` y `ffmpeg` en versión 0.18.1; el manifest ya tiene `extractNativeLibs="true"`, requisito indicado por la documentación upstream.
+- `MediaTrimmerEngine` ejecuta `applicationInfo.nativeLibraryDir/libffmpeg.so` como proceso externo y configura `LD_LIBRARY_PATH`; usa Media3 como alternativa en algunas preferencias/rutas.
+- No hay una carpeta `app/src/main/jniLibs` versionada que aporte una corrección propia de `libc++_shared.so`.
+- La incidencia upstream [#369](https://github.com/yausername/youtubedl-android/issues/369), abierta el 2026-10-14, reporta que `ffmpeg:0.18.1` omite `libc++_shared.so` aunque `librubberband.so` la requiere. Es una hipótesis de alta prioridad que coincide con la versión declarada, pero no prueba que sea la causa de todos los fallos de FFmpeg en esta instalación.
+
+Acciones:
+- Extraer la APK exacta instalada y comprobar sus librerías por ABI: `libffmpeg.so`, `libffmpeg.zip.so`, `libffprobe.so`, `libc++_shared.so`; revisar dependencias ELF de las librerías empaquetadas.
+- Recoger `logcat` del fallo FFmpeg. Buscar explícitamente `CANNOT LINK EXECUTABLE`, `library "libc++_shared.so" not found`, errores de permisos/ejecución, rutas inexistentes y código de salida.
+- Probar por separado: inicialización, recorte de vídeo con `-c copy`, extracción de audio, miniaturas y procesamiento que use filtros FFmpeg. Registrar ABI y comando saneado, sin URLs firmadas, cookies ni cabeceras.
+- Si se confirma la dependencia faltante, evaluar una corrección compatible y con licencia/procedencia verificadas (o versión upstream corregida); no copiar una biblioteca nativa de ABI distinta ni asumir que cualquier `libc++_shared.so` es intercambiable.
+
+### P1 — Actualizador de Plexoh y HTTP 403/429
+
+Archivo: `app/src/main/java/com/cdgapp/plexoh/data/update/GitHubAppUpdateManager.kt`.
+
+Confirmado:
+- La API REST se consulta con `Accept` y `User-Agent`.
+- Ante 403/429, el actualizador consulta `/releases/latest` como fallback y busca una redirección a `/releases/tag/<tag>`.
+- Solo devuelve una actualización alternativa si la versión identificada es mayor que la instalada. Si no identifica una versión nueva, después termina con error por el límite de API, incluso si la página web respondió correctamente pero no hay una actualización.
+- El fallback devuelve la página web como `apkUrl` y no un asset APK concreto; por eso no debe confundirse con una ruta apta para descarga/instalación automática.
+- `ConcurrencyAndUpdaterTest.kt` prueba comparación semántica, selección de ABI y verificación SHA-256 de una APK simulada, pero no prueba el escenario 403/429 ni su fallback web.
+
+Acciones:
+- Añadir pruebas MockWebServer para 403, 429, cabeceras de rate limit, redirección a Release nueva, versión igual/antigua, página HTML no redirigida y error de red.
+- Cuando el fallback web confirme que no hay versión más nueva, devolver «sin actualización disponible» en vez de tratar el límite como fallo de versión; si no puede determinarlo, informar que no pudo comprobarse.
+- Añadir backoff/caché/condiciones de comprobación para evitar peticiones repetidas; conservar verificación de checksum, host HTTPS, ABI y firma cuando corresponda.
+- Separar «abrir página de Releases» de «descargar e instalar APK»: no pasar una URL HTML por una URL de asset como si fueran equivalentes.
+
+### P1 — Cobertura de pruebas insuficiente en los motores
+
+El árbol de pruebas incluye `ConcurrencyAndUpdaterTest.kt`, `TurboHttpDownloaderTest.kt` y pruebas de miniaturas, pero no aparecen pruebas específicas para `YtDlpEngineInitializer` ni `MediaTrimmerEngine`. La cobertura actual no acredita:
+- rollback ante actualización interrumpida;
+- extracción/descarga con streams cerrados o cuerpos truncados;
+- integridad del ejecutable yt-dlp;
+- disponibilidad de las dependencias ELF de FFmpeg;
+- recorte FFmpeg y fallback Media3 en dispositivo real;
+- comportamiento ante HTTP 403/429 del actualizador de Plexoh.
+
+Añadir pruebas por capas con dependencias simuladas y reservar las comprobaciones de binarios nativos para APK/dispositivo real.
+
+## Revisión de documentación del repositorio
+
+- `README.md` describe FFmpeg como dependencia integrada y `MediaTrimmerEngine` como cadena de motores. Es correcto como descripción de arquitectura, pero no debe leerse como evidencia de que todos los flujos funcionan actualmente.
+- `Auditoría.md` y `docs/MAESTRO_PENDIENTES.md` ya registran validaciones funcionales pendientes de FFmpeg, yt-dlp, miniaturas, descargas y dispositivo real. Hay entradas históricas con ramas/runs anteriores; los checkboxes históricos no sustituyen validar el HEAD actual.
+- El Maestro debe mantener separados: implementación estática, CI, pruebas automatizadas, APK/ABI inspeccionada y prueba física. Una compilación verde no valida librerías nativas ni extracción real.
+
+## Orden de trabajo recomendado
+
+1. Capturar logs completos de yt-dlp y FFmpeg en el dispositivo, sin secretos.
+2. Descargar e inspeccionar la APK exacta instalada, ABI y librerías ELF.
+3. Confirmar/descartar la falta de `libc++_shared.so` antes de tocar dependencias.
+4. Corregir observabilidad de inicialización y diseñar rollback seguro para actualización yt-dlp.
+5. Añadir pruebas de regresión para los casos de actualización y HTTP 403/429.
+6. Validar Debug Mobile/TV, unit tests, Robolectric y análisis estático en una ejecución no cancelada; después realizar pruebas físicas específicas.
+7. No ejecutar ni publicar Release hasta autorización expresa.
+
+## Criterio de cierre
+
+No marcar FFmpeg/yt-dlp como reparados hasta que la APK del commit exacto compile, pasen pruebas automatizadas pertinentes y el dispositivo complete con éxito los flujos que fallaban. Guardar como evidencia la ABI, el resultado de FFmpeg, versión de yt-dlp y el diagnóstico sin datos sensibles.
