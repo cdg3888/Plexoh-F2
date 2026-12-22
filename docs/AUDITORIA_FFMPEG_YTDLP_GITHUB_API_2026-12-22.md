@@ -118,3 +118,36 @@ No marcar FFmpeg/yt-dlp como reparados hasta que la APK del commit exacto compil
 - El job de análisis estático terminó `BUILD SUCCESSFUL`, pero el log contiene avisos KtLint persistentes en `ShortsScreen.kt` y `LibraryViewModelTest.kt`; no equivale a cero advertencias.
 - El artefacto Debug inspeccionado fue `Debug-Test-arm64-v8a`, ID `17599068440`; el APK incluye `libc++_shared.so` (9.236.352 bytes). La inspección del APK no valida su carga en el teléfono.
 - El informe y las actualizaciones documentales se añadieron en commits posteriores al run #245. No se encontró un workflow asociado al commit documental consultado; no se afirma que estos cambios documentales hayan sido compilados por CI.
+
+
+## Auditoría estática ampliada — hallazgos nuevos (2026-12-22)
+
+Esta segunda pasada revisó el árbol de Git, la divergencia con `main`, la configuración de CI y rutas concretas del actualizador, yt-dlp, FFmpeg y descargas. No se ejecutó el APK en un dispositivo durante esta pasada.
+
+### Hallazgos nuevos confirmados
+
+1. **Fallback HTTP 403/429 del actualizador de APK está mal formado.** Cuando la API no devuelve JSON, `GitHubAppUpdateManager.checkForUpdate()` puede detectar una versión nueva desde la redirección web, pero asigna `apkUrl = webPageUrl`. El método de instalación descarga esa URL y exige un ZIP que contenga `AndroidManifest.xml`; por tanto, una página HTML no puede instalarse como APK. Añadir pruebas de regresión para 403, 429, redirección, versión igual/antigua y descarga.
+2. **ABI del actualizador restringida a arm64.** El actualizador solo reconoce `arm64-v8a`, aunque el build configura cuatro ABI. Definir explícitamente si se distribuye solo arm64; de lo contrario, hacer que la selección coincida con las ABI publicadas.
+3. **Las comprobaciones Detekt/KtLint no bloquean CI.** `detekt.ignoreFailures=true`, `ktlint.ignoreFailures=true` y `continue-on-error: true` permiten que el job finalice verde con problemas de calidad estática. Mantener los avisos visibles, corregir por lotes y decidir qué reglas deben bloquear después de reducir la deuda.
+4. **Verificación de firma no estricta en workflows de Debug Test/All in One.** `apksigner verify ... || true` y la ruta que solo avisa si no encuentra `apksigner` pueden permitir subir un APK sin una verificación satisfactoria. Corregir antes de usar esos artefactos como evidencia de Release.
+5. **Errores de inicialización nativa ocultos.** `PlexohApplication.onCreate()` captura fallos de `YoutubeDL.init()` y `FFmpeg.init()` sin registrarlos. Añadir registro diagnóstico seguro y pruebas, sin exponer cookies, tokens, URLs firmadas o rutas privadas.
+6. **Posible concurrencia entre actualización y uso de yt-dlp.** La actualización en segundo plano no coordina con los procesos yt-dlp activos. Es una hipótesis de carrera que requiere prueba reproducible; todavía no demuestra la causa de `I/O operation on closed file`.
+7. **Comparación de versión por prefijos.** `versionsMatch()` puede considerar equivalentes etiquetas diferentes cuando una empieza con la otra. Probar y sustituir por comparación normalizada de versión/etiqueta.
+8. **Worker de actualización oculta errores.** `AppUpdateCheckWorker` registra la fecha incluso si falla la consulta y convierte el resultado fallido en éxito sin política de retry explícita.
+9. **Pérdida de progreso al cambiar de descarga paralela a secuencial.** El fallback de `TurboHttpDownloader` elimina el archivo parcial y metadata antes de comenzar secuencial. Revisar preservación segura de la reanudación.
+10. **Configuración de memoria Release no alineada.** `release-apk.yml` sigue imponiendo `-Xmx2560m` a través de `GRADLE_OPTS`, aunque `gradle.properties` fija `-Xmx3584m`; el workflow de publicación conserva una configuración distinta a Debug Test.
+11. **Scripts auxiliares de navegación frágiles.** `app/applet/update_nav.py` modifica el archivo fuente activo mediante índices de línea fijos; `update_nav_script.py` apunta a una ruta cuyo archivo está vacío. No ejecutar hasta reparar el objetivo y añadir comprobaciones de diff.
+12. **Ramas divergentes.** La comparación con `main` devuelve `diverged`, 275 commits por delante y 20 por detrás. No hacer merge/rebase automático; primero comparar los commits exclusivos de `main` y mantener el trabajo aislado en `Remejoras-Cambios`.
+
+### Qué falta para identificar la causa raíz FFmpeg/yt-dlp
+
+- Obtener un diagnóstico del teléfono con stack trace completo y versión instalada de yt-dlp.
+- Confirmar si el error sucede en extracción de metadatos, descarga, recorte FFmpeg, procesamiento Karaoke o en varios flujos; registrar cada operación por separado.
+- Inspeccionar la APK exacta instalada, su ABI y las bibliotecas ELF; la inspección anterior del APK Debug no valida la Release ni la carga dinámica en dispositivo.
+- Probar si una actualización en segundo plano coincide con el proceso yt-dlp activo. No actualizar ni reemplazar el binario a ciegas.
+- Añadir pruebas específicas para `YtDlpEngineInitializer`, `MediaTrimmerEngine`, respuesta 403/429 del actualizador y procesos cancelados/cerrados.
+- Corregir la ruta HTML del actualizador y la observabilidad antes de usar el error HTTP 403 como explicación global.
+
+### Estado CI correlacionado
+
+Run [#250](https://github.com/cdg3888/Plexoh-F2/actions/runs/51186808938), commit `dce351f5da0ff93e267a18a9ea0752f8116e1fa6`: JVM, Robolectric, Debug arm64 y job de análisis estático terminaron en éxito; Release se omitió. El job verde no valida el dispositivo ni elimina los avisos de KtLint/Detekt porque sus fallos no bloquean el workflow. No se considera reparado FFmpeg/yt-dlp.
