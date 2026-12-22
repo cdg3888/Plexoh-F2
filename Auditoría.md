@@ -262,3 +262,77 @@ Enlaces:
 - [GitHub Actions](https://github.com/cdg3888/Plexoh-F2/actions)
 
 **Límite de esta auditoría:** está basada en inspección estática de los archivos enumerados y resultados visibles de GitHub. No se afirma que se haya compilado localmente, ejecutado toda la suite, probado un televisor real o completado un plan de pruebas en dispositivo. Actualizar este documento cuando haya nuevas evidencias; no reemplazar hallazgos por suposiciones.
+
+
+## Auditoría de interfaz, navegación y respaldo — 2026-12-22 (continuación)
+
+### Inicio y personalización real observada
+
+**Archivos revisados:** `HomeScreen.kt`, `HomeViewModel.kt`, `PlexohPreferences.kt`, `PlexohNavigation.kt`.
+
+Confirmado:
+- Inicio se desplaza como una columna vertical completa; en pantallas anchas (umbral observado 720 dp) distribuye contenido en columnas. Incluye entrada de URL/búsqueda, análisis del portapapeles, YouTube Hub, Music Hub, carrusel de reproducción/descargas, favoritos de sitios y acordeón de herramientas.
+- Los ajustes `showClipboardCardOnHome`, `showShortcutsOnHome` y `themeAccent` se guardan mediante `SharedPreferences` y se exponen como `StateFlow`.
+- Existe administración de favoritos de sitios web y posibilidad de mostrar/ocultar tarjeta de portapapeles y accesos de sitios.
+- No encontré en las referencias inspeccionadas un modelo de orden de tarjetas, una lista de herramientas favoritas ni controles de arrastrar/reordenar tarjetas. Esto no significa que sea imposible en otro archivo no inspeccionado, pero no está conectado en los flujos de HomeViewModel revisados.
+- El acordeón aparece con el título visible “Herramientas de Sistema”; el nombre solicitado es “Herramientas”. Es un ajuste de UX pendiente, no una corrección funcional urgente.
+- La pantalla completa usa `verticalScroll(rememberScrollState())`; validar con teclado/TV y contenido largo para asegurar que el foco no se pierda y los controles inferiores sigan accesibles.
+
+Pendiente:
+- Preferencias persistentes de orden y visibilidad de tarjetas, y favoritos de herramientas diferenciados de favoritos web.
+- Mantener los dos hubs, carrusel, portapapeles, captura, sitios favoritos, herramientas y todas las acciones actuales; permitir personalización sin ocultar accidentalmente funciones esenciales.
+- Probar pantalla compacta, móvil en horizontal, TV con mando, escalado de fuente, foco de teclado, accesibilidad y vuelta a Inicio.
+- Revisar que los estados de diálogos/sheets se restauren o se descarten coherentemente tras rotación/muerte de proceso. No persistir datos temporales sensibles innecesariamente.
+
+### Ajustes: estructura y búsqueda
+
+Confirmado:
+- `SettingsScreen.kt` tiene más de 1.500 líneas y contiene secciones de Librerías Independientes, Cookies y Sesiones Web, Transmitir a TV, Navegador Web, Media Sniffer y Descargas, Recorte, Personalización de Inicio, Turbo/Captura, Seguridad/Respaldo y Diagnóstico.
+- Las secciones están dispuestas en una `LazyColumn`, y los encabezados inspeccionados son filas visuales, no controles de expansión.
+- El título visible de la pantalla es “Ajustes y Librerías”.
+- La personalización de inicio actualmente ofrece acento de tema, tarjeta inteligente del portapapeles y accesos directos a sitios. No equivale a un editor completo del orden de tarjetas ni a favoritos de herramientas.
+- No se encontró una búsqueda global de ajustes en el flujo inspeccionado.
+
+Pendiente:
+- Buscador que filtre por título, descripción y términos alternativos, con coincidencias resaltadas y botón para limpiar.
+- Secciones plegables, preferiblemente con estado de expansión claro y foco accesible en TV; considerar recordar la última sección abierta sin bloquear el acceso.
+- Renombrar el encabezado a “Ajustes” si se mantiene el acceso mediante engranaje, para evitar redundancia.
+- No dividir ni mover secciones sin mapear primero todas las acciones y sus dependencias. No eliminar opciones para reducir el tamaño del archivo.
+- Tests UI para búsqueda, expandir/colapsar, foco, persistencia de preferencias y accesos a cada función.
+
+### Navegación y restauración
+
+En `PlexohNavigation.kt`:
+- Las pestañas superiores usan `popUpTo(startDestination)`, `saveState`, `launchSingleTop` y `restoreState`, lo cual está pensado para restaurar el estado de las pestañas.
+- Hay estados `rememberSaveable` para el URI de karaoke seleccionado y el diálogo de formato, pero otros estados transitorios de overlays/reproductores usan `remember`. Evaluar individualmente qué se espera recuperar tras rotación o muerte de proceso; no es automáticamente un defecto.
+- La navegación por ruta pendiente consume el destino después de navegar; probar rutas inválidas, rutas repetidas y apertura desde notificación/servicio.
+- Se aplican bloqueos biométricos y reglas de PiP; probar volver de PiP, bloqueo de app y deep links sin filtrar contenido privado antes de autenticar.
+
+### Respaldo JSON: riesgo funcional y privacidad
+
+**Archivo inspeccionado:** `app/src/main/java/com/cdgapp/plexoh/data/backup/PlexohBackupManager.kt`.
+
+Confirmado:
+- Exporta versión 2 del JSON, ajustes, historial de búsqueda musical, allowlist/reglas Shield, favoritos, Ver Después y enlaces capturados.
+- Las filas de Ver Después pueden incluir `headersJson`, que puede contener cookies, tokens o cabeceras de autorización de URLs protegidas.
+- La importación usa `readText()` sin límite de bytes visible, acepta claves opcionales sin validar la versión declarada, importa sección por sección y hace upsert en múltiples DAOs.
+- La importación no es una única transacción global: si una sección falla después de importar otras, el usuario podría quedar con un respaldo parcialmente aplicado.
+- El flujo agrega/actualiza elementos y allowlist, pero no se observa en este método un modo de restauración exacta que elimine elementos que no estén en el archivo.
+
+Riesgos y pruebas pendientes:
+1. Tratar los archivos de respaldo como datos sensibles: advertir al usuario que pueden incluir cabeceras de autenticación; no registrar el JSON ni sus valores en logs.
+2. Definir explícitamente si la exportación debe incluir headers sensibles, con opción de excluirlos o redactarlos; documentar las consecuencias para streams protegidos.
+3. Limitar tamaño de archivo, número de entradas y longitud de strings antes de parsear para evitar consumo excesivo de memoria en móvil.
+4. Validar versión del esquema y campos obligatorios, URL/protocolo y dominios de allowlist; ignorar de forma segura campos desconocidos y rechazar archivos incompatibles.
+5. Probar JSON truncado, tipos incorrectos, entradas enormes, URLs malformadas, IDs duplicados y fallo de escritura/lectura.
+6. Definir importación como merge o reemplazo; mostrar resumen y pedir confirmación antes de sobrescribir o incorporar grandes cantidades.
+7. Añadir mecanismo de prevalidación y rollback/compensación si falla una sección; diseñar migraciones versionadas del respaldo.
+8. Añadir pruebas unitarias e integración de exportar→importar, versión antigua/nueva, archivo corrupto, cabeceras sensibles y consistencia tras fallo.
+
+**Clasificación:** respaldo presente y útil; integridad, límites de tamaño y privacidad de cabeceras necesitan pruebas y decisiones explícitas. No se ha demostrado explotación ni se declara una vulnerabilidad confirmada.
+
+### Estado de pruebas de esta continuación
+
+- Auditoría estática solamente; no se ejecutó la app ni tests en dispositivo durante esta pasada.
+- Los tests existentes de Sniffer y Shield cubren algunos estados de ViewModel, pero no sustituyen pruebas UI de inicio/ajustes ni pruebas de respaldo JSON.
+- Antes de cerrar esta área, añadir pruebas enfocadas y ejecutar CI sobre el commit final de documentación/código.
