@@ -306,3 +306,7 @@ La inspección estática confirma motores NewPipe/yt-dlp con fallback, descarga 
 
 ### Auditoría funcional: Shield y Media Sniffer (en curso)
 La inspección estática confirma motores de filtrado de reglas, allowlist/excepciones, DoH y detección de flujos MP4/HLS/DASH con análisis de manifiestos. Existen tests unitarios relevantes, pero falta validar navegación y descargas reales, redes adversas, expiración de URLs y comportamiento en sesiones largas. El detalle y las pruebas pendientes están en [`docs/MAESTRO_PENDIENTES.md`](docs/MAESTRO_PENDIENTES.md); no se considera aprobada la validación de dispositivo ni el CI del HEAD actual.
+
+### Auditoría funcional de reproducción y sesiones multimedia (en curso)
+La lectura estática confirma servicios Media3 con MediaSession, controlador de música, reproductor YouTube con preloader y recuperación acotada de algunos errores, coordinación entre fuentes y proxy HTTP local/LAN para streams con headers. La selección automática envía RTMP/RTSP a Media3, pero la configuración de dependencias revisada no declara un módulo RTMP explícito: queda pendiente comprobar compatibilidad real. También faltan pruebas de ciclo de vida, fondo, DASH/HLS protegidos, cast, redirecciones y reproducción en dispositivo. No se afirma que la reproducción end-to-end ni el CI del HEAD actual estén aprobados. El checklist detallado está en [docs/MAESTRO_PENDIENTES.md](docs/MAESTRO_PENDIENTES.md).
+
