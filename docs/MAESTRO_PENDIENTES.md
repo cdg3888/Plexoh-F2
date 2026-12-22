@@ -1014,3 +1014,48 @@ Detalle en [Auditoría.md](../Auditor%C3%ADa.md). El riesgo Smart Batch está co
 - [ ] TV: prueba D-pad de todos los modales, sliders, chips y formularios; comprobar que el borde/escala de foco no recorta componentes.
 
 Detalle en [Auditoría.md](../Auditor%C3%ADa.md). Son validaciones pendientes; no se ha completado una matriz de dispositivos.
+
+
+## M. Navegador Web: ciclo de vida, pantalla completa y reproductor interno — reportado por el usuario, 2026-12-22
+
+**Estado:** pendiente de investigación y corrección. Los problemas se reportan como observados por el usuario; la causa raíz todavía no está confirmada por pruebas instrumentadas. No marcarlos como resueltos solo por compilar.
+
+### M1. Evitar que la página se actualice sola al volver o abrir Sniffer
+- [ ] Reproducir y trazar el ciclo de vida del navegador cuando se sale de Browser y se vuelve, se abre Media Sniffer, se vuelve desde Sniffer, se cambia de pestaña o se reanuda la app.
+- [ ] Distinguir una recarga real de WebView (nueva navegación, llamada a loadUrl o recreación de instancia) de una recarga provocada por el sitio, restauración de estado, cambio de configuración o recomposición de Compose.
+- [ ] Mantener instancia, URL, historial, scroll, pestañas y estado de página al navegar a Sniffer y regresar, siempre que el sitio y Android lo permitan; no recargar automáticamente una página ya cargada.
+- [ ] Revisar onResume/onPause, DisposableEffect/AndroidView, claves de composición, callbacks de navegación y acciones del Sniffer; impedir que listeners o efectos se registren dos veces.
+- [ ] No reanudar ni recargar la página como efecto colateral de abrir/cerrar Sniffer. La recarga debe ser una acción explícita del usuario.
+- [ ] Añadir tests de regresión Browser → Sniffer → Browser, salir/volver, cambio de pestaña, rotación y recreación de Activity; confirmar en dispositivo físico.
+- [ ] Registrar URL no sensible, conteo de instancias y eventos de navegación en tests/diagnóstico sin registrar cookies, tokens ni datos privados.
+
+### M2. Pantalla completa correcta para vídeos verticales en toda la app
+- [ ] Auditar todos los puntos de entrada: Biblioteca, vídeos capturados por Sniffer, navegador, vídeos locales/remotos y reproductores integrados.
+- [ ] Separar orientación del contenido y orientación de pantalla: un vídeo vertical debe conservar proporción 9:16 y no quedar recortado, estirado ni forzar rotación horizontal.
+- [ ] Unificar entrar/salir de fullscreen, barras del sistema, controles, rotación y retorno sin perder posición, audio, subtítulos ni sesión.
+- [ ] Verificar Media3 y LibVLC; no asumir que corregir un reproductor arregla el otro.
+- [ ] Añadir matriz para portrait 9:16, landscape 16:9, metadatos de rotación, cambio manual de orientación, PiP si corresponde y Android 10/dispositivos físicos.
+- [ ] Probar Biblioteca → fullscreen → atrás y Sniffer → reproducir → fullscreen → atrás; comprobar que no se destruya/recree la pantalla equivocada.
+
+### M3. Preferencia para abrir vídeos del navegador en reproductor interno
+- [ ] Añadir preferencia del navegador: usar reproductor interno para vídeos detectados/reproducidos desde WebView, con interruptor y valor predeterminado persistente.
+- [ ] Al tocar Play en un vídeo compatible, abrir el reproductor integrado de Plexoh cuando la preferencia esté activa; conservar alternativa dentro de la página cuando no se pueda extraer el contenido o el usuario desactive la opción.
+- [ ] Reutilizar el pipeline existente cuando corresponda, conservando headers, cookies limitadas por dominio, URL firmada, audio y calidad. No prometer compatibilidad universal con DRM, blobs o sitios que impidan extraer el stream.
+- [ ] Respetar controles de audio, anuncios, múltiples vídeos, enlaces externos y navegación del sitio.
+- [ ] Probar MP4 directo, HLS/M3U8, DASH cuando sea compatible, redirects, headers/cookies, URL expirada, contenido no extraíble y preferencia encendida/apagada.
+
+### M4. Panel de configuración propio del navegador
+- [ ] Añadir botón de engranaje o menú tipo sándwich en la pantalla del navegador para abrir Ajustes del navegador, separado de Ajustes globales de Plexoh.
+- [ ] Incluir opciones disponibles para reproductor interno, User-Agent móvil/escritorio, buscador predeterminado, Shield/excepciones por sitio, popups/redirecciones, JavaScript y contenido mixto con advertencia, cookies/privacidad/incógnito, descargas y restauración de pestañas/historial según políticas existentes.
+- [ ] Persistir en la fuente de preferencias existente, sin almacenes duplicados ni sobrescribir ajustes globales.
+- [ ] Mantener panel compacto y accesible en móvil/TV; probar foco D-pad, scroll, contraste y escalado.
+- [ ] Añadir búsqueda dentro de Ajustes del navegador si crece; no duplicar innecesariamente todas las secciones globales ni eliminar funciones actuales.
+- [ ] Verificar defaults, persistencia tras cierre del proceso y que cambiar un ajuste no recargue por sí solo la página activa.
+
+### Orden recomendado
+1. M1: instrumentar y corregir la recarga involuntaria.
+2. M2: normalizar fullscreen vertical/horizontal entre Media3 y LibVLC.
+3. M3: implementar y probar preferencia de reproductor interno.
+4. M4: integrar panel compacto y conectar preferencias.
+
+**Criterio de cierre:** tests de regresión + CI en el commit final + prueba manual en dispositivo real; documentar limitaciones de sitio/formato.
