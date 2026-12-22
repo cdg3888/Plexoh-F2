@@ -1875,10 +1875,11 @@ Informe detallado: [`docs/AUDITORIA_FFMPEG_YTDLP_GITHUB_API_2026-12-22.md`](AUDI
 
 ### Hallazgos que requieren seguimiento
 - [ ] Investigar la captura del dispositivo: yt-dlp reporta `I/O operation on closed file` tanto en descarga como en extracción, y falló una actualización en segundo plano. La causa raíz no está confirmada; preservar el binario instalado hasta verificar su integridad.
-- [ ] Inspeccionar la APK instalada y sus librerías por ABI. La dependencia declarada es `youtubedl-android:ffmpeg:0.18.1`; la incidencia upstream [#369](https://github.com/yausername/youtubedl-android/issues/369) reporta ausencia de `libc++_shared.so` requerida por `librubberband.so`. Es una hipótesis prioritaria, no una causa ya demostrada en el dispositivo del usuario.
+- [ ] Inspeccionar la APK instalada y sus librerías por ABI. La dependencia declarada es `youtubedl-android:ffmpeg:0.18.1`; la incidencia upstream [#369](https://github.com/yausername/youtubedl-android/issues/369) reporta ausencia de `libc++_shared.so` dentro del payload FFmpeg. La APK Debug arm64-v8a de CI #245 fue inspeccionada y sí contiene `libc++_shared.so`; falta revisar Release y resolución dinámica. No está demostrada como causa del fallo.
 - [ ] Corregir la observabilidad: `PlexohApplication.onCreate()` envuelve la inicialización de YoutubeDL/FFmpeg en `runCatching` sin registrar el fallo.
 - [ ] Revisar el fallback de `GitHubAppUpdateManager`: con HTTP 403/429, si la página web no permite identificar una versión más nueva, el método puede terminar con error aunque la página haya respondido. Añadir pruebas para cuota, redirección y versión igual/antigua.
 - [ ] Añadir pruebas específicas de `YtDlpEngineInitializer` y `MediaTrimmerEngine`; no existen en el árbol actual de pruebas.
 - [ ] No marcar FFmpeg ni yt-dlp como reparados hasta comprobar APK/ABI, logs completos y prueba física de los flujos que fallan.
 
 La auditoría distingue código leído, hipótesis upstream y verificaciones aún pendientes; ver el informe para archivos y pasos reproducibles.
+- [x] Inspeccionar el APK Debug arm64-v8a del run #245 (artifact 17599068440): contiene `libffmpeg.so`, `libffmpeg.zip.so`, `libffprobe.so` y `libc++_shared.so` (9.236.352 bytes). El payload comprimido FFmpeg contiene `librubberband.so`, pero no `libc++_shared.so`. Esto descarta la ausencia total en ese APK Debug, no valida la resolución dinámica ni la variante Release.
