@@ -998,3 +998,19 @@ Detalle en [Auditoría.md](../Auditor%C3%ADa.md). La revisión fue estática; no
 - [ ] MIME y HLS/DASH: probar HEAD/Range, redirecciones, HTML con extensión multimedia, 401/403, playlists master/live, MPD dinámico y valores extremos del estimador.
 
 Detalle en [Auditoría.md](../Auditor%C3%ADa.md). El riesgo Smart Batch está confirmado por el flujo de código, pero aún no se reprodujo con test; los demás puntos requieren pruebas.
+
+
+## Auditoría ciclo de vida, audio FX y TV — 2026-12-22
+
+- [ ] Medir `PlexohApplication.warmUpYouTubeHubAsync()`: realiza warm-up y puede resolver/precachear el primer stream en segundo plano al inicio. Medir datos/RAM/CPU; evaluar preferencia de precarga/ahorro de datos y red no medida.
+- [ ] Verificar que errores silenciados de inicialización yt-dlp/FFmpeg se reflejen en estado/diagnóstico y no dejen funciones falsamente disponibles.
+- [ ] Medir suma de cachés Media3/Coil/NewPipe y picos de memoria de WebView, LibVLC, player y karaoke simultáneos.
+- [ ] Validar rutas recibidas por Intent contra rutas conocidas y controles de autenticación; probar extra inválido/repetido y proceso muerto durante el toast de actualización.
+- [ ] PiP: probar Android 10 y Android 12+, rotación, multiwindow, foreground/background, notificaciones y privacidad al salir de la app.
+- [ ] PlaybackCoordinationBus: probar dos reproductores, screencast, cierre, navegación rápida y callbacks después de destruir ViewModels.
+- [ ] Ecualizador: el estado de bandas/preset se mantiene en memoria del singleton; decidir si debe persistirse entre muerte del proceso. Probar fabricantes con diferente número/rango de bandas, fallback y clipping de BassBoost.
+- [ ] SmartPlayerStrategy: validar protocolos/códecs reales en dispositivo (RTMP/RTSP/HLS/DASH, MKV/FLV, multicanal/subtítulos) y fallback efectivo; selector unitario no prueba soporte del motor.
+- [ ] MediaTrimmerSheet: probar liberación de ExoPlayer de preview al cerrar/cambiar elemento/rotar/cancelar y rangos cuando la duración detectada difiere de la biblioteca.
+- [ ] TV: prueba D-pad de todos los modales, sliders, chips y formularios; comprobar que el borde/escala de foco no recorta componentes.
+
+Detalle en [Auditoría.md](../Auditor%C3%ADa.md). Son validaciones pendientes; no se ha completado una matriz de dispositivos.
