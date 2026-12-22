@@ -555,3 +555,41 @@ Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadAc
 5. Pruebas del parser de letras, límites de respuesta, errores de servicio y carreras al cambiar de canción.
 
 **Clasificación:** el actualizador ya valida HTTPS/host, versión y estructura APK, y comprueba SHA-256 si está disponible. La selección de ABI y el comportamiento cuando falta digest requieren una decisión/prueba; no se ha probado una actualización completa en dispositivo durante esta auditoría.
+
+
+## Auditoría adicional: cola de captura, recorte y gestión de caché — 2026-12-22
+
+### Cola de captura: hallazgo prioritario
+
+- `CaptureQueueRepository.enqueueSelectedForDownload()` obtiene las filas seleccionadas, encola una descarga individual o un lote, marca como `QUEUED` las filas del snapshot y en la ruta de lote devuelve `result.newQueuedCount`, que puede ser menor que el número de filas del snapshot si algunas ya existían o no se encolaron.
+- **Hallazgo confirmado por flujo de código:** `CaptureQueueViewModel.smartBatchDownloadAll()` llama a `enqueueSelectedForDownload()`, recibe `queuedCount`, pero después ejecuta `removeIds(allIds)` con todos los IDs pendientes, sin usar `queuedCount` para decidir qué borrar. Si el encolado devuelve cero/parcial o falla de forma recuperable sin lanzar excepción, la UI puede eliminar de la Cola de Captura enlaces que no quedaron en la cola de descargas. No se ha reproducido con un test; es una inconsistencia clara del flujo y prioridad alta para corregir/testear.
+- La misma operación presenta mensaje de éxito usando el conteo devuelto, pero el texto afirma que la cola se limpió; necesita reflejar qué filas se encolaron realmente. Debe eliminarse solo el conjunto confirmado por resultado o usarse una operación transaccional que retorne IDs aceptados/rechazados.
+- En `captureFromText()`, se procesa cada URL individualmente y hay deduplicación local/canónica, además de comprobación contra Biblioteca y cola. Revisar carrera entre dos capturas simultáneas: consulta previa y `insertIgnore` reducen duplicados, pero confirmar cómo se reporta conflicto por clave canónica cuando la URL normalizada difiere.
+- El análisis automático limita concurrencia con un semáforo de 2, usa timeout de 35 s y limita intentos en memoria. El mapa de intentos no persiste entre procesos; tras reinicio se vuelven a programar enlaces `PENDING/FAILED/ANALYZING` y el presupuesto de intentos comienza de nuevo. Probar fallos repetidos, cancelación y recuperación sin bucles de análisis.
+- `findCapturedLegacyMatch()` escanea el snapshot completo al no encontrar coincidencia directa. Es una ruta de compatibilidad razonable, pero puede encarecer la captura con colas grandes; medir y considerar backfill de claves canónicas si los datos lo justifican.
+
+### Recorte de audio/vídeo
+
+- `MediaTrimmerEngine` admite FFmpeg y Media3 con cadena de fallback configurable; maneja cancelación diferenciada, elimina el temporal del motor que falla, reporta progreso y confirma el resultado a través de `LibraryRepository.commitTrimmedMedia()`. El archivo temporal de entrada y salida se limpian en `finally`.
+- Pendiente probar límites de start/end, clip de duración mínima, entrada SAF revocada, archivo corrupto, espacio insuficiente, cancelación durante FFmpeg/Transformer y durante commit, y que un fallo del commit no sustituya ni borre el original cuando `replaceOriginal` está activado.
+- Validar preservación de orientación/rotación, timestamps, pistas de audio múltiples, subtítulos, VFR, códecs no soportados, contenedor/extension, sincronía y calidad. Probar recorte de audio-only y extracción de audio de vídeo en ambos motores y comprobar el fallback real en el teléfono.
+- Confirmar que los argumentos FFmpeg se pasan de forma segura y que los nombres/extensiones de salida se normalizan; revisar espacio temporal y recuperación de temporales huérfanos tras cierre forzado.
+
+### Caché y herramientas de medios
+
+- `PlexohMediaCache` usa `SimpleCache` con LRU y configura el máximo al inicializarse usando el valor de preferencias actual, acotado entre 64 y 1024 MiB. Si el usuario cambia ese ajuste durante la sesión, la instancia ya creada puede seguir usando el límite anterior hasta reiniciar/recrear caché; confirmar UX y documentar el comportamiento.
+- `getCacheUsageBytes()` suma caché Media3, Coil y NewPipe. `clearAllCache()` elimina recursos de SimpleCache y borra carpetas Coil/NewPipe; probar que no se ejecute mientras lectores activos estén usando los archivos, que la base de índice siga coherente y que errores parciales se informen al usuario.
+- El prefetch acepta HTTP y HTTPS y solicita un máximo predeterminado de 450.000 bytes. Confirmar que se cancela al cambiar de vídeo, que la clave de caché respeta headers/URLs firmadas y que no se sirve contenido privado equivocado entre sesiones.
+- `MediaMimeResolver` realiza HEAD y luego GET con Range de 0–1023, sigue redirects y utiliza timeouts de conexión/lectura. Probar hosts lentos, redirect cross-protocol, respuestas 200 a Range, MIME incorrecto, HTML con extensión multimedia, 401/403 y URLs HLS/DASH con tokens. La inferencia por extensión es una heurística, no confirmación del formato.
+- `StreamManifestEstimator` estima duración/tamaño a partir de EXTINF/BANDWIDTH o duration/bandwidth del MPD. Son estimaciones y pueden sobreestimar al usar el ancho de banda máximo; probar overflow con valores extremos, playlists master sin segmentos, live HLS sin duración total, MPD dinámico y atributos XML con variaciones de formato.
+
+### Pendientes priorizados
+
+1. **P1 — Smart Batch:** cambiar el contrato para que el repositorio devuelva IDs aceptados/rechazados y eliminar únicamente elementos confirmados; añadir tests para retorno 0, parcial, excepción y duplicados.
+2. Probar coherencia de estados Room y biblioteca tras encolado parcial, reinicio y fallo de escritura; asegurar que la cola de captura no pierde enlaces.
+3. Añadir tests del recortador para límites de tiempo, reemplazo del original, commit fallido, cancelación y temporales huérfanos.
+4. Probar cambio dinámico de límite de caché y limpieza con reproducción activa; comprobar errores y recuperación de SimpleCache.
+5. Probar MIME/probes y manifest estimator con respuestas reales adversarias, timeouts y formatos HLS/DASH dinámicos.
+6. Medir coste de fallback de búsqueda legacy en la cola de captura con miles de elementos.
+
+**Clasificación:** existe implementación de captura, análisis, recorte con fallback y caché LRU. El flujo Smart Batch contiene un riesgo concreto de eliminar todos los pendientes aunque el número encolado sea menor; requiere corrección y test específico. Los demás puntos son cobertura pendiente, no fallos reproducidos.
