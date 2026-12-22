@@ -2654,7 +2654,9 @@ private fun VideoPlaybackContent(
                 } else {
                     Icon(
                         Icons.Rounded.DownloadForOffline,
-                        contentDescription = directQualityLabel?.let { "Descargar $it (mantén para opciones)" } ?: "Descargar",
+                        contentDescription = directQualityLabel?.let {
+                            "Descargar $it (mantén para opciones)"
+                        } ?: "Descargar",
                         tint = if (directQualityLabel != null) PlexohColors.ElectricCyan else Color.White
                     )
                 }
@@ -2704,8 +2706,6 @@ private fun VideoPlaybackContent(
                     Icon(Icons.Rounded.Share, "Compartir", tint = Color.White)
                 }
             }
-        }
-
         }
     }
 
