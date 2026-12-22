@@ -110,3 +110,11 @@ Añadir pruebas por capas con dependencias simuladas y reservar las comprobacion
 ## Criterio de cierre
 
 No marcar FFmpeg/yt-dlp como reparados hasta que la APK del commit exacto compile, pasen pruebas automatizadas pertinentes y el dispositivo complete con éxito los flujos que fallaban. Guardar como evidencia la ABI, el resultado de FFmpeg, versión de yt-dlp y el diagnóstico sin datos sensibles.
+
+
+## Estado CI correlacionado con esta auditoría
+
+- Run [#245 / 51182807429](https://github.com/cdg3888/Plexoh-F2/actions/runs/51182807429), commit `8aed7894f9a5d256835d9558f327b4f7af4a7f9c`: APK Debug arm64-v8a, pruebas JVM, Robolectric y job de análisis estático finalizaron correctamente; Release se omitió intencionalmente.
+- El job de análisis estático terminó `BUILD SUCCESSFUL`, pero el log contiene avisos KtLint persistentes en `ShortsScreen.kt` y `LibraryViewModelTest.kt`; no equivale a cero advertencias.
+- El artefacto Debug inspeccionado fue `Debug-Test-arm64-v8a`, ID `17599068440`; el APK incluye `libc++_shared.so` (9.236.352 bytes). La inspección del APK no valida su carga en el teléfono.
+- El informe y las actualizaciones documentales se añadieron en commits posteriores al run #245. No se encontró un workflow asociado al commit documental consultado; no se afirma que estos cambios documentales hayan sido compilados por CI.

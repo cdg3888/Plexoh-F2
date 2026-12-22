@@ -1883,3 +1883,12 @@ Informe detallado: [`docs/AUDITORIA_FFMPEG_YTDLP_GITHUB_API_2026-12-22.md`](AUDI
 
 La auditoría distingue código leído, hipótesis upstream y verificaciones aún pendientes; ver el informe para archivos y pasos reproducibles.
 - [x] Inspeccionar el APK Debug arm64-v8a del run #245 (artifact 17599068440): contiene `libffmpeg.so`, `libffmpeg.zip.so`, `libffprobe.so` y `libc++_shared.so` (9.236.352 bytes). El payload comprimido FFmpeg contiene `librubberband.so`, pero no `libc++_shared.so`. Esto descarta la ausencia total en ese APK Debug, no valida la resolución dinámica ni la variante Release.
+
+
+## Estado CI vinculado a la auditoría de medios — 2026-12-22
+
+- [x] Revisar el run [#245](https://github.com/cdg3888/Plexoh-F2/actions/runs/51182807429): Debug arm64-v8a, unit tests JVM, Robolectric y job de análisis estático finalizaron correctamente; Release se omitió intencionalmente.
+- [ ] Corregir los avisos KtLint que siguen en `ShortsScreen.kt` y `LibraryViewModelTest.kt`; el job verde no significa cero avisos.
+- [x] Inspeccionar el APK Debug arm64-v8a del artefacto `17599068440`: incluye `libffmpeg.so`, `libffmpeg.zip.so`, `libffprobe.so` y `libc++_shared.so`.
+- [ ] Validar en el dispositivo la carga nativa y los flujos FFmpeg/yt-dlp. La presencia de las bibliotecas en APK no prueba que funcionen en tiempo de ejecución.
+- [ ] Las actualizaciones de documentación posteriores al run #245 no cuentan como validación de código; no se encontró un workflow asociado a los commits documentales consultados.
