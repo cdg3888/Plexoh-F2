@@ -198,12 +198,17 @@ fun BrowserScreen(
 
     DisposableEffect(isVideoFullscreen) {
         val activity = context.findActivity()
+        val previousOrientation = activity?.requestedOrientation
+            ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         if (isVideoFullscreen) {
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            // HTML5 fullscreen does not expose reliable intrinsic dimensions here.
+            // Do not force landscape: it crops/rotates portrait clips on phones.
+            // Let the device/manifest orientation policy determine the orientation.
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
         onDispose {
             if (isVideoFullscreen) {
-                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                activity?.requestedOrientation = previousOrientation
             }
         }
     }
