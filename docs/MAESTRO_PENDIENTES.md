@@ -1947,3 +1947,43 @@ Informe ampliado: `docs/AUDITORIA_FFMPEG_YTDLP_GITHUB_API_2026-12-22.md`.
 - [ ] **P1 — Worker de actualización:** `AppUpdateCheckWorker.doWork` convierte `Result.failure` de la comprobación en `Result.success()`; separar fallo transitorio de ausencia legítima de actualización y definir reintento/backoff.
 - [ ] **P1 — Descarga reanudable:** `TurboHttpDownloader.downloadFile` borra `.part` y `.part.json` ante cualquier excepción de la ruta multihilo antes del fallback secuencial; decidir qué errores requieren reiniciar y cuáles pueden preservar progreso seguro.
 - [ ] Añadir tests para fallback de GitHub 403/429, resultado del worker y fallo de segmento con progreso parcial.
+
+## Auditoría complementaria de navegación, reproducción, datos y workflows (2026-12-22)
+
+Referencia auditada: `52de3cc0339c287e64e2a2b146f68a75f0793d08` en `Remejoras-Cambios`. Esta sección registra hallazgos de inspección estática; no implica que se hayan reproducido en un dispositivo ni que se haya ejecutado una nueva compilación Release.
+
+### Navegador WebView y pantalla completa
+
+- [ ] **P1 — Puente JavaScript:** `PlexohWebView.kt` registra `PlexohShieldBridge` con `addJavascriptInterface`; los métodos expuestos no verifican de forma visible el origen llamante. Las páginas cargadas pueden invocar métodos nativos expuestos. Revisar qué métodos necesitan el puente, limitar navegación/orígenes y evitar aceptar solicitudes sensibles desde sitios no confiables.
+- [ ] **P1 — Regresión navegador/Sniffer:** `onDispose` intenta conservar el WebView vivo, guardar estado y pausarlo para evitar recargas. `LaunchedEffect(userAgentMode)` sí ejecuta `reload()` si el User-Agent calculado difiere del actual. Esto confirma una causa de recarga al cambiar modo UA, pero **no demuestra** que sea la causa del refresco al abrir Sniffer. Añadir pruebas de navegación, ida/vuelta entre pantallas, rotación y cambio de UA.
+- [ ] **P1 — Pantalla completa HTML5:** la orientación se deja en `SCREEN_ORIENTATION_UNSPECIFIED` para no forzar horizontal y recortar vídeos verticales. No se verificó físicamente la entrada/salida de fullscreen ni el comportamiento tras rotación, cambio de pantalla o crash del renderer.
+- [ ] No se encontraron pruebas JVM específicas de `BrowserScreen`, `PlexohWebView` o navegación WebView en el árbol de pruebas auditado. La CI no sustituye pruebas físicas de estos casos.
+
+### Reproducción y transmisión
+
+- [ ] **P1 — Cabeceras por origen:** `YouTubeHubPlaybackManager.resolveHeadersForUri()` devuelve `activePlaybackHeaders` para cualquier URI sin cabeceras exactas registradas; `PlexohMediaCache` las aplica como cabeceras predeterminadas de la solicitud. Revisar HLS/DASH con segmentos de otro origen y no reenviar `Cookie`/`Authorization` a hosts no autorizados. Riesgo de código confirmado; exfiltración real no demostrada.
+- [ ] **P1 — Proxy LAN:** en `LocalStreamHeaderProxy.kt`, las cabeceras base se filtran por origen cuando hay token, pero luego se combinan `perUrlHeaders[targetUrl]` sin repetir el filtro. Aplicar el filtro final después de combinar ambas fuentes y probar redirecciones.
+- [ ] **P2 — HLS grande:** la reescritura usa `body.string()` y crea otra cadena/arreglo de bytes; establecer límites razonables y probar listas grandes/concurrencia sin romper HLS.
+- [ ] Verificar en pruebas de integración credenciales en redirecciones, HLS con claves/segmentos en varios hosts, Range, seek y cierre del proxy.
+
+### YouTube Hub / Shorts
+
+- [ ] **P1 — Cursor de paginación consumido ante error:** `fetchYouTubeHubCategory()` elimina `pageCursors[pageToken]` antes de ejecutar la solicitud de continuación. Si la solicitud falla, el ViewModel conserva el token anterior; al reintentar, el cursor ya no existe y la paginación puede quedar atascada hasta recargar la categoría. Consumir el cursor solo tras éxito o recrearlo en el fallo.
+- [ ] **P2 — Duplicados dentro de una misma página:** `ShortsViewModel.loadNextPage()` filtra los elementos contra el conjunto de URLs ya cargadas, pero no añade al conjunto cada URL nueva mientras filtra la página. Si la propia página contiene URLs repetidas, estas pueden agregarse duplicadas. Deduplicar la página y el resultado combinado.
+- [ ] **P2 — Coste del fallback yt-dlp:** la continuación aumenta el número solicitado y vuelve a recuperar resultados previos para paginar por offset, hasta el límite configurado de 300. Evitar repetir descargas completas de resultados en cada página si el proveedor permite una estrategia incremental.
+- [ ] No se encontraron tests dedicados a `NewPipeMediaEngine` para fallos de continuación, reintentos, deduplicación entre páginas, recuperación de cursor ni paginación híbrida NewPipe/yt-dlp.
+
+### Copias de seguridad y privacidad de diagnósticos
+
+- [ ] **P1 — Importación de respaldo sin límite:** `PlexohBackupManager.importBackupJson()` lee el JSON completo con `readText()` sin límite visible de tamaño; en dispositivos con memoria limitada, un archivo enorme puede provocar OOM.
+- [ ] **P1 — Restauración parcial:** los ajustes y otras colecciones se aplican antes de terminar de procesar todas las secciones. Un archivo malformado o inválido en una sección posterior puede dejar una restauración parcial. Validar tamaño, versión y estructura antes de aplicar cambios; definir rollback o importación transaccional donde sea viable.
+- [ ] **P1 — Respaldo con posibles credenciales:** la exportación incluye `WatchLaterEntity.headersJson`, además de URLs que podrían contener parámetros de sesión. El JSON exportado no se cifra desde este manager. Avisar al usuario y redactar o proteger credenciales antes de exportar/compartir.
+- [ ] **P2 — Diagnósticos:** los logs pueden incluir URLs completas y errores; `GitHubIssueReporter` incorpora el mensaje y parte del stack trace al reporte enviado a GitHub. No se observó envío automático general en los fragmentos auditados; redactar tokens, cookies y parámetros sensibles antes de exportar o enviar manualmente.
+
+### Workflows y evidencia CI
+
+- [ ] Los workflows `All in One.yml` y `Apk Debug Release & Test.yml` declaran `contents: write`, opciones de publicación y `GRADLE_OPTS` con heap de 2560 MiB; evitar ejecutarlos para auditorías rutinarias y reducir permisos al mínimo necesario.
+- [ ] `release-apk.yml` está limitado a `main` y requiere secretos de firma; no ejecutarlo desde esta auditoría. Mantiene la configuración de heap de 2560 MiB, que debe revisarse a la luz del OOM de Release registrado previamente.
+- [x] Para este HEAD, GitHub Actions **Debug Test #253** (`51195973647`) finalizó con éxito: pruebas JVM, Robolectric, Lint/análisis estático y APK Debug.
+- [ ] El job **Compilar APK Release** de #253 fue omitido. Esta ejecución no valida Release ni los APK de todas las ABI.
+- [ ] No se han realizado pruebas físicas nuevas ni se han cambiado archivos funcionales como parte de esta auditoría.
