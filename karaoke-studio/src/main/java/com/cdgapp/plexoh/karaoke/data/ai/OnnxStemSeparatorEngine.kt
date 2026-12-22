@@ -363,7 +363,6 @@ class OnnxStemSeparatorEngine @Inject constructor(
                             if (tempInstrumentalWav.exists() && tempInstrumentalWav.length() > 0L) {
                                 aiSuccess = true
                             } else {
-                                fallbackReason = "Processed wav empty"
                             }
                         } finally {
                             runCatching { session.close() }
