@@ -219,6 +219,7 @@ fun PlexohVideoPlayerOverlay(
     var isFullscreen by remember(request.item.id) { mutableStateOf(false) }
     var fillScreenZoom by remember(request.item.id) { mutableStateOf(false) }
     var forceLandscape by remember(request.item.id) { mutableStateOf(false) }
+    var orientationWasManuallyToggled by remember(request.item.id) { mutableStateOf(false) }
     var liveMetrics by remember(activeItem.id) { mutableStateOf(LiveVideoMetrics()) }
     var showTechInfo by remember { mutableStateOf(false) }
     var techInfo by remember { mutableStateOf<MediaTechnicalInfo?>(null) }
@@ -265,9 +266,15 @@ fun PlexohVideoPlayerOverlay(
         ) == VideoPlayerEngine.LIBVLC
     }
 
-    LaunchedEffect(liveMetrics.width, liveMetrics.height) {
+    LaunchedEffect(liveMetrics.width, liveMetrics.height, isFullscreen, activeItem.id) {
         if (liveMetrics.width > 0 && liveMetrics.height > 0) {
             activityCoordinator.setPipAspectRatio(liveMetrics.width, liveMetrics.height)
+            // Entering fullscreen can happen before the decoder reports dimensions.
+            // Once dimensions arrive, follow the actual video orientation unless the
+            // user explicitly selected an orientation from the fullscreen controls.
+            if (isFullscreen && !orientationWasManuallyToggled) {
+                forceLandscape = liveMetrics.width >= liveMetrics.height
+            }
         }
     }
 
@@ -334,12 +341,21 @@ fun PlexohVideoPlayerOverlay(
     fun toggleFullscreen() {
         val next = !isFullscreen
         isFullscreen = next
+        orientationWasManuallyToggled = false
         if (next) {
-            val isExplicitPortraitVideo = liveMetrics.width > 0 && liveMetrics.height > liveMetrics.width
-            forceLandscape = !isExplicitPortraitVideo
+            // Do not assume landscape while metadata is still unknown. The effect
+            // above selects the correct orientation as soon as video dimensions arrive.
+            forceLandscape = liveMetrics.width > 0 &&
+                liveMetrics.height > 0 &&
+                liveMetrics.width >= liveMetrics.height
         } else {
             forceLandscape = false
         }
+    }
+
+    fun toggleFullscreenOrientation() {
+        orientationWasManuallyToggled = true
+        forceLandscape = !forceLandscape
     }
 
     if (isInPipMode && !isAudioOnly && !isImageOnly) {
@@ -398,7 +414,7 @@ fun PlexohVideoPlayerOverlay(
                     fillScreenZoom = fillScreenZoom,
                     onToggleFullscreen = ::toggleFullscreen,
                     onToggleResizeMode = { fillScreenZoom = !fillScreenZoom },
-                    onToggleOrientation = { forceLandscape = !forceLandscape },
+                    onToggleOrientation = ::toggleFullscreenOrientation,
                     onRequestInfo = ::openTechnicalInfoDialog,
                     onVideoMetricsUpdated = { liveMetrics = it }
                 )
