@@ -985,3 +985,16 @@ Detalle técnico y clasificación en [Auditoría.md](../Auditor%C3%ADa.md). La i
 - [ ] Letras LRCLIB: probar LRC con múltiples timestamps, centésimas/milésimas, metadata, tiempos fuera de duración, respuesta vacía/grande/lenta y carrera al cambiar de canción; diferenciar fallo de red de “sin letra” si la UI lo necesita.
 
 Detalle en [Auditoría.md](../Auditor%C3%ADa.md). La revisión fue estática; no se validó un update real en dispositivo.
+
+
+## Auditoría cola de captura, recorte y caché — 2026-12-22
+
+- [ ] **P1 — Smart Batch puede perder enlaces:** `CaptureQueueViewModel.smartBatchDownloadAll()` encola IDs, recibe `queuedCount` y luego elimina `allIds` completos sin usar el resultado para decidir qué borrar. En lotes parciales/cero puede desaparecer de la cola un enlace que no se encoló. Corregir el contrato para devolver IDs aceptados/rechazados y añadir pruebas de 0/parcial/excepción/duplicados antes de cambiar el código.
+- [ ] Probar consistencia de estados Room y biblioteca después de encolado parcial, reinicio y fallo de escritura.
+- [ ] Cola de captura: pruebas de captura simultánea de URLs equivalentes, fallback legacy con colas grandes, timeout/reintentos de análisis y recuperación tras proceso muerto.
+- [ ] Recorte FFmpeg/Media3: probar start/end inválidos, SAF revocado, archivo corrupto, poco espacio, cancelación durante cada fase, commit fallido y garantía de no perder el original con `replaceOriginal`.
+- [ ] Validar rotación, timestamps, VFR, audio multitrack, subtítulos, códecs/contendedores y sincronía en ambos motores y en dispositivo.
+- [ ] Caché: el LRU se inicializa con la preferencia actual (64–1024 MiB); verificar si cambiar el límite requiere recrear caché/reiniciar. Probar limpieza con reproducción activa y errores parciales.
+- [ ] MIME y HLS/DASH: probar HEAD/Range, redirecciones, HTML con extensión multimedia, 401/403, playlists master/live, MPD dinámico y valores extremos del estimador.
+
+Detalle en [Auditoría.md](../Auditor%C3%ADa.md). El riesgo Smart Batch está confirmado por el flujo de código, pero aún no se reprodujo con test; los demás puntos requieren pruebas.
