@@ -439,3 +439,79 @@ Pendientes:
 7. Validar en dispositivo sesiones largas, memoria de listas/resoluciones, scroll al cargar páginas, cambios de pestaña y conexión inestable.
 
 **Clasificación:** existen guardas de concurrencia y tests unitarios útiles de política de paginación; la integración con proveedores, tokens repetidos, deduplicación entre páginas y recuperación de preferencias requieren cobertura adicional. No se declara un fallo reproducido.
+
+
+## Auditoría adicional: WebView, superficie de entrada, cookies y diagnósticos — 2026-12-22
+
+### Alcance y método
+
+Lectura estática de `AndroidManifest.xml`, `PlexohWebView.kt`, `ShareDownloadActivity.kt`, `CaptureQueueRepository.kt`, `PlexohCookieManager.kt`, `DiagnosticLogger.kt`, `GitHubIssueReporter.kt` y `file_paths.xml`. No se ejecutó análisis dinámico ni pruebas de seguridad en un dispositivo; los puntos siguientes son configuraciones y escenarios a verificar, no vulnerabilidades explotadas.
+
+### WebView y navegación
+
+- La WebView necesita JavaScript para sus funciones de detección/escudo y expone `PlexohShieldBridge` mediante `addJavascriptInterface`. La interfaz tiene múltiples métodos `@JavascriptInterface`, incluidos callbacks de captura de medios y transferencia de blobs. La exposición está ligada al contenido cargado en esa WebView; por ello, la validación de navegación, la política de orígenes y la limitación de los datos que acepta cada método son críticas.
+- `mixedContentMode` se configura como `MIXED_CONTENT_COMPATIBILITY_MODE` y el manifest tiene `usesCleartextTraffic=true`. Esto permite compatibilidad con sitios/contenido HTTP, pero reduce la protección frente a contenido inseguro. Revisar si puede aplicarse una excepción acotada a destinos que lo necesiten, sin romper reproducción o descargas legítimas.
+- La navegación principal trata HTTP/HTTPS, bloquea/redirige según reglas y envía esquemas externos a un Intent cuando la política del sitio lo permite. Probar `intent://`, esquemas desconocidos, URLs con credenciales, host Unicode/punycode, puertos no estándar, redirects HTTP→HTTPS/HTTPS→HTTP y URLs malformadas. No asumir que el escudo de red bloquea todo el tráfico del sistema: opera sobre las capas implementadas por la app.
+- La transferencia de blob tiene un límite de 96.000.000 caracteres Base64 (documentado en el código como 70 MB). El contenido se acumula en un `StringBuilder` y luego se pasa como cadena completa; Base64 y copias intermedias aumentan mucho el pico de memoria. En dispositivos de memoria limitada, probar blobs grandes, chunks simultáneos, cancelación, ID duplicado, datos corruptos y limpieza al destruir/navegar fuera. Considerar límite total de memoria/transferencias simultáneas y escritura incremental a archivo.
+- La interfaz de JavaScript recibe URLs, nombres, MIME y metadatos desde contenido web. Verificar sanitización de nombre de archivo y MIME en el punto final de escritura, así como que los callbacks no acepten arbitrariamente rutas o datos fuera del directorio permitido.
+- La configuración de cookies habilita cookies generales y modifica cookies de terceros según las preferencias del escudo. Debe probarse el comportamiento real por sitio, especialmente allowlist, modo incógnito, cierre de pestaña y cambio de preferencias durante una navegación.
+
+### Actividades exportadas y enlaces compartidos
+
+- `ShareCaptureActivity` y `ShareDownloadActivity` están exportadas para aceptar `ACTION_SEND`/`PROCESS_TEXT` de tipo `text/plain`, lo cual es necesario para el flujo de compartir. La entrada es externa y no confiable: probar texto enorme, varias URLs, URL con credenciales, esquema no HTTP, intent vacío, extras contradictorios, doble entrega y `onNewIntent` durante análisis/descarga.
+- `ShareDownloadActivity.onNewIntent()` llama a `recreate()`. Verificar que el segundo enlace compartido no deja una tarea anterior activa, no duplica una descarga y no pierde la acción del usuario.
+- La cola de captura y el extractor deben revalidar el enlace después de normalizar/seguir redirecciones; validar también que el destino final no cambia a un esquema no permitido y que los fallos de extracción terminan en un estado recuperable.
+
+### FileProvider y archivos
+
+- El provider no está exportado y requiere permisos URI, lo cual es positivo. Sin embargo, `file_paths.xml` declara `external-path path="Download/"`, `external-files-path path="." ` y `files-path path="." `; los dos últimos abarcan raíces amplias. Revisar todos los puntos que generan URI para compartir/instalar/exportar y limitar los paths al mínimo necesario, para reducir el impacto de un URI concedido incorrectamente.
+- El manifest declara `REQUEST_INSTALL_PACKAGES` y permisos de almacenamiento antiguos con límites de SDK. Verificar que la solicitud de instalación solo se inicia tras acción explícita, que el APK se valida antes de abrir el instalador y que los permisos en Android moderno no se confunden con acceso general a archivos.
+
+### Cookies y credenciales
+
+- `PlexohCookieManager` combina cookies de WebView con cookies importadas para crear archivos temporales de Netscape destinados a yt-dlp. Las cookies de sesión son credenciales: probar que se filtran solo al dominio/subdominio previsto, que no se reutilizan por error entre plataformas, que el archivo temporal se borra en éxito, error y cancelación, y que los archivos importados están validados y limitados en tamaño.
+- Revisar el cálculo de dominio raíz, cookies con prefijos `__Host-`/`__Secure-`, cookies con mismo nombre en dominios distintos, expiración y entradas con tabuladores/saltos de línea. La fusión por nombre puede perder cookies homónimas legítimas de dominios diferentes; verificar casos reales antes de cambiar la política.
+- Probar importación de archivo enorme, archivo inválido, múltiples archivos con algunos errores y revocación de permisos SAF. Definir si la importación parcial se informa de forma clara y si la sesión anterior permanece intacta ante fallo.
+
+### Diagnósticos y reporte remoto
+
+- `DiagnosticLogger` guarda logs en `filesDir`, mantiene el buffer de log acotado a 256.000 caracteres, limita el archivo a 512.000 bytes y conserva hasta 25 informes pendientes. Esto proporciona límites de retención útiles.
+- Los informes guardan mensaje, stack trace, ubicación exacta y resumen del dispositivo. Los mensajes de excepción o trazas pueden incluir URLs, tokens u otros datos del contexto; aplicar redacción antes de exportar/compartir y mostrar al usuario qué se enviará.
+- `GitHubIssueReporter` publica el stack trace y datos del dispositivo en una incidencia de GitHub usando un token recibido como argumento. Confirmar que el envío solo ocurre tras consentimiento explícito, que el token nunca se escribe en logs/backup/URL, que se maneja HTTP 401/403/429 sin filtrar el cuerpo de respuesta con datos innecesarios y que el repositorio destino se valida como `owner/repo` antes de construir la URL.
+- La exportación de diagnóstico escribe al URI que entrega el llamador y el logger tolera JSON de incidencias corrupto devolviendo una lista vacía. Probar fallo de disco, escritura interrumpida, concurrencia entre limpiar/guardar, reinicio durante flush y recuperación de informes.
+
+### Pendientes de validación
+
+1. Añadir tests unitarios/instrumentados para validación de URL y esquemas, entradas externas de share sheet, intent duplicado y redirecciones.
+2. Probar la WebView con Safe Browsing, SSL inválido, renderer muerto, navegación entre sitios, contenido mixto, allowlist y JavaScript bridge; comprobar explícitamente que errores TLS no se ignoran y que datos no confiables no alcanzan operaciones privilegiadas.
+3. Reducir/medir el pico de memoria de blobs; probar el límite de 70 MB en dispositivo de 4 GB y varias transferencias simultáneas.
+4. Auditar todos los emisores de URI de FileProvider y restringir `file_paths.xml` a subdirectorios concretos si es compatible.
+5. Tests de cookies por dominio, expiración, importación corrupta/grande, cancelación y limpieza temporal; nunca incluir valores de cookies en logs.
+6. Añadir redacción/confirmación visible para exportar diagnósticos y crear incidencias remotas; testear errores GitHub API y token inválido.
+7. Revisar la necesidad de `usesCleartextTraffic=true` y `MIXED_CONTENT_COMPATIBILITY_MODE` por separado, con pruebas de compatibilidad antes de endurecerlos.
+
+**Clasificación:** funciones de navegación, compartición, cookies y diagnóstico están implementadas; quedan pruebas de seguridad, límites de recursos y consentimiento/redacción. No se ha confirmado una explotación ni se recomienda cambiar estas opciones sin pruebas de compatibilidad.
+
+## Auditoría adicional: configuración de build, CI y publicación — 2026-12-22
+
+### Confirmado en configuración
+
+- Módulos Android `:app` y `:karaoke-studio`; AGP 8.7.2, Kotlin 2.0.21, KSP 2.0.21-1.0.27, Java/JVM 17, compileSdk/targetSdk 35 y minSdk 24. Hay flavors `mobile` y `tv`, con sufijo de aplicación para TV, y splits ABI sin APK universal. Deben verificarse todos los artefactos esperados y el dispositivo destino antes de declarar cobertura de distribución completa.
+- Release activa R8/minificación y resource shrinking; reglas ProGuard conservan paquetes amplios de LibVLC, NewPipe, Media3 y datos de Plexoh. Esto reduce el riesgo de reflexión rota pero puede limitar el beneficio de shrinking; medir tamaño y probar flujos críticos en Release.
+- `lint.checkReleaseBuilds = false`, Detekt `ignoreFailures = true` y ktlint `ignoreFailures = true`: esos análisis no son actualmente puertas bloqueantes en esta configuración. Debe quedar explícito en CI qué tareas son informativas y cuáles bloquean la publicación.
+- El workflow manual “Validación completa sin publicar” corre pruebas Mobile/TV, lint Mobile/TV y ensamblado Debug Mobile/TV; la compilación Release móvil firmada es condicional a secretos. El workflow de publicación se dispara en `main` o manualmente, ejecuta pruebas unitarias y compila Release Mobile/TV, genera checksums y publica un GitHub Release.
+- El workflow de publicación verifica el APK con `apksigner` si encuentra la herramienta, pero no falla explícitamente si no la encuentra; el workflow manual sí falla si no puede localizar `apksigner`. Alinear ambas políticas para que un release nunca se publique sin verificación de firma.
+- La versión se deriva de `plexohVersionName` y `versionCode` semántico. El valor por defecto de `plexohGithubRepo` es `cdg3888/Plexoh-Update`; es una configuración actual de destino de actualizaciones, no una decisión sobre el repositorio definitivo de distribución. Validar el valor efectivo de la propiedad en cada workflow y no asumir que el repo de código y el de Releases son el mismo.
+- Los workflows usan acciones referenciadas por tags mayores (por ejemplo `actions/checkout@v4`, `setup-java@v5`, `upload-artifact@v4`). Considerar pinning a SHA completo como endurecimiento de supply chain y revisar permisos mínimos por workflow.
+
+### Pendientes CI/release
+
+1. Ejecutar el workflow completo sobre el HEAD final y guardar el resultado real; no inferir éxito de un run queued, cancelled o de documentación actualizada.
+2. Hacer que firma/verificación sea obligatoria también en publicación, comprobar todos los APKs y generar/validar SHA-256 después de la firma.
+3. Decidir qué reglas de lint/Detekt/ktlint deben bloquear Release y configurar puertas gradualmente sin ignorar fallos silenciosamente.
+4. Verificar matriz de ABI/flavors, APK esperado por arquitectura, instalación/actualización sobre versión anterior, firma constante y actualización sin pérdida de datos.
+5. Confirmar que el valor de repositorio de actualización se pasa deliberadamente desde CI; no fijar todavía el repositorio definitivo de distribución.
+6. Revisar licencias y avisos de dependencias directas/transitivas y de modelos ONNX, por separado; conservar inventario de versiones y procedimiento de actualización.
+7. Evaluar reproducibilidad de builds, artefactos, checksums, permisos de publicación y protección contra ejecución de workflow manual sobre una referencia incorrecta.
+
+**Clasificación:** configuración de build y workflows existe; no se declara que la CI esté verde ni que un APK Release haya sido instalado/probado a partir de esta inspección.
