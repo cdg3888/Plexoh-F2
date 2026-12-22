@@ -197,7 +197,7 @@ fun YouTubeHubOptionsSheet(
                                     val details = listOfNotNull(
                                         track.trackTypeLabel,
                                         track.languageTag.takeIf { it.isNotBlank() }?.uppercase(),
-                                        track.bitrate.takeIf { it > 0 }?.let { "${it} kbps" }
+                                        track.bitrate.takeIf { it > 0 }?.let { "$it kbps" }
                                     ).joinToString(" · ")
                                     if (details.isNotBlank()) {
                                         Text(
