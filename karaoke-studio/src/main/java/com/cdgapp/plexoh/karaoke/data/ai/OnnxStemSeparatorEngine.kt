@@ -382,41 +382,29 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     if (t is CancellationException || t.cause is CancellationException || shouldStop()) {
                         throw CancellationException("Proceso ONNX cancelado").apply { initCause(t) }
                     }
-                    fallbackReason = t.message ?: t.javaClass.simpleName
-                    ffmpegBridge.reportDiagnosticError(TAG, "Error ejecutando ONNX Runtime", t)
+                    ffmpegBridge.reportDiagnosticError(TAG, "Error ejecutando ONNX Runtime; no se usará FFmpeg como sustituto del stem", t)
+                    return@withContext FfmpegExecResult(
+                        success = false,
+                        output = "Falló la separación de stems con IA: ${t.message ?: t.javaClass.simpleName}"
+                    )
                 }
             } else {
-                fallbackReason = lastDownloadError
+                return@withContext FfmpegExecResult(
+                    success = false,
+                    output = "No se pudo obtener el modelo ONNX: $lastDownloadError"
+                )
             }
 
             coroutineContext.ensureActive()
             if (shouldStop()) throw CancellationException("Proceso cancelado")
 
-            val finalExecutionResult = if (aiSuccess) {
-                FfmpegExecResult(success = true, output = "ONNX-AI")
-            } else {
-                onProgress(55, "Procesando filtro instrumental FFmpeg...")
-                val vocalRemovalFilter =
-                    "[0:a]asplit=2[low][high];" +
-                    "[low]lowpass=f=140,volume=1.2[bass];" +
-                    "[high]highpass=f=140,stereotools=mlev=0.015625:slev=1.45,equalizer=f=1500:t=q:w=1.2:g=-6,equalizer=f=3200:t=q:w=1.5:g=-5[side];" +
-                    "[bass][side]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[out]"
-
-                val separateCmd = listOf(
-                    "-y", "-i", tempWav.absolutePath,
-                    "-filter_complex", vocalRemovalFilter,
-                    "-map", "[out]",
-                    "-ar", "44100", "-ac", "2", "-sample_fmt", "s16",
-                    tempInstrumentalWav.absolutePath
+            if (!aiSuccess) {
+                return@withContext FfmpegExecResult(
+                    success = false,
+                    output = "La separación ONNX no generó un stem instrumental válido; no se ejecutará el fallback FFmpeg."
                 )
-                val res = ffmpegBridge.executeCommand(separateCmd)
-                coroutineContext.ensureActive()
-                if (shouldStop()) throw CancellationException("Proceso cancelado")
-                if (!res.success) {
-                    return@withContext res
-                }
-                FfmpegExecResult(success = true, output = "FFmpeg-Fallback: $fallbackReason")
             }
+            val finalExecutionResult = FfmpegExecResult(success = true, output = "ONNX-AI")
 
             if (!tempInstrumentalWav.exists() || tempInstrumentalWav.length() == 0L) {
                 return@withContext FfmpegExecResult(success = false, output = "Instrumental wav creation failed")
