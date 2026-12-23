@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal fun sanitizeLanMimeType(value: String): String {
     val candidate = value.trim()
-    val token = Regex("""^[A-Za-z0-9!#internal class LanMediaServer private constructor(^_.+-]+/[A-Za-z0-9!#internal class LanMediaServer private constructor(^_.+-]+$""")
+    val token = Regex("""^[A-Za-z0-9._+-]+/[A-Za-z0-9._+-]+$""")
     return if (candidate.length <= 127 && token.matches(candidate)) candidate else "application/octet-stream"
 }
 
