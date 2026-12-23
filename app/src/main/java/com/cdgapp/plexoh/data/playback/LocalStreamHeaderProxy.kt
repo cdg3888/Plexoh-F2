@@ -263,10 +263,14 @@ class LocalStreamHeaderProxy(
             }
 
             val nextBuilder = request.newBuilder().url(nextUrl)
+            val currentOrigin = originOf(response.request.url.toString())
             val nextOrigin = originOf(nextUrl.toString())
-            if (accessToken != null && (nextOrigin == null || nextOrigin != rootOrigin)) {
+            if (nextOrigin == null || nextOrigin != currentOrigin) {
+                // Credentials are scoped to the current origin, even when the local proxy
+                // does not require an access token (normal in-app playback).
                 nextBuilder.removeHeader("Cookie")
                 nextBuilder.removeHeader("Authorization")
+                nextBuilder.removeHeader("Proxy-Authorization")
             }
             response.close()
             request = nextBuilder.build()
