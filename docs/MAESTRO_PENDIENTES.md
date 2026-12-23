@@ -2212,3 +2212,10 @@ Correcciones implementadas en la rama `Remejoras-Cambios`. Los commits de códig
 - Prueba de regresión Robolectric/socket añadida para iniciar el servidor con un archivo temporal, truncar las cabeceras y comprobar HTTP 400.
 - [ ] Validar este cambio con GitHub Actions; hasta que termine CI, la corrección y el test no se consideran verificados.
 - Pendiente separado: evaluar la exposición CORS del token de transmisión y endurecer el puente JavaScript WebView; no se consideran resueltos por esta corrección.
+
+
+### Seguimiento CI — prueba de cabeceras truncadas LAN (2026-12-23)
+
+- La ejecución #354 (`51448859678`) detectó un fallo en la prueba nueva, no en la compilación: el test asumía que la URL LAN se podía parsear como URI con host IPv4/IPv6 convencional y obtenía puerto `-1` en el entorno Robolectric.
+- [x] Ajustar la prueba para extraer el puerto anunciado y conectar por loopback sin depender del formato IPv6 del host publicado.
+- [ ] Revalidar la prueba Mobile/TV y todo el workflow después de este ajuste. El resultado anterior de CI sigue siendo fallido y no debe presentarse como aprobado.
