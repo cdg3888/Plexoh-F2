@@ -107,8 +107,8 @@ class ConcurrencyAndUpdaterTest {
                   "html_url": "https://github.com/cdg3888/Plexoh-Update/releases/tag/v1.4.2",
                   "assets": [
                     {
-                      "name": "Plexoh-1.4.2-arm64-v8a.apk",
-                      "browser_download_url": "${server.url("/Plexoh-1.4.2-arm64-v8a.apk")}",
+                      "name": "Plexoh-mobile-1.4.2-arm64-v8a.apk",
+                      "browser_download_url": "${server.url("/Plexoh-mobile-1.4.2-arm64-v8a.apk")}",
                       "size": ${apkBytes.size},
                       "digest": "sha256:$validSha"
                     }
@@ -144,7 +144,15 @@ class ConcurrencyAndUpdaterTest {
             // A generic APK without an explicit supported ABI must not be selected.
             server.enqueue(
                 MockResponse().setBody(
-                    releaseJson.replace("Plexoh-1.4.2-arm64-v8a.apk", "Plexoh-1.4.2.apk")
+                    releaseJson.replace("Plexoh-mobile-1.4.2-arm64-v8a.apk", "Plexoh-1.4.2.apk")
+                )
+            )
+            assertTrue(manager.checkForUpdate().isFailure)
+
+            // A TV-flavor asset must not be installed by the mobile flavor.
+            server.enqueue(
+                MockResponse().setBody(
+                    releaseJson.replace("Plexoh-mobile-1.4.2-arm64-v8a.apk", "Plexoh-tv-1.4.2-arm64-v8a.apk")
                 )
             )
             assertTrue(manager.checkForUpdate().isFailure)
