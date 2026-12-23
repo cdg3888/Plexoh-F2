@@ -208,6 +208,8 @@ class ConcurrencyAndUpdaterTest {
                         .setResponseCode(302)
                         .addHeader("Location", server.url("/releases/tag/v9999.0.0").toString())
                 )
+                // Follow-up response for OkHttp's redirected request: this is HTML, never an APK.
+                server.enqueue(MockResponse().setBody("<html>Release page</html>"))
                 val manager = GitHubAppUpdateManager(
                     context = context,
                     baseHttpClient = OkHttpClient(),
