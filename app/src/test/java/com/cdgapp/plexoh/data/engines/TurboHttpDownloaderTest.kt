@@ -205,6 +205,43 @@ class TurboHttpDownloaderTest {
     }
 
     @Test
+    fun rejectsEmptyUnknownLengthResponseInsteadOfPromotingEmptyFile() = kotlinx.coroutines.runBlocking {
+        val server = okhttp3.mockwebserver.MockWebServer()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(
+                request: okhttp3.mockwebserver.RecordedRequest
+            ): okhttp3.mockwebserver.MockResponse {
+                if (request.method == "HEAD") {
+                    return okhttp3.mockwebserver.MockResponse().setResponseCode(405)
+                }
+                // No Content-Length: the client cannot infer the expected size.
+                return okhttp3.mockwebserver.MockResponse()
+                    .setResponseCode(200)
+                    .setChunkedBody(okio.Buffer(), 1)
+            }
+        }
+        server.start()
+        try {
+            val destination = temporaryFolder.newFile("empty-unknown-length.bin")
+            destination.delete()
+            var failed = false
+            try {
+                TurboHttpDownloader().downloadFile(
+                    server.url("/empty").toString(),
+                    destination,
+                    threads = 1
+                ) { _, _, _ -> }
+            } catch (_: java.io.IOException) {
+                failed = true
+            }
+            assertTrue("An empty response with unknown length must fail", failed)
+            assertTrue("An empty partial file must not be promoted", !destination.exists())
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun metadataReplacementKeepsOnlyCompleteNewContents() {
         val metadata = temporaryFolder.newFile("windows.json")
         metadata.writeText("""{"totalBytes":10,"windows":[]}""")

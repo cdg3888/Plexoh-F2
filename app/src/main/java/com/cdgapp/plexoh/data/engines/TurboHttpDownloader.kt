@@ -370,6 +370,9 @@ class TurboHttpDownloader @Inject constructor(
                         }
                     }
 
+                    if (responseBytes == 0L) {
+                        throw IOException("El servidor no entregó datos para la descarga")
+                    }
                     if (contentRange != null &&
                         responseBytes != contentRange.end - contentRange.start + 1L
                     ) {
