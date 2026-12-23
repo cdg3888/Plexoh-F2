@@ -158,6 +158,11 @@ class ConcurrencyAndUpdaterTest {
             assertNotNull(installedFile)
             assertTrue(installedFile!!.exists())
 
+            // A response whose byte count differs from the published asset size is rejected.
+            server.enqueue(MockResponse().setBody(Buffer().write(apkBytes)))
+            val badSizeUpdate = update.copy(assetSizeBytes = apkBytes.size.toLong() + 1L)
+            assertTrue(installManager.downloadAndInstall(badSizeUpdate).isFailure)
+
             // Corrupted checksum fails cleanly
             server.enqueue(MockResponse().setBody(Buffer().write(apkBytes)))
             val badHashUpdate: AppReleaseUpdate = update.copy(sha256 = "0".repeat(64))
