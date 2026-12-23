@@ -61,10 +61,12 @@ class YtDlpEngineInitializer @Inject constructor(
             initMutex.withLock {
                 if (!initialized) {
                     withContext(Dispatchers.IO) {
+                        val ytDlpBinary = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp/yt-dlp")
+                        YtDlpBinaryInstaller.recoverInterruptedInstall(ytDlpBinary)
                         YoutubeDL.getInstance().init(context)
                         FFmpeg.getInstance().init(context)
-                        initialized = true
                         _versionName.value = YoutubeDL.getInstance().versionName(context)
+                        initialized = true
                     }
                 }
             }
@@ -265,16 +267,7 @@ class YtDlpEngineInitializer @Inject constructor(
             if (!isValidZipAppBinary(tempFile)) {
                 return false
             }
-            if (!tempFile.setExecutable(true, false)) {
-                error("No se pudieron establecer permisos de ejecución para yt-dlp.")
-            }
-            if (!tempFile.renameTo(targetBinary)) {
-                tempFile.copyTo(targetBinary, overwrite = true)
-                tempFile.delete()
-                if (!targetBinary.setExecutable(true, false)) {
-                    error("No se pudieron establecer permisos de ejecución para yt-dlp.")
-                }
-            }
+            YtDlpBinaryInstaller.installValidatedBinary(tempFile, targetBinary)
             return true
         } catch (error: java.io.IOException) {
             throw java.io.IOException("No se pudo completar la descarga o escritura interna de yt-dlp.", error)
