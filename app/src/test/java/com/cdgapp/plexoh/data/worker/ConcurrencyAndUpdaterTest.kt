@@ -196,6 +196,38 @@ class ConcurrencyAndUpdaterTest {
         }
     }
 
+    @Test
+    fun updaterNeverTreatsReleaseHtmlAsApkWhenApiIsRateLimited() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            for (status in listOf(403, 429)) {
+                server.enqueue(MockResponse().setResponseCode(status).setBody("rate limited"))
+                server.enqueue(
+                    MockResponse()
+                        .setResponseCode(302)
+                        .addHeader("Location", server.url("/releases/tag/v9999.0.0").toString())
+                )
+                val manager = GitHubAppUpdateManager(
+                    context = context,
+                    baseHttpClient = OkHttpClient(),
+                    latestReleaseUrl = server.url("/api/latest").toString(),
+                    allowedDownloadHosts = setOf(server.hostName),
+                    allowInsecureHttpForTest = true,
+                    availableBytesProvider = { 200L * 1024L * 1024L },
+                    installerLauncher = null,
+                    latestReleasePageUrl = server.url("/releases/latest").toString()
+                )
+
+                val result = manager.checkForUpdate()
+                assertTrue("HTTP $status must not yield an installable HTML URL", result.isFailure)
+                assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("APK"))
+            }
+        } finally {
+            server.shutdown()
+        }
+    }
+
     private fun createMinimalApkZip(): ByteArray {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
