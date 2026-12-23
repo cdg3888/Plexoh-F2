@@ -30,6 +30,22 @@ import okhttp3.Request
 import org.json.JSONObject
 
 @Singleton
+/**
+ * Compares yt-dlp version identifiers conservatively. Prefix matches are unsafe because
+ * "2026.01" is not necessarily the same release as "2026.01.2". Nightly tags and installed
+ * version strings are compared after removing only conventional tag prefixes.
+ */
+internal fun ytDlpVersionsMatch(installed: String, remoteTag: String): Boolean {
+    fun normalize(value: String): String = value.trim()
+        .removePrefix("refs/tags/")
+        .removePrefix("refs/tags/v")
+        .removePrefix("v")
+        .lowercase(java.util.Locale.ROOT)
+    val left = normalize(installed)
+    val right = normalize(remoteTag)
+    return left.isNotBlank() && right.isNotBlank() && left == right
+}
+
 class YtDlpEngineInitializer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: PlexohPreferences,
@@ -303,13 +319,8 @@ class YtDlpEngineInitializer @Inject constructor(
         return false
     }
 
-    private fun versionsMatch(installed: String, remoteTag: String): Boolean {
-        val normInstalled = installed.trim().removePrefix("v").lowercase()
-        val normRemote = remoteTag.trim().removePrefix("v").lowercase()
-        return normInstalled == normRemote ||
-            normInstalled.startsWith(normRemote) ||
-            normRemote.startsWith(normInstalled)
-    }
+    private fun versionsMatch(installed: String, remoteTag: String): Boolean =
+        ytDlpVersionsMatch(installed, remoteTag)
 
     companion object {
         private const val UPDATER_USER_AGENT = "PlexohUpdater/1.0 (Android)"
