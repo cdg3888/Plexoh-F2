@@ -205,6 +205,45 @@ class TurboHttpDownloaderTest {
     }
 
     @Test
+    fun metadataReplacementKeepsOnlyCompleteNewContents() {
+        val metadata = temporaryFolder.newFile("windows.json")
+        metadata.writeText("""{"totalBytes":10,"windows":[]}""")
+
+        TurboHttpDownloader.writeMetadataAtomically(
+            metadata,
+            """{"totalBytes":20,"windows":[{"index":0,"start":0,"end":19,"downloaded":0}]}"""
+        )
+
+        assertEquals(
+            """{"totalBytes":20,"windows":[{"index":0,"start":0,"end":19,"downloaded":0}]}""",
+            metadata.readText()
+        )
+        assertTrue(!java.io.File("${metadata.absolutePath}.tmp").exists())
+        assertTrue(!java.io.File("${metadata.absolutePath}.backup").exists())
+    }
+
+    @Test
+    fun failedMetadataWritePreservesPreviousContents() {
+        val metadata = temporaryFolder.newFile("windows-preserved.json")
+        val previousContents = """{"totalBytes":10,"windows":[]}"""
+        metadata.writeText(previousContents)
+        // A directory at the temporary-file path forces the write to fail before promotion.
+        val tempPath = java.io.File("${metadata.absolutePath}.tmp")
+        assertTrue(tempPath.mkdir())
+
+        var failed = false
+        try {
+            TurboHttpDownloader.writeMetadataAtomically(metadata, """{"totalBytes":20,"windows":[]}""")
+        } catch (_: java.io.IOException) {
+            failed = true
+        }
+
+        assertTrue("A failed metadata write must be reported", failed)
+        assertEquals(previousContents, metadata.readText())
+        assertTrue(metadata.exists())
+    }
+
+    @Test
     fun failedPromotionPreservesExistingDestination() {
         val destination = temporaryFolder.newFile("existing.bin")
         val original = "original-content".toByteArray()

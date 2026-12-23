@@ -155,10 +155,12 @@ class TurboHttpDownloader @Inject constructor(
                 channel.force(true)
             } catch (t: Throwable) {
                 if (metaFile.parentFile?.isDirectory == true) {
-                    runCatching {
+                    try {
                         synchronized(metaLock) {
                             saveWindowsMeta(metaFile, totalBytes, windows)
                         }
+                    } catch (metadataFailure: Exception) {
+                        t.addSuppressed(metadataFailure)
                     }
                 }
                 throw t
@@ -424,8 +426,6 @@ class TurboHttpDownloader @Inject constructor(
     }
 
     private fun saveWindowsMeta(metaFile: File, totalBytes: Long, windows: List<ByteChunkWindow>) {
-        val parent = metaFile.parentFile ?: return
-        if (!parent.exists() && !parent.mkdirs()) return
         val arr = JSONArray()
         windows.forEach { w ->
             arr.put(
@@ -441,7 +441,7 @@ class TurboHttpDownloader @Inject constructor(
             put("totalBytes", totalBytes)
             put("windows", arr)
         }
-        runCatching { metaFile.writeText(root.toString()) }
+        writeMetadataAtomically(metaFile, root.toString())
     }
 
     private data class ProbeResult(
@@ -528,6 +528,70 @@ class TurboHttpDownloader @Inject constructor(
             val total = match.groupValues[3].toLongOrNull() ?: return null
             if (start < 0L || end < start || total <= end) return null
             return ParsedContentRange(start, end, total)
+        }
+
+        internal fun writeMetadataAtomically(metaFile: File, contents: String) {
+            val parent = metaFile.parentFile
+                ?: throw IOException("La ruta de metadatos no tiene directorio padre")
+            if (!parent.exists() && !parent.mkdirs()) {
+                throw IOException("No se pudo crear el directorio de metadatos")
+            }
+            if (!parent.isDirectory) {
+                throw IOException("El directorio de metadatos no es válido")
+            }
+
+            val tempFile = File("${metaFile.absolutePath}.tmp")
+            val backupFile = File("${metaFile.absolutePath}.backup")
+
+            // Recover a previous interrupted replacement before writing new metadata.
+            if (backupFile.exists()) {
+                if (!metaFile.exists()) {
+                    if (!backupFile.renameTo(metaFile)) {
+                        throw IOException("No se pudieron recuperar los metadatos anteriores")
+                    }
+                } else if (!backupFile.delete()) {
+                    throw IOException("No se pudo limpiar el respaldo de metadatos anterior")
+                }
+            }
+
+            if (tempFile.exists() && tempFile.isFile && !tempFile.delete()) {
+                throw IOException("No se pudo limpiar el temporal de metadatos")
+            }
+
+            try {
+                FileOutputStream(tempFile).use { output ->
+                    output.write(contents.toByteArray(Charsets.UTF_8))
+                    output.flush()
+                    output.fd.sync()
+                }
+            } catch (failure: Exception) {
+                if (tempFile.exists() && tempFile.isFile) tempFile.delete()
+                if (failure is IOException) throw failure
+                throw IOException("No se pudieron escribir los metadatos temporales", failure)
+            }
+
+            val movedPrevious = metaFile.exists()
+            if (movedPrevious && !metaFile.renameTo(backupFile)) {
+                tempFile.delete()
+                throw IOException("No se pudo respaldar el archivo de metadatos existente")
+            }
+
+            try {
+                if (!tempFile.renameTo(metaFile)) {
+                    throw IOException("No se pudieron finalizar los metadatos")
+                }
+            } catch (failure: Exception) {
+                if (movedPrevious && backupFile.exists() && !metaFile.exists()) {
+                    if (!backupFile.renameTo(metaFile)) {
+                        failure.addSuppressed(IOException("No se pudieron restaurar los metadatos anteriores"))
+                    }
+                }
+                tempFile.delete()
+                throw failure
+            }
+
+            // If cleanup fails, the valid new metadata is already committed; next save recovers it.
+            if (backupFile.exists()) backupFile.delete()
         }
 
         internal fun promotePartFile(partFile: File, destFile: File) {
