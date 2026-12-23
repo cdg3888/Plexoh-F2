@@ -2195,3 +2195,11 @@ Correcciones implementadas en la rama `Remejoras-Cambios`. Los commits de códig
 - [x] Evitar registrar en diagnósticos la ruta completa cuando se rechaza una fuente remota, ya que podría contener tokens o parámetros sensibles.
 - [ ] Validar estas modificaciones con el workflow CI correspondiente; no marcar como validadas hasta que compile y pasen las pruebas.
 - [ ] Resolver la autenticación de origen/frame del puente JavaScript de WebView con un diseño compatible con los niveles de Android admitidos.
+
+
+### Seguimiento de auditoría — robustez de playlists HLS (2026-12-23)
+
+- [x] Detectado que el reescritor HLS podía lanzar una excepción al intentar registrar referencias no HTTP(S), por ejemplo una URI `data:` dentro de un atributo `URI=`; el manejador exterior podía cerrar la conexión sin devolver una playlist válida.
+- [x] El reescritor ahora solo registra referencias HTTP(S) con host válido; conserva las referencias no HTTP(S) o malformadas y continúa procesando el resto de la playlist.
+- [x] Añadida prueba de regresión para una playlist con URI `data:` y un segmento HTTP normal.
+- [ ] Confirmar el resultado de CI para este cambio antes de marcar la corrección como validada.

@@ -90,6 +90,35 @@ class CastAndProxyTest {
     }
 
     @Test
+    fun localProxyPreservesNonHttpHlsReferencesWithoutAbortingPlaylist() {
+        val upstream = MockWebServer()
+        upstream.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "application/vnd.apple.mpegurl")
+                .setBody(
+                    "#EXTM3U\n" +
+                        "#EXT-X-SESSION-DATA:DATA-ID=\"metadata\",URI=\"data:text/plain,hello\"\n" +
+                        "segment.ts\n"
+                )
+        )
+        upstream.start()
+        val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
+        try {
+            val proxied = proxy.registerUrl(upstream.url("/playlist.m3u8").toString())
+            OkHttpClient().newCall(Request.Builder().url(proxied).build()).execute().use { response ->
+                assertEquals(200, response.code)
+                val body = response.body?.string().orEmpty()
+                assertTrue("Non-HTTP URI must be preserved", body.contains("URI=\"data:text/plain,hello\""))
+                assertTrue("HTTP segment should still be proxied", body.contains("/proxy?u="))
+                assertTrue(body.contains("segment.ts"))
+            }
+        } finally {
+            proxy.close()
+            upstream.shutdown()
+        }
+    }
+
+    @Test
     fun localProxyRejectsOversizedHlsPlaylistWithoutBufferingItUnbounded() {
         val upstream = MockWebServer()
         upstream.enqueue(

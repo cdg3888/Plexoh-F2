@@ -443,16 +443,28 @@ class LocalStreamHeaderProxy(
                 trimmed.startsWith("#") -> {
                     URI_ATTR_REGEX.replace(line) { match ->
                         val rawRef = match.groupValues[1]
-                        val resolved = runCatching { baseUri.resolve(rawRef).toString() }.getOrNull() ?: rawRef
-                        """URI="${registerUrl(resolved)}""""
+                        val proxiedRef = rewriteHlsReference(baseUri, rawRef)
+                        """URI="$proxiedRef""""
                     }
                 }
-                else -> {
-                    val resolved = runCatching { baseUri.resolve(trimmed).toString() }.getOrNull() ?: trimmed
-                    registerUrl(resolved)
-                }
+                else -> rewriteHlsReference(baseUri, trimmed)
             }
         }
+    }
+
+    /**
+     * HLS may contain URI attributes that are not network resources (for example data: URIs).
+     * Only HTTP(S) references can be registered with this proxy. Preserve other references
+     * and malformed URLs rather than aborting the entire playlist response.
+     */
+    private fun rewriteHlsReference(baseUri: URI, rawReference: String): String {
+        val resolved = runCatching { baseUri.resolve(rawReference).toString() }.getOrNull()
+            ?: return rawReference
+        val uri = runCatching { URI(resolved) }.getOrNull() ?: return rawReference
+        val isHttp = (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) &&
+            !uri.host.isNullOrBlank()
+        if (!isHttp) return rawReference
+        return runCatching { registerUrl(resolved) }.getOrDefault(rawReference)
     }
 
     override fun close() {
