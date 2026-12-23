@@ -149,7 +149,7 @@ class LocalStreamHeaderProxy(
                     val name = if (idx > 0) line.substring(0, idx) else ""
                     val value = if (idx > 0) line.substring(idx + 1).trim() else ""
                     if (idx <= 0 || !REQUEST_HEADER_NAME_REGEX.matches(name) ||
-                        value.any { (it.code < 32 && it != '\\t') || it.code == 127 }
+                        value.any { (it.code < 32 && it != '\t') || it.code == 127 }
                     ) {
                         writeSimpleStatus(clientSock, 400, "Bad Request")
                         return
@@ -327,8 +327,8 @@ class LocalStreamHeaderProxy(
         while (count <= maxBytes) {
             val next = input.read()
             if (next < 0) return if (count == 0) null else String(bytes, 0, count, Charsets.ISO_8859_1)
-            if (next == '\\n'.code) break
-            if (next != '\\r'.code) {
+            if (next == '\n'.code) break
+            if (next != '\r'.code) {
                 bytes[count] = next.toByte()
                 count++
             }
