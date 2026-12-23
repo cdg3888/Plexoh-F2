@@ -148,13 +148,21 @@ class LocalStreamHeaderProxy(
                 }
 
                 val targetOrigin = originOf(targetUrl)
-                val originHeaders = if (accessToken == null || targetOrigin != null && targetOrigin == rootOrigin) {
-                    baseHeaders
-                } else {
-                    baseHeaders.filterKeys { !it.equals("Cookie", true) && !it.equals("Authorization", true) }
-                }
-                val mergedHeaders = LinkedHashMap<String, String>(originHeaders)
+                val sameTrustedOrigin = accessToken == null ||
+                    (targetOrigin != null && targetOrigin == rootOrigin)
+                val mergedHeaders = LinkedHashMap<String, String>()
+                mergedHeaders.putAll(baseHeaders)
                 perUrlHeaders[targetUrl]?.let { mergedHeaders.putAll(it) }
+
+                // En modo LAN, filtrar credenciales DESPUÉS de combinar todas las fuentes.
+                // De lo contrario, perUrlHeaders podría volver a introducirlas tras filtrar baseHeaders.
+                if (!sameTrustedOrigin) {
+                    mergedHeaders.keys
+                        .filter { it.equals("Cookie", true) || it.equals("Authorization", true) }
+                        .toList()
+                        .forEach(mergedHeaders::remove)
+                }
+
                 mergedHeaders.forEach { (k, v) ->
                     if (isForwardableHeader(k, v)) {
                         reqBuilder.header(k, v)
