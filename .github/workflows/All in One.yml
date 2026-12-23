@@ -186,7 +186,6 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Ejecutar Android Lint (Mobile y TV)
-        continue-on-error: true
         run: >-
           ./gradlew lintMobileDebug lintTvDebug
           --continue
@@ -233,9 +232,8 @@ jobs:
           if-no-files-found: warn
 
       - name: Ejecutar detekt, ktlint y cobertura kover
-        continue-on-error: true
         run: |
-          available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet || true)"
+          available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet)"
           selected=""
           for task in detekt ktlintCheck koverXmlReport; do
             if echo "$available_tasks" | grep -qE "(^|:)${task}([[:space:]]|$)"; then
