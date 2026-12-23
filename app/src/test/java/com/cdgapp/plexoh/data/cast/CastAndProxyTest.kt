@@ -13,6 +13,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.Socket
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -65,6 +66,27 @@ class CastAndProxyTest {
                 pairedAudioUrl = null
             )
         )
+    }
+
+    @Test
+    fun localProxyReturnsBadRequestWhenHeadersEndAtUnexpectedEof() {
+        val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
+        val proxiedUrl = proxy.registerUrl("https://origin.example/video.mp4")
+        val uri = java.net.URI(proxiedUrl)
+        val socket = Socket(uri.host, uri.port)
+        try {
+            socket.soTimeout = 3_000
+            socket.getOutputStream().write(
+                "GET ${uri.rawPath}?${uri.rawQuery} HTTP/1.1\\r\\nHost: localhost\\r\\n"
+                    .toByteArray(Charsets.US_ASCII)
+            )
+            socket.shutdownOutput()
+            val response = socket.getInputStream().bufferedReader(Charsets.US_ASCII).readText()
+            assertTrue("Expected HTTP 400 after truncated headers, got: $response", response.startsWith("HTTP/1.1 400"))
+        } finally {
+            socket.close()
+            proxy.close()
+        }
     }
 
     @Test

@@ -135,7 +135,10 @@ class LocalStreamHeaderProxy(
                 var headerLines = 0
                 var headersTerminated = false
                 while (headerLines < MAX_REQUEST_HEADER_LINES) {
-                    val line = readBoundedLine(input, MAX_REQUEST_HEADER_LINE_BYTES) ?: return
+                    val line = readBoundedLine(input, MAX_REQUEST_HEADER_LINE_BYTES) ?: run {
+                        writeSimpleStatus(clientSock, 400, "Bad Request")
+                        return
+                    }
                     headerBytes += line.length + 2
                     if (headerBytes > MAX_REQUEST_HEADER_BYTES) {
                         writeSimpleStatus(clientSock, 431, "Request Header Fields Too Large")
