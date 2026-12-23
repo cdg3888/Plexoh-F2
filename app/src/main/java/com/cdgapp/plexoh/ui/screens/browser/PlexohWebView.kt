@@ -95,7 +95,7 @@ class PlexohJavascriptBridge internal constructor(
     private val pageState: WebPageState,
     private val onShieldBlockedNotice: (BlockReason, String) -> Unit,
     private val onUrlChanged: (String) -> Unit,
-    private val onBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?) -> Unit,
+    private val onBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?, onFinished: () -> Unit) -> Unit,
     private val onBlobDownloadFailedCallback: (String) -> Unit,
     private val onInternalVideoPlayRequestedCallback: (String) -> Boolean
 ) {
@@ -106,10 +106,12 @@ class PlexohJavascriptBridge internal constructor(
     )
 
     private val pendingBlobTransfers = ConcurrentHashMap<String, PendingBlobTransfer>()
+    private var activeBlobCharacters = 0L
 
     @Synchronized
     fun clearPendingBlobs() {
         pendingBlobTransfers.clear()
+        activeBlobCharacters = 0L
     }
 
     @JavascriptInterface
@@ -268,12 +270,11 @@ class PlexohJavascriptBridge internal constructor(
             return
         }
         val pendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }.toLong()
-        if (payload.length.toLong() + pendingCharacters > MAX_TOTAL_PENDING_BLOB_CHARS) {
+        if (payload.length.toLong() + pendingCharacters + activeBlobCharacters > MAX_TOTAL_PENDING_BLOB_CHARS) {
             onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (24 MB).")
             return
         }
-        val safeName = fileName?.trim()?.takeIf { it.isNotBlank() } ?: "descarga"
-        onBlobDownloaded(payload, safeName, mimeType?.takeIf { it.isNotBlank() })
+        reserveAndDispatchBlob(payload, fileName, mimeType)
     }
 
     @JavascriptInterface
@@ -320,7 +321,39 @@ class PlexohJavascriptBridge internal constructor(
             onBlobDownloadFailedCallback("El archivo blob descargado está vacío.")
             return
         }
-        onBlobDownloaded(payload, transfer.fileName, transfer.mimeType)
+        val otherPendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }.toLong()
+        if (payload.length.toLong() + otherPendingCharacters + activeBlobCharacters > MAX_TOTAL_PENDING_BLOB_CHARS) {
+            onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (24 MB).")
+            return
+        }
+        reserveAndDispatchBlob(payload, transfer.fileName, transfer.mimeType)
+    }
+
+    /**
+     * Keep an accepted payload charged to the aggregate budget until its asynchronous save
+     * completes. The release callback is idempotent to tolerate both finally and Job completion.
+     */
+    private fun reserveAndDispatchBlob(payload: String, fileName: String?, mimeType: String?) {
+        activeBlobCharacters += payload.length.toLong()
+        val released = java.util.concurrent.atomic.AtomicBoolean(false)
+        val onFinished = {
+            if (released.compareAndSet(false, true)) {
+                synchronized(this) {
+                    activeBlobCharacters = (activeBlobCharacters - payload.length.toLong()).coerceAtLeast(0L)
+                }
+            }
+        }
+        try {
+            onBlobDownloaded(
+                payload,
+                fileName?.trim()?.takeIf { it.isNotBlank() } ?: "descarga",
+                mimeType?.takeIf { it.isNotBlank() },
+                onFinished
+            )
+        } catch (_: Throwable) {
+            onFinished()
+            onBlobDownloadFailedCallback("No se pudo procesar la descarga blob.")
+        }
     }
 
     @JavascriptInterface
@@ -430,7 +463,7 @@ fun PlexohWebView(
     onShieldBlockedNotice: (BlockReason, String) -> Unit,
     onHttpErrorReceived: (Int, String) -> Unit = { _, _ -> },
     onBrowserDownloadRequested: (url: String, fileName: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) -> Unit = { _, _, _, _, _, _ -> },
-    onBrowserBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?) -> Unit = { _, _, _ -> },
+    onBrowserBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?, onFinished: () -> Unit) -> Unit = { _, _, _, finished -> finished() },
     onBrowserDataUrlRequested: (dataUrl: String, fileName: String, mimeType: String?) -> Unit = { _, _, _ -> },
     onOpenUrlInNewTab: (String) -> Unit = {},
     onBrowserDownloadStarted: (String) -> Unit = {},
