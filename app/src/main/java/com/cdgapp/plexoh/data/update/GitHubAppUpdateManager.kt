@@ -199,6 +199,17 @@ class GitHubAppUpdateManager internal constructor(
                 }
 
                 val apkFile = File(directory, "Plexoh-update.apk")
+                // AppReleaseUpdate can be constructed outside checkForUpdate(); validate
+                // its initial URL before any network request, not only after redirects.
+                val initialUri = Uri.parse(update.apkUrl)
+                val initialSchemeAllowed = initialUri.scheme == "https" ||
+                    (allowInsecureHttpForTest && initialUri.scheme == "http")
+                val initialHost = initialUri.host?.lowercase(Locale.US).orEmpty()
+                if (!initialSchemeAllowed || initialHost !in allowedDownloadHosts ||
+                    !initialUri.userInfo.isNullOrEmpty()
+                ) {
+                    error("La URL inicial de descarga no es un destino permitido.")
+                }
                 val request = Request.Builder()
                     .url(update.apkUrl)
                     .header("User-Agent", "Plexoh-Android-App")
@@ -214,7 +225,8 @@ class GitHubAppUpdateManager internal constructor(
                     val finalSchemeAllowed = finalUrl.scheme == "https" ||
                         (allowInsecureHttpForTest && finalUrl.scheme == "http")
                     if (!finalSchemeAllowed ||
-                        finalUrl.host.lowercase(Locale.US) !in allowedDownloadHosts
+                        finalUrl.host.lowercase(Locale.US) !in allowedDownloadHosts ||
+                        finalUrl.username.isNotEmpty() || finalUrl.password.isNotEmpty()
                     ) {
                         error("GitHub redirigió la descarga a un destino no permitido.")
                     }
@@ -307,7 +319,7 @@ class GitHubAppUpdateManager internal constructor(
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val MIN_FREE_SPACE_BUFFER_BYTES = 12L * 1024L * 1024L
         private const val MIN_FALLBACK_FREE_SPACE_BYTES = 20L * 1024L * 1024L
-        private val ALLOWED_DOWNLOAD_HOSTS = setOf("github.com")
+        private val ALLOWED_DOWNLOAD_HOSTS = setOf("github.com", "release-assets.githubusercontent.com")
         private val SUPPORTED_ABIS = setOf("arm64-v8a")
     }
 }
