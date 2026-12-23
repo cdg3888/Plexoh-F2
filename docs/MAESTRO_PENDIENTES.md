@@ -2136,7 +2136,7 @@ Revisión estática adicional de archivos de producción, tests y workflows en H
 #### Hallazgos del puente JavaScript
 
 - [ ] `PlexohWebView.kt` registra `PlexohShieldBridge` con `addJavascriptInterface` mientras permite navegación web general y JavaScript. La validación de argumentos HTTP(S) evita algunos esquemas peligrosos, pero **no autentica qué frame/origen invoca la interfaz**. Un sitio o iframe no confiable puede llamar los métodos expuestos con URLs HTTP(S) arbitrarias, registrar eventos o solicitar acciones de reproducción. Requiere diseño específico de aislamiento/validación por origen; no retirar la interfaz sin reemplazar las funciones de detección que necesita el navegador.
-- [ ] El límite Blob cuenta payload directo contra buffers pendientes solo durante la llamada sincronizada; al entregarse al callback deja de contabilizarse como pendiente. Verificar si el callback conserva/decodifica payloads de forma asíncrona y si dos payloads directos pueden acumular memoria fuera del contador. No declarar vulnerabilidad confirmada sin rastrear el callback de guardado completo.
+- [!] **Hueco confirmado de cuota Blob agregada:** el puente valida payload directo frente a `pendingBlobTransfers`, pero inmediatamente lo entrega al callback; `BrowserScreen.kt` llama a `viewModel.startBlobDownload`, que lanza una coroutine en `viewModelScope` y conserva la cadena codificada hasta decodificarla/guardar. El contador no incluye esos trabajos ya encolados, por lo que varias llamadas directas pueden acumular cadenas y arrays decodificados fuera del límite agregado. El JS limita cada Blob a 24 MB, pero no limita el número de trabajos simultáneos. Corregir con contabilidad de payloads activos liberada desde un callback Kotlin de finalización (incluido error/cancelación), o con una cola de un solo trabajo; añadir prueba de concurrencia y limpieza.
 - [x] Los buffers pendientes se limpian en `clearPendingBlobs()`, y la ruta de destrucción/limpieza invoca ese método; confirmar que todos los caminos de descarte y recreación de WebView lo llaman.
 
 #### Proxy local / servidor LAN
@@ -2163,3 +2163,10 @@ Revisión estática adicional de archivos de producción, tests y workflows en H
 3. Resolver la estrategia segura del puente JavaScript antes de tocar su exposición global.
 4. Corregir comparación de versiones yt-dlp con tests de regresión.
 5. Decidir qué análisis estático debe bloquear CI y modificar solo los workflows de validación; luego planificar una ejecución agrupada, no publicadora.
+
+
+### Confirmación de la auditoría Blob (2026-12-23)
+
+- [!] Se siguió el flujo completo `PlexohJavascriptBridge.onBlobDataDownloaded/onBlobChunkCompleted → BrowserScreen.kt → BrowserViewModel.startBlobDownload → saveEncodedLocalDownload`. El guardado se ejecuta en coroutine asíncrona y conserva el payload base64 hasta decodificarlo. Como el puente solo suma buffers aún presentes en `pendingBlobTransfers`, las transferencias que ya llegaron al callback dejan de contarse mientras el trabajo sigue vivo. **Esto sí es un hueco real de límite agregado de memoria**, no una mera sospecha. Todavía no se modificó el código de producción ni se ejecutaron pruebas.
+- [ ] La corrección debe cubrir tanto los payloads directos como los transferidos por chunks, liberar la cuota exactamente una vez en éxito/error/cancelación y no confiar en un mensaje de liberación enviado por JavaScript.
+- [ ] Añadir pruebas de concurrencia para que el total de payloads en procesamiento no exceda el presupuesto y para que un fallo/liberación no deje la cuota bloqueada.
