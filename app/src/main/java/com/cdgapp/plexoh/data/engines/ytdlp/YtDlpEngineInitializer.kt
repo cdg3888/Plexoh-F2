@@ -29,7 +29,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-@Singleton
 /**
  * Compares yt-dlp version identifiers conservatively. Prefix matches are unsafe because
  * "2026.01" is not necessarily the same release as "2026.01.2". Nightly tags and installed
@@ -38,7 +37,6 @@ import org.json.JSONObject
 internal fun ytDlpVersionsMatch(installed: String, remoteTag: String): Boolean {
     fun normalize(value: String): String = value.trim()
         .removePrefix("refs/tags/")
-        .removePrefix("refs/tags/v")
         .removePrefix("v")
         .lowercase(java.util.Locale.ROOT)
     val left = normalize(installed)
@@ -46,6 +44,7 @@ internal fun ytDlpVersionsMatch(installed: String, remoteTag: String): Boolean {
     return left.isNotBlank() && right.isNotBlank() && left == right
 }
 
+@Singleton
 class YtDlpEngineInitializer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferences: PlexohPreferences,
