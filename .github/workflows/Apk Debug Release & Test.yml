@@ -21,7 +21,7 @@ on:
         description: "Publicar GitHub Release (si el .jks esta configurado)"
         required: false
         type: boolean
-        default: true
+        default: false
       flavor:
         description: "Flavor de Android a compilar/probar"
         required: true
@@ -33,7 +33,7 @@ on:
           - tv
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-ci-apk-release-test-${{ github.ref }}
@@ -371,6 +371,8 @@ jobs:
 
   build-release:
     name: Compilar APK Release
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
     if: inputs.tarea == 'apk-release' || inputs.tarea == 'todo-completo'
@@ -438,13 +440,11 @@ jobs:
           ls -la release-assets/
 
           apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
-          if [ -n "$apksigner" ]; then
-            for apk in release-assets/*.apk; do
-              "$apksigner" verify --verbose "$apk" || true
-            done
-          else
-            echo "::warning::No se encontro apksigner en build-tools para verificar la firma."
-          fi
+          test -n "$apksigner" || { echo "::error::No se encontro apksigner; no se puede validar la firma."; exit 1; }
+          compgen -G "release-assets/*.apk" > /dev/null || { echo "::error::No se generaron APKs Release."; exit 1; }
+          for apk in release-assets/*.apk; do
+            "$apksigner" verify --verbose "$apk" || { echo "::error::Firma APK inválida: $apk"; exit 1; }
+          done
 
       - name: Subir APK Release como artefacto
         if: steps.signing.outputs.ready == 'true'
