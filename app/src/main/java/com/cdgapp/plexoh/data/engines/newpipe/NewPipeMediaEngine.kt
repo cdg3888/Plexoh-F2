@@ -316,12 +316,12 @@ class NewPipeMediaEngine @Inject constructor(
                 resultItems = info.relatedItems.filterIsInstance<StreamInfoItem>()
                 nextPage = info.nextPage
             } else {
-                pageCursors.remove(requireNotNull(pageToken), cursor)
                 val resultPage = SearchInfo.getMoreItems(
                     service,
                     requireNotNull(cursor.continuation.searchHandler),
                     requireNotNull(cursor.continuation.page)
                 )
+                pageCursors.remove(requireNotNull(pageToken), cursor)
                 resultItems = resultPage.items.filterIsInstance<StreamInfoItem>()
                 nextPage = resultPage.nextPage
             }
@@ -479,7 +479,6 @@ class NewPipeMediaEngine @Inject constructor(
                     "El cursor de paginación no corresponde a la categoría actual."
                 }
                 val state = cursor.continuation
-                pageCursors.remove(pageToken, cursor)
 
                 // Un cursor híbrido conserva y avanza ambos proveedores por separado.
                 var newPipeItems: List<ShortVideoItem> = emptyList()
@@ -533,6 +532,7 @@ class NewPipeMediaEngine @Inject constructor(
                     ytDlpContinuation != null -> ytDlpContinuation
                     else -> null
                 }
+                pageCursors.remove(pageToken, cursor)
             } else {
                 val isTrending = categoryQuery == "#trending" || categoryQuery == "trending"
                 if (isTrending && !filterShorts) {
