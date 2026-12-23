@@ -74,6 +74,13 @@ class SocialUrlNormalizerTest {
     }
 
     @Test
+    fun extractAllHttpUrlsCapsNumberOfResultsForLargeShareText() {
+        val raw = (1..150).joinToString("\n") { "https://vimeo.com/$it" }
+        val extracted = SocialUrlNormalizer.extractAllHttpUrls(raw)
+        assertTrue(extracted.size <= 100)
+    }
+
+    @Test
     fun detectsPlatformsSupportedPostsAndYouTubeCollections() {
         assertEquals("YOUTUBE", SocialUrlNormalizer.detectPlatform("https://youtu.be/abc"))
         assertEquals("INSTAGRAM", SocialUrlNormalizer.detectPlatform("https://www.instagram.com/p/abc/"))
