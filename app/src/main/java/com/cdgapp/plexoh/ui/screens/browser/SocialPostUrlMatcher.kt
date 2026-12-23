@@ -11,6 +11,23 @@ internal object SocialPostUrlMatcher {
     private val instagramPath = Regex("""/(reel|reels|p|tv)/""")
     private val facebookPath = Regex("""/(reel|reels|watch|videos|share)/""")
 
+    /** Reject cross-origin SPA updates because JavascriptInterface cannot identify the calling frame. */
+    fun isSameOrigin(currentUrl: String?, candidateUrl: String): Boolean {
+        if (currentUrl.isNullOrBlank()) return false
+        val current = runCatching { URI(currentUrl.trim()) }.getOrNull() ?: return false
+        val candidate = runCatching { URI(candidateUrl.trim()) }.getOrNull() ?: return false
+        fun valid(uri: URI) =
+            (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) &&
+                !uri.host.isNullOrBlank() && uri.userInfo == null
+        if (!valid(current) || !valid(candidate)) return false
+        return current.scheme.equals(candidate.scheme, true) &&
+            current.host.equals(candidate.host, true) &&
+            effectivePort(current) == effectivePort(candidate)
+    }
+
+    private fun effectivePort(uri: URI): Int =
+        if (uri.port >= 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
+
     fun platformFor(url: String): String? {
         val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase(Locale.US)

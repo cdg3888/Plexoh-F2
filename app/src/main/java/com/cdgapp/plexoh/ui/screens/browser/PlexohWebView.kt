@@ -156,14 +156,16 @@ class PlexohJavascriptBridge internal constructor(
 
     @JavascriptInterface
     fun onSpaUrlChanged(newUrl: String?) {
-        if (!newUrl.isNullOrBlank() && newUrl != pageState.currentUrl) {
-            pageState.currentUrl = newUrl
-            pageState.currentHost = DomainUtils.extractHost(newUrl)
+        val candidate = newUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (!SocialPostUrlMatcher.isSameOrigin(pageState.currentUrl, candidate)) return
+        if (candidate != pageState.currentUrl) {
+            pageState.currentUrl = candidate
+            pageState.currentHost = DomainUtils.extractHost(candidate)
             pageState.currentThumbnailUrl = null
             pageState.clearProbedSegmentDirs()
-            onUrlChanged(newUrl)
-            SocialPostUrlMatcher.platformFor(newUrl)?.let { platform ->
-                recordSocialPost(newUrl, pageState.currentTitle.orEmpty(), null, platform)
+            onUrlChanged(candidate)
+            SocialPostUrlMatcher.platformFor(candidate)?.let { platform ->
+                recordSocialPost(candidate, pageState.currentTitle.orEmpty(), null, platform)
             }
         }
     }

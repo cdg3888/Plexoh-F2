@@ -15,6 +15,17 @@ class SocialPostUrlMatcherTest {
     }
 
     @Test
+    fun spaUrlChangesMustStayOnExactOrigin() {
+        assertEquals(true, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "https://www.example.com/b"))
+        assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "https://evil.example/b"))
+        assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "https://example.com/b"))
+        assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "http://www.example.com/b"))
+        assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "javascript://evil.example/b"))
+        assertEquals(false, SocialPostUrlMatcher.isSameOrigin(null, "https://www.example.com/b"))
+        assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://user:pass@www.example.com/", "https://www.example.com/b"))
+    }
+
+    @Test
     fun rejectsLookalikeHostsAndSocialWordsOutsideThePath() {
         assertNull(SocialPostUrlMatcher.platformFor("https://youtube.com.evil.example/shorts/abc"))
         assertNull(SocialPostUrlMatcher.platformFor("https://instagram.com.evil.example/reel/abc"))
