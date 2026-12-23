@@ -211,8 +211,8 @@ class GitHubAppUpdateManager internal constructor(
                     // OkHttp follows redirects by default. Validate the final destination
                     // too, not only the URL received from the Releases API.
                     val finalUrl = response.request.url
-                    val finalSchemeAllowed = finalUrl.isHttps ||
-                        (allowInsecureHttpForTest && finalUrl.isHttp)
+                    val finalSchemeAllowed = finalUrl.scheme == "https" ||
+                        (allowInsecureHttpForTest && finalUrl.scheme == "http")
                     if (!finalSchemeAllowed ||
                         finalUrl.host.lowercase(Locale.US) !in allowedDownloadHosts
                     ) {
