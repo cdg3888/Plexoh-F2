@@ -3,6 +3,7 @@ package com.cdgapp.plexoh.data.worker
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import com.cdgapp.plexoh.BuildConfig
 import com.cdgapp.plexoh.data.preferences.PlexohPreferences
 import com.cdgapp.plexoh.data.update.AppReleaseUpdate
 import com.cdgapp.plexoh.data.update.AppReleaseVersion
@@ -100,6 +101,9 @@ class ConcurrencyAndUpdaterTest {
         try {
             val apkBytes = createMinimalApkZip()
             val validSha = sha256Hex(apkBytes)
+            val expectedFlavor = if (BuildConfig.FLAVOR.equals("tv", ignoreCase = true)) "tv" else "mobile"
+            val otherFlavor = if (expectedFlavor == "tv") "mobile" else "tv"
+            val expectedAssetName = "Plexoh-$expectedFlavor-1.4.2-arm64-v8a.apk"
             val releaseJson = """
                 {
                   "tag_name": "v1.4.2",
@@ -107,8 +111,8 @@ class ConcurrencyAndUpdaterTest {
                   "html_url": "https://github.com/cdg3888/Plexoh-Update/releases/tag/v1.4.2",
                   "assets": [
                     {
-                      "name": "Plexoh-mobile-1.4.2-arm64-v8a.apk",
-                      "browser_download_url": "${server.url("/Plexoh-mobile-1.4.2-arm64-v8a.apk")}",
+                      "name": "$expectedAssetName",
+                      "browser_download_url": "${server.url("/$expectedAssetName")}",
                       "size": ${apkBytes.size},
                       "digest": "sha256:$validSha"
                     }
@@ -144,7 +148,7 @@ class ConcurrencyAndUpdaterTest {
             // A generic APK without an explicit supported ABI must not be selected.
             server.enqueue(
                 MockResponse().setBody(
-                    releaseJson.replace("Plexoh-mobile-1.4.2-arm64-v8a.apk", "Plexoh-1.4.2.apk")
+                    releaseJson.replace(expectedAssetName, "Plexoh-1.4.2.apk")
                 )
             )
             assertTrue(manager.checkForUpdate().isFailure)
@@ -152,7 +156,7 @@ class ConcurrencyAndUpdaterTest {
             // A TV-flavor asset must not be installed by the mobile flavor.
             server.enqueue(
                 MockResponse().setBody(
-                    releaseJson.replace("Plexoh-mobile-1.4.2-arm64-v8a.apk", "Plexoh-tv-1.4.2-arm64-v8a.apk")
+                    releaseJson.replace(expectedAssetName, "Plexoh-$otherFlavor-1.4.2-arm64-v8a.apk")
                 )
             )
             assertTrue(manager.checkForUpdate().isFailure)
