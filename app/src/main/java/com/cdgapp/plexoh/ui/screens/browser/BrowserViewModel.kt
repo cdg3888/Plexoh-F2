@@ -1126,13 +1126,15 @@ class BrowserViewModel @Inject constructor(
     fun startBlobDownload(
         base64OrDataUrl: String,
         fileName: String,
-        mimeType: String?
+        mimeType: String?,
+        onFinished: () -> Unit = {}
     ) {
         saveEncodedLocalDownload(
             payloadOrDataUrl = base64OrDataUrl,
             fileName = fileName,
             explicitMimeType = mimeType,
-            sourceUrl = _uiState.value.activeUrl
+            sourceUrl = _uiState.value.activeUrl,
+            onFinished = onFinished
         )
     }
 
@@ -1153,10 +1155,12 @@ class BrowserViewModel @Inject constructor(
         payloadOrDataUrl: String,
         fileName: String,
         explicitMimeType: String?,
-        sourceUrl: String
+        sourceUrl: String,
+        onFinished: (() -> Unit)? = null
     ) {
-        viewModelScope.launch {
-            val result = withContext(Dispatchers.Default) {
+        val job = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.Default) {
                 runCatching {
                     val trimmed = payloadOrDataUrl.trim()
                     var detectedMime = explicitMimeType?.substringBefore(';')?.trim()
@@ -1191,12 +1195,17 @@ class BrowserViewModel @Inject constructor(
                     onFailure = { Result.failure(it) }
                 )
             }
-            result.onSuccess { item ->
-                notifyMessage("Descarga completada en Biblioteca: ${item.title}")
-            }.onFailure { err ->
-                notifyMessage("No se pudo guardar el archivo: ${err.message ?: "error de formato"}")
+                result.onSuccess { item ->
+                    notifyMessage("Descarga completada en Biblioteca: ${item.title}")
+                }.onFailure { err ->
+                    notifyMessage("No se pudo guardar el archivo: ${err.message ?: "error de formato"}")
+                }
+            } finally {
+                onFinished?.invoke()
             }
         }
+        // Also release the budget if the coroutine is cancelled before its body starts.
+        job.invokeOnCompletion { onFinished?.invoke() }
     }
 
     fun notifyMessage(msg: String) {
