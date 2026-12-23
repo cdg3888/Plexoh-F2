@@ -2087,3 +2087,32 @@ Se añadió el informe detallado [`docs/AUDITORIA_EXHAUSTIVA_COMPLEMENTARIA_2026
 - [ ] Revalidar cada cambio en CI y, cuando sea posible, en dispositivo real. La CI no sustituye pruebas físicas de yt-dlp/FFmpeg.
 - [ ] No tocar `main`, no fusionar ramas, no publicar Release ni ejecutar workflows de limpieza/cancelación.
 
+
+
+### Reconciliación de pendientes contra HEAD 2d36bdeb09975bcce6dc68bde5a00cc04dddd956 (2026-12-23)
+
+Esta sección prevalece sobre estados antiguos solo para los puntos que vuelve a comprobar explícitamente. La inspección fue estática; todavía no se lanzó CI en esta pasada.
+
+#### Hallazgos antiguos que ya tienen corrección visible en el código actual
+
+- [x] **Reemplazo del archivo descargado sin borrar primero el destino válido:** `TurboHttpDownloader.kt` ahora usa `promotePartFileInternal`, respalda el destino anterior, promueve el `.part` y trata de restaurar el respaldo si falla. **Estado:** corrección visible en HEAD; falta confirmar tests/CI actuales y casos reales de fallo de filesystem.
+- [x] **Guardado no atómico de metadatos de descarga:** `saveWindowsMeta` delega en `writeMetadataAtomically`, que escribe temporal, sincroniza el descriptor y aplica respaldo/rollback. **Estado:** corrección visible en HEAD; falta validar los casos de interrupción/recuperación mediante pruebas.
+- [x] **Fallback de actualización GitHub que podía tratar HTML como APK:** `GitHubAppUpdateManager.kt` ya rechaza presentar la página de Release como URL descargable y emite un error si detecta una versión nueva pero no puede obtener un asset verificable. **Estado:** corrección visible; falta test de 403/429 y redirect.
+- [x] **Worker que convertía un error de actualización en éxito:** `AppUpdateCheckWorker.doWork()` devuelve `Result.retry()` cuando `checkForUpdate()` falla. **Estado:** corrección visible; falta testear fallo transitorio, backoff y ausencia legítima de actualización.
+- [x] **Acumulación ilimitada de salida FFmpeg:** `MediaTrimmerEngine.kt` recorta el `StringBuilder` con `MAX_FFMPEG_LOG_CHARS`. **Estado:** límite visible; sigue pendiente validar cancelación y terminación del proceso en API 24/25 y casos de stream cerrado.
+- [x] **Redacción de diagnósticos:** existe `DiagnosticRedactor.kt`; `DiagnosticLogger.kt` aplica redacción a campos de informes y logs. **Estado:** mitigación visible, no certificación completa. Faltan pruebas con tokens, URLs con credenciales, cookies, query sensibles, trazas y rutas.
+- [x] **Workflows manuales con publicación por defecto:** `All in One.yml` y `Apk Debug Release & Test.yml` muestran `publish_release.default: false` en HEAD.
+- [x] **Verificación de firma en workflows manuales:** ambos workflows inspeccionados fallan si no existe `apksigner` o si la verificación de un APK falla. El cambio reciente de `release-apk.yml` también hace obligatoria la verificación de firma.
+- [ ] **Análisis estático no bloqueante:** los workflows todavía contienen pasos `continue-on-error: true`; revisar cada contexto antes de decidir cuáles deben bloquear. No asumir que CI verde significa Detekt/KtLint sin incidencias.
+- [ ] **Comparación de versión yt-dlp:** `YtDlpEngineInitializer.versionsMatch` aún acepta coincidencias por prefijo en ambos sentidos. Sigue pendiente reemplazarla por comparación compatible con formatos reales NIGHTLY y añadir pruebas de prefijos/sufijos.
+- [ ] **Puente JavaScript WebView:** las validaciones de URLs y origen de navegación y los límites de Blob están presentes, pero `addJavascriptInterface` sigue exponiendo métodos a contenido cargado en WebView. Falta separar las acciones sensibles y demostrar la política de confianza en el punto de llamada, incluidos iframe/páginas no confiables.
+- [ ] **Memoria Blob:** hay límites por transferencia y agregados; el camino de payload directo no queda registrado como transferencia pendiente en `pendingBlobTransfers`. Verificar la concurrencia y el ciclo completo de entrega/guardado para confirmar que el límite agregado cubre todos los payloads simultáneos y que los buffers se limpian ante fallo/destrucción.
+- [ ] **Diagnóstico yt-dlp/FFmpeg:** el mensaje `I/O operation on closed file` sigue sin causa raíz confirmada; correlacionar con traza completa y operación exacta antes de atribuirlo.
+- [ ] **Pruebas y validación:** esta reconciliación no ejecutó workflows ni pruebas. Antes de una única ejecución agrupada, revisar pruebas de regresión nuevas, todos los workflows relevantes y el estado del árbol de trabajo. No ejecutar workflows de limpieza/publicación; no tocar `main`, no hacer merge ni publicar Release.
+
+#### Próxima secuencia priorizada
+
+1. Revisar los tests actuales de `TurboHttpDownloader`, actualizador, worker, `DiagnosticRedactor` y `PlexohWebView`; distinguir pruebas ya añadidas de huecos reales.
+2. Completar la auditoría del puente WebView/Blob y los cambios de credenciales entre orígenes, evitando duplicar correcciones ya integradas.
+3. Inspeccionar todos los workflows para eliminar riesgos residuales y confirmar qué checks son bloqueantes, sin despachar ejecuciones.
+4. Actualizar este maestro solo cuando cada estado tenga evidencia de código/tests; después ejecutar una sola validación CI agrupada y no-publicadora si los cambios lo justifican.
