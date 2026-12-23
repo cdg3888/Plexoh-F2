@@ -304,7 +304,7 @@ class PlexohJavascriptBridge internal constructor(
         val chunk = base64Chunk ?: return
         val transfer = pendingBlobTransfers[id] ?: return
         val pendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }
-        if (pendingCharacters.toLong() + chunk.length > MAX_TOTAL_PENDING_BLOB_CHARS) {
+        if (pendingCharacters.toLong() + chunk.length + activeBlobCharacters > MAX_TOTAL_PENDING_BLOB_CHARS) {
             pendingBlobTransfers.remove(id)
             onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (24 MB).")
             return
