@@ -21,7 +21,7 @@ internal object SocialPostUrlMatcher {
                 !uri.host.isNullOrBlank() && uri.userInfo == null
         if (!valid(current) || !valid(candidate)) return false
         return current.scheme.equals(candidate.scheme, true) &&
-            current.host.equals(candidate.host, true) &&
+            current.host.equals(candidate.host, ignoreCase = true) &&
             effectivePort(current) == effectivePort(candidate)
     }
 

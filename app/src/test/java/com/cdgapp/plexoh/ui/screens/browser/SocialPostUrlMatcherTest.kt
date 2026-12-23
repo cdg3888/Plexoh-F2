@@ -16,7 +16,7 @@ class SocialPostUrlMatcherTest {
 
     @Test
     fun spaUrlChangesMustStayOnExactOrigin() {
-        assertEquals(true, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "https://www.example.com/b"))
+        assertEquals(true, SocialPostUrlMatcher.isSameOrigin("https://WWW.EXAMPLE.COM/a", "https://www.example.com/b"))
         assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "https://evil.example/b"))
         assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "https://example.com/b"))
         assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "http://www.example.com/b"))
