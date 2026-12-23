@@ -110,8 +110,9 @@ class PlexohJavascriptBridge internal constructor(
 
     @Synchronized
     fun clearPendingBlobs() {
+        // Active payloads may still be saving in BrowserViewModel after WebView teardown.
+        // Keep their budget reserved until the save completion callback releases it.
         pendingBlobTransfers.clear()
-        activeBlobCharacters = 0L
     }
 
     @JavascriptInterface
