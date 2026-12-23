@@ -2116,3 +2116,50 @@ Esta sección prevalece sobre estados antiguos solo para los puntos que vuelve a
 2. Completar la auditoría del puente WebView/Blob y los cambios de credenciales entre orígenes, evitando duplicar correcciones ya integradas.
 3. Inspeccionar todos los workflows para eliminar riesgos residuales y confirmar qué checks son bloqueantes, sin despachar ejecuciones.
 4. Actualizar este maestro solo cuando cada estado tenga evidencia de código/tests; después ejecutar una sola validación CI agrupada y no-publicadora si los cambios lo justifican.
+
+
+### Auditoría complementaria: pruebas, WebView, proxy y workflows (2026-12-23)
+
+Revisión estática adicional de archivos de producción, tests y workflows en HEAD tras la reconciliación anterior. No se ejecutaron pruebas ni Actions en esta pasada.
+
+#### Cobertura de pruebas encontrada
+
+- [x] `TurboHttpDownloaderTest.kt` incluye pruebas para metadatos atómicos, preservar el destino si falla la promoción, recuperar un backup y rechazar Content-Range inválido. Esto confirma que no corresponde volver a crear esas mismas pruebas.
+- [x] `DiagnosticRedactorTest.kt` cubre Authorization, cookies, asignaciones comunes de secretos, parámetros de URL sensibles y credenciales en la autoridad de URL.
+- [x] `ConcurrencyAndUpdaterTest.kt` incluye selección de asset arm64, rechazo de ABI/flavor no compatible, tamaño del APK y SHA-256.
+- [x] `CastAndProxyTest.kt` incluye pruebas de redirecciones cross-origin y eliminación de Authorization/Proxy-Authorization en el proxy.
+- [ ] **Actualizador:** la prueba existente no demuestra el comportamiento del fallback HTML con 403/429 ni todos los redireccionamientos de la página de releases. Añadir pruebas específicas solo si no existen en el resto del archivo.
+- [ ] **Worker:** todavía falta confirmar una prueba directa de `AppUpdateCheckWorker` que asegure `Result.retry()` ante fallo y `Result.success()` ante ausencia legítima de actualización.
+- [ ] **yt-dlp:** `versionsMatch` aún admite coincidencia por prefijo (`startsWith` en ambos sentidos); puede confundir versiones con sufijos/prefijos. Sustituir por comparación versionada apropiada y pruebas de formatos estables/nightly.
+- [ ] **WebView/Blob:** no se encontró un test unitario llamado `PlexohWebViewTest.kt`; las pruebas de URL cubren origen y URLs maliciosas, pero no prueban el ciclo de vida del puente JavaScript, cuotas Blob, destrucción o contenido en iframe. Confirmar el árbol completo de tests antes de concluir que no existe cobertura equivalente.
+
+#### Hallazgos del puente JavaScript
+
+- [ ] `PlexohWebView.kt` registra `PlexohShieldBridge` con `addJavascriptInterface` mientras permite navegación web general y JavaScript. La validación de argumentos HTTP(S) evita algunos esquemas peligrosos, pero **no autentica qué frame/origen invoca la interfaz**. Un sitio o iframe no confiable puede llamar los métodos expuestos con URLs HTTP(S) arbitrarias, registrar eventos o solicitar acciones de reproducción. Requiere diseño específico de aislamiento/validación por origen; no retirar la interfaz sin reemplazar las funciones de detección que necesita el navegador.
+- [ ] El límite Blob cuenta payload directo contra buffers pendientes solo durante la llamada sincronizada; al entregarse al callback deja de contabilizarse como pendiente. Verificar si el callback conserva/decodifica payloads de forma asíncrona y si dos payloads directos pueden acumular memoria fuera del contador. No declarar vulnerabilidad confirmada sin rastrear el callback de guardado completo.
+- [x] Los buffers pendientes se limpian en `clearPendingBlobs()`, y la ruta de destrucción/limpieza invoca ese método; confirmar que todos los caminos de descarte y recreación de WebView lo llaman.
+
+#### Proxy local / servidor LAN
+
+- [x] `LocalStreamHeaderProxy` limita línea de solicitud y cabeceras, restringe métodos y tamaño de cola, cierra sockets activos al detenerse y sigue redirecciones manualmente, retirando Cookie/Authorization/Proxy-Authorization al cambiar de origen.
+- [x] La combinación de cabeceras base y por-URL se realiza antes de filtrar credenciales en modo LAN, evitando que las cabeceras adicionales vuelvan a introducir Cookie/Authorization después del filtrado.
+- [ ] El proxy local sin token sigue configurado para reproducción local con CORS `*`; revisar modelo de amenaza: el servidor enlaza a loopback por defecto, pero un sitio web abierto en el mismo dispositivo podría intentar solicitudes al endpoint local. Verificar token, comprobación de origen/Host y alcance de las URLs registradas antes de modificar compatibilidad con reproductores.
+- [ ] En `LanMediaServer`, CORS `*` es intencional para clientes de la LAN; documentar por qué no se exponen credenciales en la URL y comprobar que el token de acceso no se incorpora a logs, páginas de error o referencias HTTP.
+- [ ] El lector de líneas del proxy devuelve una línea parcial al recibir EOF; los validadores posteriores parecen rechazar solicitudes incompletas, pero falta test explícito de EOF truncado en request line y cabeceras.
+- [ ] Verificar compatibilidad de encabezados duplicados y case-insensitive en las cabeceras upstream; los encabezados HTTP no distinguen mayúsculas/minúsculas. El manejo de Range entrante ya busca sin distinguir mayúsculas.
+
+#### Workflows
+
+- [x] Los workflows manuales inspeccionados `All in One.yml` y `Apk Debug Release & Test.yml` declaran `publish_release.default: false`; la publicación depende de `inputs.publish_release == true`.
+- [x] El workflow de CI principal tiene verificación explícita de firma Release; no se ejecutó.
+- [ ] En `All in One.yml` y `Apk Debug Release & Test.yml`, los pasos de lint y Detekt/KtLint usan `continue-on-error: true`. Por tanto, un workflow verde puede ocultar fallos de análisis estático. Cambiar a bloqueante tras separar tareas obligatorias de informes opcionales y revisar resultados esperados; no debilitar las pruebas.
+- [ ] Los workflows usan `cancel-in-progress: true` salvo el workflow dedicado de Release. No es por sí solo un defecto, pero puede cancelar una validación anterior de la misma concurrencia; mantenerlo en mente al planificar una única ejecución agrupada.
+- [ ] No lanzar `release-apk.yml` como validación: está destinado a publicar desde `main`. No modificar `main`, no fusionar ramas y no publicar Release durante esta auditoría.
+
+#### Próximas tareas concretas
+
+1. Seguir el callback `onBlobDownloaded` hasta el almacenamiento final para confirmar límites de memoria y limpieza real.
+2. Revisar las pruebas restantes dentro de `ConcurrencyAndUpdaterTest.kt` y `CastAndProxyTest.kt` para evitar duplicados y detectar huecos de 403/429, worker y EOF truncado.
+3. Resolver la estrategia segura del puente JavaScript antes de tocar su exposición global.
+4. Corregir comparación de versiones yt-dlp con tests de regresión.
+5. Decidir qué análisis estático debe bloquear CI y modificar solo los workflows de validación; luego planificar una ejecución agrupada, no publicadora.
