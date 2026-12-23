@@ -11,6 +11,16 @@ internal object SocialPostUrlMatcher {
     private val instagramPath = Regex("""/(reel|reels|p|tv)/""")
     private val facebookPath = Regex("""/(reel|reels|watch|videos|share)/""")
 
+    /** Accept only absolute HTTP(S) URLs with a real host and no embedded credentials. */
+    fun isSafeHttpUrl(value: String?): Boolean {
+        if (value.isNullOrBlank()) return false
+        val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return false
+        return (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) &&
+            !uri.host.isNullOrBlank() &&
+            uri.userInfo == null &&
+            uri.rawAuthority?.isNotBlank() == true
+    }
+
     /** Reject cross-origin SPA updates because JavascriptInterface cannot identify the calling frame. */
     fun isSameOrigin(currentUrl: String?, candidateUrl: String): Boolean {
         if (currentUrl.isNullOrBlank()) return false

@@ -15,6 +15,18 @@ class SocialPostUrlMatcherTest {
     }
 
     @Test
+    fun acceptsOnlyAbsoluteHttpUrlsWithoutEmbeddedCredentials() {
+        assertEquals(true, SocialPostUrlMatcher.isSafeHttpUrl("https://cdn.example/video.m3u8?token=abc"))
+        assertEquals(true, SocialPostUrlMatcher.isSafeHttpUrl("http://127.0.0.1:8080/media"))
+        assertEquals(false, SocialPostUrlMatcher.isSafeHttpUrl(null))
+        assertEquals(false, SocialPostUrlMatcher.isSafeHttpUrl("javascript:alert(1)"))
+        assertEquals(false, SocialPostUrlMatcher.isSafeHttpUrl("https://user:pass@example.com/video"))
+        assertEquals(false, SocialPostUrlMatcher.isSafeHttpUrl("https://"))
+        assertEquals(false, SocialPostUrlMatcher.isSafeHttpUrl("https://example.com:bad/video"))
+        assertEquals(false, SocialPostUrlMatcher.isSafeHttpUrl("https://example.com/video with spaces"))
+    }
+
+    @Test
     fun spaUrlChangesMustStayOnExactOrigin() {
         assertEquals(true, SocialPostUrlMatcher.isSameOrigin("https://WWW.EXAMPLE.COM/a", "https://www.example.com/b"))
         assertEquals(false, SocialPostUrlMatcher.isSameOrigin("https://www.example.com/a", "https://evil.example/b"))

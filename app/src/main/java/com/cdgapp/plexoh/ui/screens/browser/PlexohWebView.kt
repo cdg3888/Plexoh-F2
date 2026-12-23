@@ -114,9 +114,7 @@ class PlexohJavascriptBridge internal constructor(
 
     @JavascriptInterface
     fun onInternalVideoPlayRequested(url: String?): Boolean {
-        val target = url?.trim()?.takeIf {
-            it.startsWith("https://", true) || it.startsWith("http://", true)
-        } ?: return false
+        val target = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return false
         return runCatching { onInternalVideoPlayRequestedCallback.invoke(target) }.getOrDefault(false)
     }
 
@@ -172,19 +170,18 @@ class PlexohJavascriptBridge internal constructor(
 
     @JavascriptInterface
     fun onSocialPostViewed(url: String?, title: String?, author: String?, platform: String?) {
-        val postUrl = url?.takeIf { it.isNotBlank() } ?: return
-        val site = platform?.takeIf { it.isNotBlank() } ?: return
+        val postUrl = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return
+        val detectedPlatform = SocialPostUrlMatcher.platformFor(postUrl) ?: return
+        val site = platform?.trim()?.takeIf { it.equals(detectedPlatform, ignoreCase = true) } ?: return
         title?.takeIf { it.isNotBlank() }?.let { pageState.currentTitle = it }
         recordSocialPost(postUrl, title ?: pageState.currentTitle.orEmpty(), author, site)
     }
 
     @JavascriptInterface
     fun onPageMetadataDetected(thumbnailUrl: String?) {
-        val thumb = thumbnailUrl?.trim()?.takeIf {
-            it.startsWith("http://", true) || it.startsWith("https://", true)
-        } ?: return
+        val thumb = thumbnailUrl?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return
         pageState.currentThumbnailUrl = thumb
-        val pageUrl = pageState.currentUrl?.takeIf { it.startsWith("http", true) } ?: return
+        val pageUrl = pageState.currentUrl?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return
         streamSnifferEngine.attachPageThumbnail(pageUrl, thumb)
     }
 
@@ -199,14 +196,10 @@ class PlexohJavascriptBridge internal constructor(
         height: Int,
         durationSeconds: Long
     ) {
-        val targetUrl = url?.trim()?.takeIf {
-            it.startsWith("http://", true) || it.startsWith("https://", true)
-        } ?: return
-        val pageUrl = pageState.currentUrl?.takeIf { it.startsWith("http", true) } ?: targetUrl
+        val targetUrl = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return
+        val pageUrl = pageState.currentUrl?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: targetUrl
         val headers = buildHeadersForUrl(targetUrl, pageUrl)
-        val resolvedThumb = thumbnailUrl?.trim()?.takeIf {
-            it.startsWith("http://", true) || it.startsWith("https://", true)
-        } ?: pageState.currentThumbnailUrl
+        val resolvedThumb = thumbnailUrl?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: pageState.currentThumbnailUrl
 
         streamSnifferEngine.recordPassiveMedia(
             url = targetUrl,
