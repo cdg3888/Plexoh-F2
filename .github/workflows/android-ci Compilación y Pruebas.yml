@@ -245,9 +245,8 @@ jobs:
           if-no-files-found: warn
 
       - name: Ejecutar detekt, ktlint y cobertura kover
-        continue-on-error: true
         run: |
-          available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet || true)"
+          available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet)"
           selected=""
           # Evitar el agregado koverXmlReport, que puede ejecutar pruebas Release.
           # Ejecutar solo los reportes Kover de las variantes Debug.
