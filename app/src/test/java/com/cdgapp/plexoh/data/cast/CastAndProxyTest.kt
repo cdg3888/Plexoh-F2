@@ -77,7 +77,7 @@ class CastAndProxyTest {
         try {
             socket.soTimeout = 3_000
             socket.getOutputStream().write(
-                "GET ${uri.rawPath}?${uri.rawQuery} HTTP/1.1\\r\\nHost: localhost\\r\\n"
+                "GET ${uri.rawPath}?${uri.rawQuery} HTTP/1.1\r\nHost: localhost\r\n"
                     .toByteArray(Charsets.US_ASCII)
             )
             socket.shutdownOutput()
