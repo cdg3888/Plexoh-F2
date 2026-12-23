@@ -35,6 +35,22 @@ internal object SocialPostUrlMatcher {
             effectivePort(current) == effectivePort(candidate)
     }
 
+    /**
+     * A page may request native internal playback only for a URL on its own origin or
+     * for a URL already observed by the native stream sniffer. This does not authenticate
+     * the JavaScript caller, but prevents an arbitrary page from opening unrelated URLs
+     * through the native playback callback.
+     */
+    fun isTrustedMediaTarget(
+        pageUrl: String?,
+        targetUrl: String?,
+        observedMediaUrls: Collection<String>
+    ): Boolean {
+        if (!isSafeHttpUrl(targetUrl)) return false
+        if (observedMediaUrls.any { it == targetUrl }) return true
+        return isSameOrigin(pageUrl, targetUrl!!)
+    }
+
     private fun effectivePort(uri: URI): Int =
         if (uri.port >= 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
 
