@@ -1,7 +1,7 @@
 # Lista maestra de tareas pendientes — Plexoh-F2
 
 **Rama de seguimiento:** `Remejoras-Cambios`  
-**Última actualización:** 2026-12-22  
+**Última actualización:** 2026-12-23  
 **Documento único de consulta:** incluye checklist, cambios implementados, hallazgos de auditoría, evidencia de CI/pruebas, riesgos, funciones nuevas y pendientes. La auditoría integral completa se incorpora como anexo al final.  
 **Objetivo:** mantener un checklist único de trabajo, con evidencia real de código, CI y pruebas. No marcar como terminado solo porque compile o pasen pruebas unitarias. No fusionar a `main`, no publicar releases ni cancelar ejecuciones sin autorización explícita.
 
@@ -2056,3 +2056,34 @@ Se añadió el informe detallado [`docs/AUDITORIA_EXHAUSTIVA_COMPLEMENTARIA_2026
 - **Pruebas de regresión añadidas, aún pendientes de CI:** `CastAndProxyTest.kt` incluye casos para credenciales en cabeceras por URL hacia otro origen y para redirección HTTP entre hosts.
 - **No marcar como cerrado todavía:** falta que la CI ejecute ambas pruebas; falta verificar los logs y comprobar si OkHttp elimina credenciales en todas las redirecciones relevantes. También faltan casos HLS/DASH, Range/seek y cancelación.
 - **Rama afectada:** `Remejoras-Cambios`. No se tocó `main`, no se fusionaron ramas ni se publicó Release.
+
+
+### Auditoría de seguimiento — fiabilidad de descargas, WebView, red y diagnósticos (2026-12-23; HEAD auditado `d224144be664a11935e9ad93977614a695d5f7a6`)
+
+**Evidencia de CI:** [Debug Test #295](https://github.com/cdg3888/Plexoh-F2/actions/runs/51375637066) terminó con éxito en este HEAD. Pasaron compilación Debug, Lint/análisis estático, Robolectric y pruebas JVM; Release se omitió. Esto no demuestra funcionamiento real de yt-dlp/FFmpeg ni pruebas físicas.
+
+#### Hallazgos nuevos confirmados por lectura de código
+
+- **[P1 — fiabilidad] Finalización de descargas puede perder el archivo anterior.** En `TurboHttpDownloader.kt`, tanto la ruta multihilo como la secuencial hacen `if (destFile.exists()) destFile.delete()` y luego `partFile.renameTo(destFile)`. El resultado de `delete()` se ignora y, si el renombrado falla después de borrar el destino, se puede perder una descarga previa válida. Pendiente: helper de reemplazo con respaldo/rollback y pruebas para fallos de renombrado y destino existente; no se modifica en esta pasada para no introducir una migración de archivos sin pruebas específicas.
+- **[P1 — integridad] Metadatos de reanudación no atómicos.** `saveWindowsMeta()` escribe directamente el JSON en el archivo final y silencia errores con `runCatching`; una interrupción puede truncar el archivo y perder el estado de reanudación. `loadOrInitWindows()` detecta JSON inválido y reinicia ventanas, pero no garantiza conservar todo el progreso. Pendiente: escritura temporal + reemplazo seguro y test de JSON truncado/interrupción.
+- **[P1 — seguridad WebView] Puente JavaScript accesible desde contenido web.** `PlexohWebView.kt` registra `PlexohShieldBridge` mediante `addJavascriptInterface`. Sus métodos aceptan URLs HTTP(S) y pueden activar callbacks de reproducción interna o alimentar el motor de detección/inspección de streams; no se encontró una comprobación de origen dentro de esos métodos. En WebView, el puente no ofrece por sí solo una garantía de origen confiable. Pendiente: separar las funciones necesarias para scripts propios de acciones sensibles, validar/limitar origen y esquema en el punto de uso y añadir pruebas de llamadas falsificadas desde iframe/página no confiable. No se cambió el puente en esta pasada porque una corrección segura debe coordinar el ciclo de vida de scripts y navegación.
+- **[P1 — privacidad] Diagnósticos pueden contener datos sensibles.** `DiagnosticLogger.kt` persiste mensajes, mensajes de excepción y trazas completas en `filesDir` y en `plexoh_pending_issues.json`; no se observa redacción de URLs con query, tokens, cookies, cabeceras o rutas antes de crear/exportar informes. Es almacenamiento local, no evidencia de telemetría. Pendiente: redactor centralizado y pruebas con valores señuelo antes de compartir/exportar.
+- **[P2 — seguridad de red] Servidor DLNA escucha en todas las interfaces.** `LanMediaServer.startServer()` crea `ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))`. La ruta se protege con token aleatorio de 24 bytes codificado Base64URL y el servidor acepta solo GET/HEAD/OPTIONS para esa ruta, pero cualquier equipo que conozca la URL/token dentro de la red puede leer el medio mientras esté activo. CORS `*` parece deliberado para clientes de cast; pendiente verificar cierre en todos los caminos de UI, ciclo de vida, pruebas de token inválido y de Range/seek. No se considera una vulnerabilidad explotable confirmada sin evaluar cómo se distribuye la URL.
+- **[P2 — descarga/reanudación] Validación y reintentos.** La descarga secuencial valida el inicio de `Content-Range`, el total cuando se conoce y el tamaño recibido; la multihilo valida rango por segmento y escribe por posiciones. Los tests existentes cubren rangos, fallback cuando el servidor ignora Range y un caso de rango de reanudación incorrecto. Falta probar destino previo, fallo de escritura/renombrado, metadatos corruptos, cancelación real y cambios del recurso remoto entre reintentos.
+- **[P2 — normalización de enlaces] Resolución de redirecciones.** `resolveShortShareUrl()` sigue redirecciones HTTP/HTTPS y realiza HEAD y, en ciertos casos, GET con rango. Su entrada se limita a candidatos de enlaces compartidos, lo que reduce el alcance; aun así, falta demostrar que cada salto mantiene el host/esquema permitido y que no puede terminar en destinos locales/privados. Pendiente test de redirección a localhost/IP privada y validación por salto sin romper los enlaces sociales legítimos.
+- **[P2 — cabeceras de reproducción]** `PlexohMediaCache.sanitizePlaybackHeaders()` filtra cabeceras de transporte pero conserva `Cookie` y `Authorization`, y la factoría HTTP permite redirecciones entre protocolos. Pendiente verificar en todas las rutas que esas credenciales no se reenvíen a otro origen durante redirecciones; hay cambios previos en `LocalStreamHeaderProxy.kt`, pero no se debe extrapolar su protección a Media3.
+- **[P3 — servidor LAN]** `skipFully()` retorna si el stream termina antes de saltar el offset solicitado. En un origen que cambie o entregue menos bytes que el tamaño inicial, la respuesta podría anunciar un rango mayor del que realmente se sirve. Pendiente convertirlo en error explícito y cubrir con un stream truncado.
+
+#### Estado y siguiente secuencia de trabajo
+
+- [x] Reconfirmar HEAD de `Remejoras-Cambios`: `d224144be664a11935e9ad93977614a695d5f7a6`; la ejecución #295 de CI está terminada y no había workflows activos al iniciar esta actualización.
+- [x] Inspeccionar los puntos críticos indicados arriba y registrar hallazgos en este maestro.
+- [ ] Reparar primero el reemplazo de destino y el guardado atómico de metadatos del downloader, con pruebas de regresión antes de integrar.
+- [ ] Auditar y endurecer el puente JavaScript, incluyendo origen/frame y límites de datos blob.
+- [ ] Añadir redacción de datos sensibles en diagnósticos sin destruir evidencia útil del error.
+- [ ] Probar redirecciones de enlaces compartidos y cabeceras de reproducción entre orígenes.
+- [ ] Añadir pruebas del servidor LAN: token incorrecto, Range válido/inválido, stream truncado, cierre y sockets tras salir de la pantalla.
+- [ ] Investigar el mensaje `I/O operation on closed file` correlacionando la traza real con el proceso/stream exacto; no atribuirlo a `use` sin stack trace.
+- [ ] Revalidar cada cambio en CI y, cuando sea posible, en dispositivo real. La CI no sustituye pruebas físicas de yt-dlp/FFmpeg.
+- [ ] No tocar `main`, no fusionar ramas, no publicar Release ni ejecutar workflows de limpieza/cancelación.
+
