@@ -373,6 +373,9 @@ class MediaTrimmerEngine @Inject constructor(
                     var line = reader.readLine()
                     while (line != null && continuation.isActive) {
                         logsBuilder.appendLine(line)
+                        if (logsBuilder.length > MAX_FFMPEG_LOG_CHARS) {
+                            logsBuilder.delete(0, logsBuilder.length - MAX_FFMPEG_LOG_CHARS)
+                        }
                         if (clipDurationSeconds > 0.0) {
                             FFMPEG_FRACTIONAL_TIME_REGEX.find(line)?.let { match ->
                                 val h = match.groupValues[1].toDoubleOrNull() ?: 0.0
@@ -396,6 +399,14 @@ class MediaTrimmerEngine @Inject constructor(
                     continuation.resume(Unit)
                 }
             } catch (ioError: Exception) {
+                // A progress callback or stream read can fail while FFmpeg is still
+                // running. Do not leave a native process behind after the coroutine fails.
+                runCatching { process.destroy() }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    runCatching {
+                        if (process.isAlive) process.destroyForcibly()
+                    }
+                }
                 if (continuation.isActive) {
                     continuation.resumeWithException(ioError)
                 }
@@ -612,6 +623,7 @@ class MediaTrimmerEngine @Inject constructor(
     companion object {
         private const val TAG = "MediaTrimmer"
         private const val MIN_CLIP_DURATION_MS = 500L
+        private const val MAX_FFMPEG_LOG_CHARS = 24_000
         private val FFMPEG_FRACTIONAL_TIME_REGEX = Regex("""time=(\d{2}):(\d{2}):(\d{2}(?:\.\d+)?)""")
         private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "weba")
     }
