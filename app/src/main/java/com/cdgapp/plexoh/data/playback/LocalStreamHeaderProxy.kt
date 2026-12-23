@@ -2,9 +2,7 @@ package com.cdgapp.plexoh.data.playback
 
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.BufferedReader
 import java.io.Closeable
-import java.io.InputStreamReader
 import java.io.IOException
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -15,9 +13,11 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Collections
 import java.util.UUID
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -59,7 +59,8 @@ class LocalStreamHeaderProxy(
         append(port)
         accessToken?.let { append("/$it") }
     }
-    private val executor: ExecutorService = Executors.newFixedThreadPool(6)
+    private val executor = ThreadPoolExecutor(6, 6, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(24))
+    private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val perUrlHeaders: MutableMap<String, Map<String, String>> = Collections.synchronizedMap(
         object : LinkedHashMap<String, Map<String, String>>(64, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?): Boolean =
@@ -71,8 +72,19 @@ class LocalStreamHeaderProxy(
         Thread({
             while (running.get() && !serverSocket.isClosed) {
                 val clientSocket = runCatching { serverSocket.accept() }.getOrNull() ?: break
-                runCatching { executor.execute { handleClient(clientSocket) } }
-                    .onFailure { runCatching { clientSocket.close() } }
+                if (!running.get()) {
+                    runCatching { clientSocket.close() }
+                    break
+                }
+                activeSockets.add(clientSocket)
+                try {
+                    executor.execute {
+                        try { handleClient(clientSocket) } finally { activeSockets.remove(clientSocket) }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    activeSockets.remove(clientSocket)
+                    runCatching { clientSocket.close() }
+                }
             }
         }, "plexoh-header-proxy-accept").apply {
             isDaemon = true
@@ -99,24 +111,55 @@ class LocalStreamHeaderProxy(
     private fun handleClient(socket: Socket) {
         socket.use { clientSock ->
             runCatching {
-                clientSock.soTimeout = 30_000
-                val reader = BufferedReader(InputStreamReader(BufferedInputStream(clientSock.getInputStream()), Charsets.UTF_8))
-                val requestLine = reader.readLine() ?: return
+                clientSock.soTimeout = 15_000
+                val input = BufferedInputStream(clientSock.getInputStream())
+                val requestLine = readBoundedLine(input, MAX_REQUEST_LINE_BYTES) ?: return
                 val parts = requestLine.split(' ')
-                if (parts.size < 2) return
+                if (parts.size != 3 || parts.any { it.isEmpty() } ||
+                    !parts[0].matches(REQUEST_METHOD_REGEX) ||
+                    !parts[1].startsWith("/") ||
+                    parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")
+                ) {
+                    writeSimpleStatus(clientSock, 400, "Bad Request")
+                    return
+                }
                 val method = parts[0].uppercase()
+                if (method != "GET" && method != "HEAD" && method != "OPTIONS") {
+                    writeSimpleStatus(clientSock, 405, "Method Not Allowed")
+                    return
+                }
                 val rawPath = parts[1]
 
                 val incomingHeaders = linkedMapOf<String, String>()
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isBlank()) break
-                    val idx = line.indexOf(':')
-                    if (idx > 0) {
-                        val k = line.substring(0, idx).trim()
-                        val v = line.substring(idx + 1).trim()
-                        incomingHeaders[k] = v
+                var headerBytes = 0
+                var headerLines = 0
+                var headersTerminated = false
+                while (headerLines < MAX_REQUEST_HEADER_LINES) {
+                    val line = readBoundedLine(input, MAX_REQUEST_HEADER_LINE_BYTES) ?: return
+                    headerBytes += line.length + 2
+                    if (headerBytes > MAX_REQUEST_HEADER_BYTES) {
+                        writeSimpleStatus(clientSock, 431, "Request Header Fields Too Large")
+                        return
                     }
+                    if (line.isEmpty()) {
+                        headersTerminated = true
+                        break
+                    }
+                    val idx = line.indexOf(':')
+                    val name = if (idx > 0) line.substring(0, idx) else ""
+                    val value = if (idx > 0) line.substring(idx + 1).trim() else ""
+                    if (idx <= 0 || !REQUEST_HEADER_NAME_REGEX.matches(name) ||
+                        value.any { (it.code < 32 && it != '\\t') || it.code == 127 }
+                    ) {
+                        writeSimpleStatus(clientSock, 400, "Bad Request")
+                        return
+                    }
+                    incomingHeaders[name] = value
+                    headerLines++
+                }
+                if (!headersTerminated) {
+                    writeSimpleStatus(clientSock, 431, "Request Header Fields Too Large")
+                    return
                 }
 
                 if (method == "OPTIONS") {
@@ -278,6 +321,22 @@ class LocalStreamHeaderProxy(
         throw IOException("Too many redirects")
     }
 
+    private fun readBoundedLine(input: BufferedInputStream, maxBytes: Int): String? {
+        val bytes = ByteArray(maxBytes + 1)
+        var count = 0
+        while (count <= maxBytes) {
+            val next = input.read()
+            if (next < 0) return if (count == 0) null else String(bytes, 0, count, Charsets.ISO_8859_1)
+            if (next == '\\n'.code) break
+            if (next != '\\r'.code) {
+                bytes[count] = next.toByte()
+                count++
+            }
+        }
+        if (count > maxBytes) return null
+        return String(bytes, 0, count, Charsets.ISO_8859_1)
+    }
+
     private fun writeSimpleStatus(socket: Socket, code: Int, reason: String) {
         val out = BufferedOutputStream(socket.getOutputStream())
         out.write(
@@ -374,11 +433,18 @@ class LocalStreamHeaderProxy(
     override fun close() {
         running.set(false)
         runCatching { serverSocket.close() }
+        activeSockets.toList().forEach { runCatching { it.close() } }
         runCatching { executor.shutdownNow() }
     }
 
     companion object {
         private const val MAX_REDIRECTS = 10
+        private const val MAX_REQUEST_LINE_BYTES = 16_384
+        private const val MAX_REQUEST_HEADER_LINE_BYTES = 4_096
+        private const val MAX_REQUEST_HEADER_BYTES = 16_384
+        private const val MAX_REQUEST_HEADER_LINES = 64
+        private val REQUEST_METHOD_REGEX = Regex("^[A-Za-z]+$")
+        private val REQUEST_HEADER_NAME_REGEX = Regex("^[!#$%&'*+.^_|~0-9A-Za-z-]+$")
         private val REDIRECT_CODES = setOf(300, 301, 302, 303, 307, 308)
         private const val MAX_URL_HEADER_ENTRIES = 4_096
         private const val CORS_HEADERS =
