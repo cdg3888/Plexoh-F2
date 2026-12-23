@@ -171,6 +171,10 @@ class ConcurrencyAndUpdaterTest {
             val badSizeUpdate = update.copy(assetSizeBytes = apkBytes.size.toLong() + 1L)
             assertTrue(installManager.downloadAndInstall(badSizeUpdate).isFailure)
 
+            // Reject absurd metadata before free-space arithmetic can overflow.
+            val absurdSizeUpdate = update.copy(assetSizeBytes = Long.MAX_VALUE)
+            assertTrue(installManager.downloadAndInstall(absurdSizeUpdate).isFailure)
+
             // Corrupted checksum fails cleanly
             server.enqueue(MockResponse().setBody(Buffer().write(apkBytes)))
             val badHashUpdate: AppReleaseUpdate = update.copy(sha256 = "0".repeat(64))

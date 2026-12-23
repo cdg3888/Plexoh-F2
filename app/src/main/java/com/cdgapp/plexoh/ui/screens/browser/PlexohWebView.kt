@@ -274,13 +274,25 @@ class PlexohJavascriptBridge internal constructor(
             onBlobDownloadFailedCallback("El archivo blob descargado está vacío.")
             return
         }
+        if (payload.length > MAX_BLOB_BASE64_CHARS) {
+            onBlobDownloadFailedCallback("El archivo blob excede el límite permitido (70 MB).")
+            return
+        }
         val safeName = fileName?.trim()?.takeIf { it.isNotBlank() } ?: "descarga"
         onBlobDownloaded(payload, safeName, mimeType?.takeIf { it.isNotBlank() })
     }
 
     @JavascriptInterface
     fun onBlobChunkStarted(transferId: String?, fileName: String?, mimeType: String?) {
-        val id = transferId?.takeIf { it.isNotBlank() } ?: return
+        val id = transferId?.takeIf {
+            it.isNotBlank() && it.length <= MAX_BLOB_TRANSFER_ID_LENGTH
+        } ?: return
+        if (!pendingBlobTransfers.containsKey(id) &&
+            pendingBlobTransfers.size >= MAX_PENDING_BLOB_TRANSFERS
+        ) {
+            onBlobDownloadFailedCallback("Ya hay demasiadas descargas blob en curso.")
+            return
+        }
         val safeName = fileName?.trim()?.takeIf { it.isNotBlank() } ?: "descarga"
         pendingBlobTransfers[id] = PendingBlobTransfer(
             fileName = safeName,
@@ -330,6 +342,8 @@ class PlexohJavascriptBridge internal constructor(
 
     private companion object {
         const val MAX_BLOB_BASE64_CHARS = 96_000_000
+        const val MAX_PENDING_BLOB_TRANSFERS = 2
+        const val MAX_BLOB_TRANSFER_ID_LENGTH = 128
     }
 
     private fun recordSocialPost(url: String, title: String, author: String?, platform: String) {

@@ -118,6 +118,26 @@ class TurboHttpDownloaderTest {
     }
 
     @Test
+    fun rangedDownloadHonorsSingleThreadSetting() = kotlinx.coroutines.runBlocking {
+        val bytes = ByteArray(600 * 1024) { (it % 239).toByte() }
+        withRangeServer(bytes, ignoreRange = false) { server, observedRequests ->
+            val destination = temporaryFolder.newFile("single-thread.bin")
+            destination.delete()
+            TurboHttpDownloader().downloadFile(
+                server.url("/media").toString(),
+                destination,
+                threads = 1
+            ) { _, _, _ -> }
+            assertTrue(destination.exists())
+            assertTrue(destination.readBytes().contentEquals(bytes))
+            val actualRanges = observedRequests.count { (_, range) ->
+                range?.startsWith("bytes=") == true && range != "bytes=0-0"
+            }
+            assertEquals("One worker should issue one data range", 1, actualRanges)
+        }
+    }
+
+    @Test
     fun fallsBackToSequentialWhenServerIgnoresRangeRequests() = kotlinx.coroutines.runBlocking {
         val bytes = ByteArray(600 * 1024) { ((it * 7) % 253).toByte() }
         withRangeServer(bytes, ignoreRange = true) { server, observedRequests ->

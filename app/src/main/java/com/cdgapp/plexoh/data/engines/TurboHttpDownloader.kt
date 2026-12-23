@@ -61,7 +61,7 @@ class TurboHttpDownloader @Inject constructor(
         destFile.parentFile?.mkdirs()
         val partFile = File("${destFile.absolutePath}.part")
         val metaFile = File("${destFile.absolutePath}.part.json")
-        val effectiveThreads = threads.coerceIn(4, 8)
+        val effectiveThreads = threads.coerceIn(1, 8)
 
         val probe = probeServerCapabilities(url, headers)
         if (probe.totalBytes >= MIN_MULTITHREAD_BYTES && probe.supportsRange) {

@@ -182,6 +182,9 @@ class GitHubAppUpdateManager internal constructor(
                 if (!directory.exists() && !directory.mkdirs()) {
                     error("No se pudo preparar el directorio de actualización.")
                 }
+                if (update.assetSizeBytes < 0L || update.assetSizeBytes > MAX_UPDATE_APK_SIZE_BYTES) {
+                    error("El tamaño publicado de la APK excede el límite de seguridad permitido.")
+                }
                 val requiredBytes = if (update.assetSizeBytes > 0L) {
                     update.assetSizeBytes + MIN_FREE_SPACE_BUFFER_BYTES
                 } else {
@@ -227,7 +230,24 @@ class GitHubAppUpdateManager internal constructor(
                     }
                     val body = response.body ?: error("GitHub no devolvió el archivo APK.")
                     body.byteStream().use { input ->
-                        temporaryFile.outputStream().use { output -> input.copyTo(output) }
+                        temporaryFile.outputStream().use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var totalBytes = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (totalBytes > MAX_UPDATE_APK_SIZE_BYTES - count) {
+                                    error("La descarga supera el tamaño máximo permitido para una APK.")
+                                }
+                                if (update.assetSizeBytes > 0L &&
+                                    totalBytes > update.assetSizeBytes - count
+                                ) {
+                                    error("La descarga supera el tamaño de APK publicado por GitHub.")
+                                }
+                                output.write(buffer, 0, count)
+                                totalBytes += count
+                            }
+                        }
                     }
                 }
 
@@ -314,6 +334,7 @@ class GitHubAppUpdateManager internal constructor(
         private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
         private const val MIN_FREE_SPACE_BUFFER_BYTES = 12L * 1024L * 1024L
         private const val MIN_FALLBACK_FREE_SPACE_BYTES = 20L * 1024L * 1024L
+        private const val MAX_UPDATE_APK_SIZE_BYTES = 1L * 1024L * 1024L * 1024L
         private val ALLOWED_DOWNLOAD_HOSTS = setOf("github.com", "release-assets.githubusercontent.com")
         private val SUPPORTED_ABIS = setOf("arm64-v8a")
     }
