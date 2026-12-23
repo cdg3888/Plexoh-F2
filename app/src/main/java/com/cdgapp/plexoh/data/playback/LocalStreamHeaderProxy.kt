@@ -5,6 +5,7 @@ import java.io.BufferedOutputStream
 import java.io.BufferedReader
 import java.io.Closeable
 import java.io.InputStreamReader
+import java.io.IOException
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -20,6 +21,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * Lightweight local proxy allowing media players to play remote streams requiring
@@ -37,8 +39,8 @@ class LocalStreamHeaderProxy(
     private val client: OkHttpClient = baseClient.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     private val running = AtomicBoolean(true)
@@ -172,7 +174,7 @@ class LocalStreamHeaderProxy(
                     reqBuilder.header("Range", rangeVal)
                 }
 
-                client.newCall(reqBuilder.build()).execute().use { upstream ->
+                executeWithSafeRedirects(reqBuilder.build()).use { upstream ->
                     val out = BufferedOutputStream(clientSock.getOutputStream())
                     val upstreamContentType = upstream.header("Content-Type").orEmpty()
                     val cleanUrlPath = targetUrl.substringBefore('?').substringBefore('#').lowercase()
@@ -236,6 +238,40 @@ class LocalStreamHeaderProxy(
                 }
             }
         }
+    }
+
+    /**
+     * Follow redirects manually so credentials are re-evaluated at every hop.
+     * OkHttp's automatic redirect handling can retain custom Cookie headers.
+     */
+    private fun executeWithSafeRedirects(initialRequest: Request): Response {
+        var request = initialRequest
+        for (redirectCount in 0..MAX_REDIRECTS) {
+            val response = client.newCall(request).execute()
+            val location = response.header("Location")
+            if (response.code !in REDIRECT_CODES || location.isNullOrBlank() || redirectCount == MAX_REDIRECTS) {
+                return response
+            }
+
+            val nextUrl = response.request.url.resolve(location)
+            if (nextUrl == null || (nextUrl.scheme != "http" && nextUrl.scheme != "https")) {
+                return response
+            }
+            // Never downgrade a secure stream to plain HTTP through a redirect.
+            if (response.request.url.isHttps && !nextUrl.isHttps) {
+                return response
+            }
+
+            val nextBuilder = request.newBuilder().url(nextUrl)
+            val nextOrigin = originOf(nextUrl.toString())
+            if (accessToken != null && (nextOrigin == null || nextOrigin != rootOrigin)) {
+                nextBuilder.removeHeader("Cookie")
+                nextBuilder.removeHeader("Authorization")
+            }
+            response.close()
+            request = nextBuilder.build()
+        }
+        throw IOException("Too many redirects")
     }
 
     private fun writeSimpleStatus(socket: Socket, code: Int, reason: String) {
@@ -338,6 +374,8 @@ class LocalStreamHeaderProxy(
     }
 
     companion object {
+        private const val MAX_REDIRECTS = 10
+        private val REDIRECT_CODES = setOf(300, 301, 302, 303, 307, 308)
         private const val MAX_URL_HEADER_ENTRIES = 4_096
         private const val CORS_HEADERS =
             "Access-Control-Allow-Origin: *\r\n" +
