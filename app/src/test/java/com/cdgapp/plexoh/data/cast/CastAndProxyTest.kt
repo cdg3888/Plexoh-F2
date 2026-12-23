@@ -143,7 +143,6 @@ class CastAndProxyTest {
                 .setBody("OK")
         )
         trustedServer.start()
-        otherServer.start()
 
         val proxy = LocalStreamHeaderProxy(
             baseHeaders = mapOf(
