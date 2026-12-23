@@ -208,6 +208,16 @@ class GitHubAppUpdateManager internal constructor(
                     if (!response.isSuccessful) {
                         error("No se pudo descargar la APK (HTTP ${response.code}).")
                     }
+                    // OkHttp follows redirects by default. Validate the final destination
+                    // too, not only the URL received from the Releases API.
+                    val finalUrl = response.request.url
+                    val finalSchemeAllowed = finalUrl.isHttps ||
+                        (allowInsecureHttpForTest && finalUrl.isHttp)
+                    if (!finalSchemeAllowed ||
+                        finalUrl.host.lowercase(Locale.US) !in allowedDownloadHosts
+                    ) {
+                        error("GitHub redirigió la descarga a un destino no permitido.")
+                    }
                     val body = response.body ?: error("GitHub no devolvió el archivo APK.")
                     body.byteStream().use { input ->
                         temporaryFile.outputStream().use { output -> input.copyTo(output) }
@@ -216,6 +226,9 @@ class GitHubAppUpdateManager internal constructor(
 
                 if (!temporaryFile.isFile || temporaryFile.length() == 0L) {
                     error("La descarga de la APK quedó vacía.")
+                }
+                if (update.assetSizeBytes > 0L && temporaryFile.length() != update.assetSizeBytes) {
+                    error("El tamaño de la APK descargada no coincide con el tamaño publicado.")
                 }
                 ZipFile(temporaryFile).use { zip ->
                     if (zip.getEntry("AndroidManifest.xml") == null) {
