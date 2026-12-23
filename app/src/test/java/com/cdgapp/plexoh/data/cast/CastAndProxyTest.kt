@@ -78,7 +78,7 @@ class CastAndProxyTest {
         val server = LanMediaServer.start(context, source.absolutePath, "video/mp4")
         // The advertised LAN address can be IPv6; avoid assuming a URI host format.
         val port = server.url.substringAfterLast(':').substringBefore('/').toInt()
-        val requestPath = "/" + server.url.substringAfter("://").substringAfter('/')
+        val requestPath = server.requestPath
         val socket = Socket(java.net.InetAddress.getLoopbackAddress(), port)
         try {
             socket.soTimeout = 3_000
