@@ -107,6 +107,7 @@ class PlexohJavascriptBridge internal constructor(
 
     private val pendingBlobTransfers = ConcurrentHashMap<String, PendingBlobTransfer>()
 
+    @Synchronized
     fun clearPendingBlobs() {
         pendingBlobTransfers.clear()
     }
@@ -283,6 +284,7 @@ class PlexohJavascriptBridge internal constructor(
     }
 
     @JavascriptInterface
+    @Synchronized
     fun onBlobChunkStarted(transferId: String?, fileName: String?, mimeType: String?) {
         val id = transferId?.takeIf {
             it.isNotBlank() && it.length <= MAX_BLOB_TRANSFER_ID_LENGTH
@@ -301,25 +303,26 @@ class PlexohJavascriptBridge internal constructor(
     }
 
     @JavascriptInterface
+    @Synchronized
     fun onBlobChunkPart(transferId: String?, base64Chunk: String?) {
         val id = transferId?.takeIf { it.isNotBlank() } ?: return
         val chunk = base64Chunk ?: return
         val transfer = pendingBlobTransfers[id] ?: return
-        synchronized(transfer) {
-            if (transfer.buffer.length + chunk.length > MAX_BLOB_BASE64_CHARS) {
-                pendingBlobTransfers.remove(id)
-                onBlobDownloadFailedCallback("El archivo blob excede el límite permitido (70 MB).")
-                return
-            }
-            transfer.buffer.append(chunk)
+        val pendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }
+        if (pendingCharacters.toLong() + chunk.length > MAX_TOTAL_PENDING_BLOB_CHARS) {
+            pendingBlobTransfers.remove(id)
+            onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (70 MB).")
+            return
         }
+        transfer.buffer.append(chunk)
     }
 
     @JavascriptInterface
+    @Synchronized
     fun onBlobChunkCompleted(transferId: String?) {
         val id = transferId?.takeIf { it.isNotBlank() } ?: return
         val transfer = pendingBlobTransfers.remove(id) ?: return
-        val payload = synchronized(transfer) { transfer.buffer.toString() }
+        val payload = transfer.buffer.toString()
         if (payload.isBlank()) {
             onBlobDownloadFailedCallback("El archivo blob descargado está vacío.")
             return
@@ -328,6 +331,7 @@ class PlexohJavascriptBridge internal constructor(
     }
 
     @JavascriptInterface
+    @Synchronized
     fun onBlobChunkAborted(transferId: String?, reason: String?) {
         if (!transferId.isNullOrBlank()) {
             pendingBlobTransfers.remove(transferId)
@@ -342,6 +346,7 @@ class PlexohJavascriptBridge internal constructor(
 
     private companion object {
         const val MAX_BLOB_BASE64_CHARS = 96_000_000
+        const val MAX_TOTAL_PENDING_BLOB_CHARS = 96_000_000L
         const val MAX_PENDING_BLOB_TRANSFERS = 2
         const val MAX_BLOB_TRANSFER_ID_LENGTH = 128
     }
