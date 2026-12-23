@@ -4,6 +4,8 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.IOException
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -230,7 +232,13 @@ class LocalStreamHeaderProxy(
                         upstreamContentType.contains("mpegurl", ignoreCase = true)
 
                     if (upstream.isSuccessful && isM3u8 && method != "HEAD") {
-                        val rawPlaylist = upstream.body?.string().orEmpty()
+                        val rawPlaylist = upstream.body?.byteStream()?.use {
+                            readBoundedUtf8(it, MAX_HLS_PLAYLIST_BYTES)
+                        }
+                        if (rawPlaylist == null) {
+                            writeSimpleStatus(clientSock, 413, "Payload Too Large")
+                            return
+                        }
                         val rewritten = rewriteHlsPlaylist(rawPlaylist, upstream.request.url.toString())
                         val bytes = rewritten.toByteArray(Charsets.UTF_8)
                         val statusMsg = upstream.message.ifBlank { "OK" }
@@ -412,6 +420,20 @@ class LocalStreamHeaderProxy(
         return name.lowercase() in LAN_CAST_HEADERS
     }
 
+    private fun readBoundedUtf8(input: InputStream, maxBytes: Int): String? {
+        val output = ByteArrayOutputStream(minOf(maxBytes, 8 * 1024))
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            if (read > maxBytes - total) return null
+            output.write(buffer, 0, read)
+            total += read
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
     private fun rewriteHlsPlaylist(body: String, playlistUrl: String): String {
         val baseUri = runCatching { URI(playlistUrl) }.getOrNull() ?: return body
         return body.lineSequence().joinToString("\n") { line ->
@@ -450,6 +472,7 @@ class LocalStreamHeaderProxy(
         private val REQUEST_HEADER_NAME_REGEX = Regex("^[!#$%&'*+.^_|~0-9A-Za-z-]+$")
         private val REDIRECT_CODES = setOf(300, 301, 302, 303, 307, 308)
         private const val MAX_URL_HEADER_ENTRIES = 4_096
+        private const val MAX_HLS_PLAYLIST_BYTES = 2 * 1024 * 1024
         private const val CORS_HEADERS =
             "Access-Control-Allow-Origin: *\r\n" +
                 "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n" +

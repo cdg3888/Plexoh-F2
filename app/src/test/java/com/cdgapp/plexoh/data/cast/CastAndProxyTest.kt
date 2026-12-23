@@ -90,6 +90,28 @@ class CastAndProxyTest {
     }
 
     @Test
+    fun localProxyRejectsOversizedHlsPlaylistWithoutBufferingItUnbounded() {
+        val upstream = MockWebServer()
+        upstream.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "application/vnd.apple.mpegurl")
+                .setBody("#EXTM3U\\n" + "x".repeat(2 * 1024 * 1024 + 1))
+        )
+        upstream.start()
+        val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
+        try {
+            val proxied = proxy.registerUrl(upstream.url("/playlist.m3u8").toString())
+            val response = OkHttpClient().newCall(Request.Builder().url(proxied).build()).execute()
+            response.use {
+                assertEquals(413, it.code)
+            }
+        } finally {
+            proxy.close()
+            upstream.shutdown()
+        }
+    }
+
+    @Test
     fun localProxyHandlesCorsOptionsMimeFallbackHeaderForwardingAndHlsRewrite() {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
