@@ -302,7 +302,7 @@ object SocialUrlNormalizer {
         if (rawText.isBlank()) return emptyList()
         // Bound untrusted share text and the number of URLs normalized.
         return URL_EXTRACT_REGEX.findAll(rawText.take(MAX_URL_EXTRACTION_INPUT_CHARS))
-            .take(MAX_EXTRACTED_URLS)
+            .take(MAX_EXTRACTED_URLS * 5)
             .map { match ->
                 match.value.trimEnd('.', ',', ';', ':', '!', ')', ']', '}')
             }
@@ -315,6 +315,7 @@ object SocialUrlNormalizer {
             }
             .filter { getNonDownloadableReason(it) == null }
             .distinctBy { extractCanonicalMediaKey(it) ?: normalizeForDeduplication(it) }
+            .take(MAX_EXTRACTED_URLS)
             .toList()
     }
 
