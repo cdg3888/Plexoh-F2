@@ -1971,22 +1971,24 @@ internal object YtDlpDownloadPolicy {
         )
     }
 
-    fun isYouTubeUrl(url: String): Boolean {
-        val lower = url.lowercase(Locale.US)
-        return lower.contains("youtube.com") || lower.contains("youtu.be")
-    }
+    fun isYouTubeUrl(url: String): Boolean =
+        hostMatches(url, "youtube.com", "youtu.be")
 
-    fun isInstagramUrl(url: String): Boolean {
-        val lower = url.lowercase(Locale.US)
-        return lower.contains("instagram.com") || lower.contains("instagr.am")
-    }
+    fun isInstagramUrl(url: String): Boolean =
+        hostMatches(url, "instagram.com", "instagr.am")
 
-    fun isMetaSocialUrl(url: String): Boolean {
-        val lower = url.lowercase(Locale.US)
-        return isInstagramUrl(lower) ||
-            lower.contains("facebook.com") ||
-            lower.contains("fb.watch") ||
-            lower.contains("fb.com")
+    fun isMetaSocialUrl(url: String): Boolean =
+        isInstagramUrl(url) || hostMatches(url, "facebook.com", "fb.watch", "fb.com")
+
+    private fun hostMatches(url: String, vararg allowedDomains: String): Boolean {
+        val host = runCatching { URI(url.trim()).host }
+            .getOrNull()
+            ?.lowercase(Locale.US)
+            ?.removeSuffix(".")
+            ?: return false
+        return allowedDomains.any { domain ->
+            host == domain || host.endsWith(".$domain")
+        }
     }
 
     fun isTimeoutOrTransientNetworkError(message: String?): Boolean {
