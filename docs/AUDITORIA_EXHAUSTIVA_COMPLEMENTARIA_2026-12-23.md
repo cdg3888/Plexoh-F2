@@ -124,3 +124,10 @@ Esta es una auditoría estática del contenido accesible en GitHub y de los resu
 
 - `GitHubIssueReporter.sendIssueToGitHub()` usa `runCatching` para envolver la solicitud completa. En Kotlin, `runCatching` captura `CancellationException` igual que otras excepciones; una cancelación puede quedar convertida en fallo de resultado. Corregir el contrato de cancelación y añadir prueba con coroutine cancelada.
 - Auditar los usos de `runCatching` en operaciones de red, procesos nativos, workers y repositorios: distinguir errores recuperables de cancelación, no convertir cancelación en éxito y garantizar limpieza de recursos en `finally`. No es correcto reemplazar indiscriminadamente todos los `runCatching`; debe hacerse por ruta y con pruebas.
+
+
+### Actualización de estado — primera corrección del proxy (2026-12-23)
+
+En `Remejoras-Cambios` se corrigió el orden de filtrado de cabeceras de `LocalStreamHeaderProxy`: ahora se combinan las cabeceras base y las específicas de URL, y después se eliminan `Cookie` y `Authorization` para destinos fuera del origen confiable en modo tokenizado. Se añadieron dos pruebas de regresión en `CastAndProxyTest.kt`: credenciales por URL hacia otro origen y redirección entre hosts.
+
+**Estado de validación:** las pruebas se añadieron al repositorio, pero aún no se consideran aprobadas hasta que la CI de la nueva revisión termine y se inspeccionen sus resultados. Esta corrección no demuestra por sí sola la seguridad completa del proxy; siguen pendientes pruebas adicionales de HLS/DASH, Range/seek, cancelación y otros escenarios de redirección. No se publicó una versión ni se modificó `main`.
