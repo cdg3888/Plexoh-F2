@@ -119,8 +119,7 @@ class PlexohJavascriptBridge internal constructor(
     fun onInternalVideoPlayRequested(url: String?): Boolean {
         val target = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return false
         val pageUrl = pageState.currentUrl
-        val observedMediaUrls = streamSnifferEngine.detectedStreams.value.map { it.url }
-        if (!SocialPostUrlMatcher.isTrustedMediaTarget(pageUrl, target, observedMediaUrls)) return false
+        if (!SocialPostUrlMatcher.isTrustedMediaTarget(pageUrl, target)) return false
         return runCatching { onInternalVideoPlayRequestedCallback.invoke(target) }.getOrDefault(false)
     }
 
