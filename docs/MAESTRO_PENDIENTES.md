@@ -2048,3 +2048,11 @@ Referencia auditada: `52de3cc0339c287e64e2a2b146f68a75f0793d08` en `Remejoras-Ca
 Se añadió el informe detallado [`docs/AUDITORIA_EXHAUSTIVA_COMPLEMENTARIA_2026-12-23.md`](AUDITORIA_EXHAUSTIVA_COMPLEMENTARIA_2026-12-23.md), con alcance, niveles de certeza, hallazgos, riesgos y matriz de pruebas. Puntos nuevos/priorizados: publicación Release por defecto en dos workflows manuales, verificación de firma no obligatoria en tres workflows, política incompleta de credenciales por origen en el proxy, fallo lógico del fallback de actualización, límites ausentes en entrada URL, privacidad de informes de diagnóstico, riesgos del servidor LAN, versionCode potencialmente colisionable y archivos huérfanos. La CI #257 pasó, pero no valida Release ni dispositivo físico. No se reparó código funcional ni se ejecutaron workflows de publicación/limpieza.
 
 - **Cancelación de coroutine en reporte de incidencias:** `GitHubIssueReporter.sendIssueToGitHub()` envuelve la llamada en `runCatching`, que también captura `CancellationException`; revisar y propagar cancelación correctamente. Añadido al informe complementario junto con una prueba pendiente.
+
+
+### Reparación inicial del proxy LAN — 2026-12-23
+
+- **Corregido en código:** `LocalStreamHeaderProxy.kt` ahora combina las cabeceras base y por URL antes de filtrar `Cookie` y `Authorization` cuando el destino no pertenece al origen de confianza en modo tokenizado.
+- **Pruebas de regresión añadidas, aún pendientes de CI:** `CastAndProxyTest.kt` incluye casos para credenciales en cabeceras por URL hacia otro origen y para redirección HTTP entre hosts.
+- **No marcar como cerrado todavía:** falta que la CI ejecute ambas pruebas; falta verificar los logs y comprobar si OkHttp elimina credenciales en todas las redirecciones relevantes. También faltan casos HLS/DASH, Range/seek y cancelación.
+- **Rama afectada:** `Remejoras-Cambios`. No se tocó `main`, no se fusionaron ramas ni se publicó Release.
