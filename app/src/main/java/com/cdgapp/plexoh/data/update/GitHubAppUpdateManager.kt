@@ -39,7 +39,8 @@ class GitHubAppUpdateManager internal constructor(
     private val allowedDownloadHosts: Set<String>,
     private val allowInsecureHttpForTest: Boolean,
     private val availableBytesProvider: (File) -> Long,
-    private val installerLauncher: ((File) -> Unit)?
+    private val installerLauncher: ((File) -> Unit)?,
+    private val latestReleasePageUrl: String = LATEST_RELEASE_PAGE_URL
 ) {
     @Inject
     constructor(
@@ -88,13 +89,16 @@ class GitHubAppUpdateManager internal constructor(
             }
 
             if (release == null) {
-                val webUrl = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/latest"
+                val webUrl = latestReleasePageUrl
                 val fallbackRequest = Request.Builder()
                     .url(webUrl)
                     .header("User-Agent", "Plexoh-Android-App")
                     .build()
 
                 httpClient.newCall(fallbackRequest).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        error("GitHub respondió HTTP ${response.code} al consultar la página de Releases.")
+                    }
                     val finalUrl = response.request.url.toString()
                     val tagSegment = finalUrl.substringAfterLast("/releases/tag/", "").trim()
                     if (tagSegment.isNotBlank()) {
