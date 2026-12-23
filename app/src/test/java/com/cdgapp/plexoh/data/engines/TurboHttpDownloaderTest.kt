@@ -204,6 +204,44 @@ class TurboHttpDownloaderTest {
         }
     }
 
+    @Test
+    fun failedPromotionPreservesExistingDestination() {
+        val destination = temporaryFolder.newFile("existing.bin")
+        val original = "original-content".toByteArray()
+        destination.writeBytes(original)
+        val missingPart = java.io.File("${destination.absolutePath}.part")
+
+        var failed = false
+        try {
+            TurboHttpDownloader.promotePartFile(missingPart, destination)
+        } catch (_: java.io.IOException) {
+            failed = true
+        }
+
+        assertTrue("Promotion without a part file must fail", failed)
+        assertTrue("The previous destination must be preserved", destination.exists())
+        assertTrue(destination.readBytes().contentEquals(original))
+        assertTrue("Backup must be restored after failed promotion", !java.io.File("${destination.absolutePath}.backup").exists())
+    }
+
+    @Test
+    fun promotionRecoversBackupLeftByInterruptedPreviousAttempt() {
+        val destination = temporaryFolder.newFile("recover.bin")
+        destination.delete()
+        val backup = java.io.File("${destination.absolutePath}.backup")
+        val previous = "previous-valid-file".toByteArray()
+        backup.writeBytes(previous)
+        val part = java.io.File("${destination.absolutePath}.part")
+        val replacement = "replacement-file".toByteArray()
+        part.writeBytes(replacement)
+
+        TurboHttpDownloader.promotePartFile(part, destination)
+
+        assertTrue(destination.readBytes().contentEquals(replacement))
+        assertTrue(!part.exists())
+        assertTrue(!backup.exists())
+    }
+
     private suspend fun withRangeServer(
         bytes: ByteArray,
         ignoreRange: Boolean,

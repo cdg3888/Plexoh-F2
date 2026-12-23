@@ -165,8 +165,7 @@ class TurboHttpDownloader @Inject constructor(
             }
         }
 
-        if (destFile.exists()) destFile.delete()
-        check(partFile.renameTo(destFile)) { "No se pudo finalizar el archivo ${destFile.name}" }
+        promotePartFile(partFile, destFile)
         metaFile.delete()
         onProgress(totalBytes, totalBytes, "Completado")
     }
@@ -379,8 +378,7 @@ class TurboHttpDownloader @Inject constructor(
                     }
                 }
 
-                if (destFile.exists()) destFile.delete()
-                check(partFile.renameTo(destFile)) { "No se pudo guardar ${destFile.name}" }
+                promotePartFile(partFile, destFile)
                 return
             } catch (ce: CancellationException) {
                 throw ce
@@ -531,6 +529,48 @@ class TurboHttpDownloader @Inject constructor(
             if (start < 0L || end < start || total <= end) return null
             return ParsedContentRange(start, end, total)
         }
+
+        internal fun promotePartFile(partFile: File, destFile: File) {
+            promotePartFileInternal(partFile, destFile)
+        }
+
+        private fun promotePartFileInternal(partFile: File, destFile: File) {
+        val backupFile = File("${destFile.absolutePath}.backup")
+
+        // Recover a previous interrupted promotion before starting another one.
+        if (backupFile.exists()) {
+            if (!destFile.exists()) {
+                if (!backupFile.renameTo(destFile)) {
+                    throw IOException("No se pudo recuperar el archivo anterior ${destFile.name}")
+                }
+            } else if (!backupFile.delete()) {
+                throw IOException("No se pudo limpiar la copia de respaldo de ${destFile.name}")
+            }
+        }
+
+        val movedOldDestination = destFile.exists()
+        if (movedOldDestination && !destFile.renameTo(backupFile)) {
+            throw IOException("No se pudo respaldar el archivo existente ${destFile.name}")
+        }
+
+        try {
+            if (!partFile.renameTo(destFile)) {
+                throw IOException("No se pudo finalizar el archivo ${destFile.name}")
+            }
+        } catch (failure: Exception) {
+            if (movedOldDestination && backupFile.exists() && !destFile.exists()) {
+                if (!backupFile.renameTo(destFile)) {
+                    failure.addSuppressed(
+                        IOException("No se pudo restaurar el archivo anterior ${destFile.name}")
+                    )
+                }
+            }
+            throw failure
+        }
+
+        // The new destination is complete; a leftover backup is recoverable/cleanable later.
+        if (backupFile.exists()) backupFile.delete()
+    }
 
         internal fun isValidByteWindows(windows: List<ByteChunkWindow>, totalBytes: Long): Boolean {
             if (totalBytes <= 0L || windows.isEmpty()) return false
