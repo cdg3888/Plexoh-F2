@@ -17,8 +17,11 @@ import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.SecureRandom
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -39,7 +42,8 @@ internal class LanMediaServer private constructor(
     private val token: String
 ) : AutoCloseable {
     private val running = AtomicBoolean(true)
-    private val clients: ExecutorService = Executors.newFixedThreadPool(3)
+    private val clients = ThreadPoolExecutor(3, 3, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(12))
+    private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
 
     init {
         Thread({ acceptClients() }, "plexoh-lan-media").apply {
@@ -58,7 +62,19 @@ internal class LanMediaServer private constructor(
                 if (running.get()) close()
                 return
             }
-            clients.execute { serve(socket) }
+            if (!running.get()) {
+                runCatching { socket.close() }
+                return
+            }
+            activeSockets.add(socket)
+            try {
+                clients.execute {
+                    try { serve(socket) } finally { activeSockets.remove(socket) }
+                }
+            } catch (_: RejectedExecutionException) {
+                activeSockets.remove(socket)
+                runCatching { socket.close() }
+            }
         }
     }
 
@@ -67,8 +83,15 @@ internal class LanMediaServer private constructor(
             client.soTimeout = 15_000
             val input = BufferedInputStream(client.getInputStream())
             val requestLine = readBoundedLine(input, 2_048) ?: return
-            val parts = requestLine.split(' ', limit = 3)
-            if (parts.size < 2) return
+            val parts = requestLine.split(' ')
+            if (parts.size != 3 || parts.any { it.isEmpty() } ||
+                !parts[0].matches(Regex("^[A-Za-z]+$")) ||
+                !parts[1].startsWith("/") ||
+                parts[2] !in setOf("HTTP/1.0", "HTTP/1.1")
+            ) {
+                writeError(client, 400, "Bad Request")
+                return
+            }
             val method = parts[0].uppercase()
             if (method == "OPTIONS") {
                 if (parts[1] != "/$token") {
@@ -101,17 +124,33 @@ internal class LanMediaServer private constructor(
             val headers = linkedMapOf<String, String>()
             var totalHeaderBytes = 0
             var lineCount = 0
+            var headersTerminated = false
             while (lineCount < MAX_HEADER_LINES) {
                 val line = readBoundedLine(input, MAX_HEADER_LINE_BYTES) ?: return
-                totalHeaderBytes += line.length
-                if (totalHeaderBytes > MAX_HEADER_BYTES) return
-                if (line.isEmpty()) break
-                val separator = line.indexOf(':')
-                if (separator > 0) {
-                    headers[line.substring(0, separator).trim().lowercase()] =
-                        line.substring(separator + 1).trim()
+                totalHeaderBytes += line.length + 2
+                if (totalHeaderBytes > MAX_HEADER_BYTES) {
+                    writeError(client, 431, "Request Header Fields Too Large")
+                    return
                 }
+                if (line.isEmpty()) {
+                    headersTerminated = true
+                    break
+                }
+                val separator = line.indexOf(':')
+                val name = if (separator > 0) line.substring(0, separator) else ""
+                val value = if (separator > 0) line.substring(separator + 1).trim() else ""
+                if (separator <= 0 || !HEADER_NAME_REGEX.matches(name) ||
+                    value.any { (it.code < 32 && it != '\t') || it.code == 127 }
+                ) {
+                    writeError(client, 400, "Bad Request")
+                    return
+                }
+                headers[name.lowercase()] = value
                 lineCount++
+            }
+            if (!headersTerminated) {
+                writeError(client, 431, "Request Header Fields Too Large")
+                return
             }
             val range = parseRange(headers["range"], fileSize)
             if (range == null && headers["range"] != null) {
@@ -170,6 +209,7 @@ internal class LanMediaServer private constructor(
     override fun close() {
         if (!running.compareAndSet(true, false)) return
         runCatching { serverSocket.close() }
+        activeSockets.toList().forEach { runCatching { it.close() } }
         clients.shutdownNow()
     }
 
@@ -227,6 +267,7 @@ internal class LanMediaServer private constructor(
 
     companion object {
         private const val MAX_HEADER_LINES = 64
+        private val HEADER_NAME_REGEX = Regex("^[!#$%&'*+.^_|~0-9A-Za-z-]+$")
         private const val MAX_HEADER_LINE_BYTES = 4_096
         private const val MAX_HEADER_BYTES = 16_384
 
