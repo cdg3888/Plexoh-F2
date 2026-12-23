@@ -140,12 +140,7 @@ class GitHubAppUpdateManager internal constructor(
             } ?: assetList.firstOrNull { obj ->
                 val name = obj.optString("name", "").lowercase(Locale.US)
                 name.endsWith("-$abi.apk", ignoreCase = true) || name.contains("-$abi")
-            } ?: assetList.firstOrNull { obj ->
-                val name = obj.optString("name", "").lowercase(Locale.US)
-                flavor.isBlank() || name.contains(flavor)
-            } ?: assetList.firstOrNull {
-                it.optString("name", "").endsWith(".apk", ignoreCase = true)
-            } ?: error("La release $versionName no incluye una APK para $abi.")
+            } ?: error("La release $versionName no incluye una APK específica para la arquitectura $abi.")
 
             val downloadUrl = asset.optString("browser_download_url")
             val uri = Uri.parse(downloadUrl)
