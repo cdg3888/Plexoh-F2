@@ -263,7 +263,7 @@ class PlexohJavascriptBridge internal constructor(
             return
         }
         if (payload.length > MAX_BLOB_BASE64_CHARS) {
-            onBlobDownloadFailedCallback("El archivo blob excede el límite permitido (70 MB).")
+            onBlobDownloadFailedCallback("El archivo blob excede el límite de memoria permitido (24 MB).")
             return
         }
         val safeName = fileName?.trim()?.takeIf { it.isNotBlank() } ?: "descarga"
@@ -298,7 +298,7 @@ class PlexohJavascriptBridge internal constructor(
         val pendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }
         if (pendingCharacters.toLong() + chunk.length > MAX_TOTAL_PENDING_BLOB_CHARS) {
             pendingBlobTransfers.remove(id)
-            onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (70 MB).")
+            onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (24 MB).")
             return
         }
         transfer.buffer.append(chunk)
@@ -332,8 +332,8 @@ class PlexohJavascriptBridge internal constructor(
     }
 
     private companion object {
-        const val MAX_BLOB_BASE64_CHARS = 96_000_000
-        const val MAX_TOTAL_PENDING_BLOB_CHARS = 96_000_000L
+        const val MAX_BLOB_BASE64_CHARS = 32_000_000
+        const val MAX_TOTAL_PENDING_BLOB_CHARS = 32_000_000L
         const val MAX_PENDING_BLOB_TRANSFERS = 2
         const val MAX_BLOB_TRANSFER_ID_LENGTH = 128
     }
