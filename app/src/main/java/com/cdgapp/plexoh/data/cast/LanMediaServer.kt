@@ -21,6 +21,16 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
+/**
+ * Keep caller-controlled MIME values out of raw HTTP response headers.
+ * Invalid values (including CR/LF header injection attempts) fall back to a safe generic type.
+ */
+internal fun sanitizeLanMimeType(value: String): String {
+    val candidate = value.trim()
+    val token = Regex("""^[A-Za-z0-9!#internal class LanMediaServer private constructor(^_.+-]+/[A-Za-z0-9!#internal class LanMediaServer private constructor(^_.+-]+$""")
+    return if (candidate.length <= 127 && token.matches(candidate)) candidate else "application/octet-stream"
+}
+
 internal class LanMediaServer private constructor(
     private val openSource: () -> InputStream,
     private val fileSize: Long,
@@ -276,9 +286,10 @@ internal class LanMediaServer private constructor(
             mimeType: String
         ): LanMediaServer {
             require(size > 0L) { "El archivo local está vacío o no se puede medir" }
+            val safeMimeType = sanitizeLanMimeType(mimeType)
             val socket = ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))
             return try {
-                LanMediaServer(source, size, mimeType, socket, randomToken())
+                LanMediaServer(source, size, safeMimeType, socket, randomToken())
             } catch (error: Exception) {
                 socket.close()
                 throw error

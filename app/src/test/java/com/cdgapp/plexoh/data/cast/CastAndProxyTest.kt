@@ -22,6 +22,16 @@ import org.robolectric.annotation.Config
 class CastAndProxyTest {
 
     @Test
+    fun lanMimeTypeSanitizationRejectsHeaderInjectionAndMalformedValues() {
+        assertEquals("video/mp4", sanitizeLanMimeType("video/mp4"))
+        assertEquals("application/vnd.apple.mpegurl", sanitizeLanMimeType("application/vnd.apple.mpegurl"))
+        assertEquals("application/octet-stream", sanitizeLanMimeType("video/mp4\\r\\nX-Injected: yes"))
+        assertEquals("application/octet-stream", sanitizeLanMimeType("video/mp4; charset=utf-8"))
+        assertEquals("application/octet-stream", sanitizeLanMimeType(""))
+        assertEquals("application/octet-stream", sanitizeLanMimeType("not-a-mime-type"))
+    }
+
+    @Test
     fun validateCastRequestBlocksDashWithHeadersAndPairedAudioStreams() {
         val mpdWithHeaders = GoogleDlnaScreencastProvider.validateCastRequest(
             streamUrl = "https://cdn.example.com/manifest.mpd",
