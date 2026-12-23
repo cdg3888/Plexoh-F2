@@ -186,6 +186,53 @@ class CastAndProxyTest {
     }
 
     @Test
+    fun tokenizedProxyDoesNotForwardCredentialsAfterCrossOriginRedirect() {
+        val trustedServer = MockWebServer()
+        val otherServer = MockWebServer()
+        otherServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "video/mp4")
+                .setBody("REDIRECT_OK")
+        )
+        trustedServer.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", otherServer.url("/redirected.mp4").toString())
+        )
+        trustedServer.start()
+        otherServer.start()
+
+        val proxy = LocalStreamHeaderProxy(
+            baseHeaders = mapOf(
+                "Cookie" to "base-session=secret",
+                "Authorization" to "Bearer base-secret",
+                "User-Agent" to "Plexoh-Test"
+            ),
+            bindAddress = java.net.InetAddress.getByName("127.0.0.1"),
+            advertisedHost = "127.0.0.1",
+            requireAccessToken = true
+        )
+        val client = OkHttpClient()
+
+        try {
+            val proxiedUrl = proxy.registerUrl(trustedServer.url("/redirect.mp4").toString())
+            client.newCall(Request.Builder().url(proxiedUrl).get().build()).execute().use { response ->
+                assertEquals(200, response.code)
+                assertEquals("REDIRECT_OK", response.body?.string())
+            }
+
+            val redirectedRequest = otherServer.takeRequest()
+            assertNull(redirectedRequest.getHeader("Cookie"))
+            assertNull(redirectedRequest.getHeader("Authorization"))
+        } finally {
+            proxy.close()
+            trustedServer.shutdown()
+            otherServer.shutdown()
+        }
+    }
+
+    @Test
     fun dlnaDiscoveryPreservesAvTransportControlUrlAcrossMultipleServices() {
         val server = MockWebServer()
         val deviceXml = """
