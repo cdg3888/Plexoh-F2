@@ -3,6 +3,7 @@ package com.cdgapp.plexoh.data.diagnostics
 import com.cdgapp.plexoh.BuildConfig
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -65,6 +66,10 @@ class GitHubIssueReporter @Inject constructor(
                 val respJson = JSONObject(responseBody)
                 respJson.optString("html_url").takeIf { it.isNotBlank() } ?: error("Missing html_url in response")
             }
+        }.onFailure { error ->
+            // runCatching catches CancellationException too; preserve structured
+            // cancellation so callers and WorkManager can stop promptly.
+            if (error is CancellationException) throw error
         }
     }
 }
