@@ -137,7 +137,11 @@ internal class LanMediaServer private constructor(
                     var remaining = length
                     while (remaining > 0L) {
                         val read = stream.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        if (read < 0) break
+                        if (read < 0) {
+                            throw java.io.EOFException(
+                                "El archivo multimedia terminó antes de completar la respuesta HTTP; faltan $remaining bytes."
+                            )
+                        }
                         output.write(buffer, 0, read)
                         remaining -= read
                     }
@@ -197,7 +201,11 @@ internal class LanMediaServer private constructor(
         while (remaining > 0L) {
             val skipped = stream.skip(remaining)
             if (skipped <= 0L) {
-                if (stream.read() < 0) return
+                if (stream.read() < 0) {
+                    throw java.io.EOFException(
+                        "No se pudo posicionar el flujo multimedia: faltan $remaining bytes antes del rango solicitado."
+                    )
+                }
                 remaining--
             } else {
                 remaining -= skipped
