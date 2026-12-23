@@ -1039,7 +1039,9 @@ class ShortsViewModel @Inject constructor(
                             current.nextPageToken != token
                         ) return@update current
                         val existingUrls = current.items.asSequence().map { it.sourceUrl }.toHashSet()
-                        val pageItems = visibleItemsForTab(page.items, current.selectedTab)
+                        val pageItems = ShortsPaginationPolicy.uniqueByVideo(
+                            visibleItemsForTab(page.items, current.selectedTab)
+                        )
                         current.copy(
                             items = current.items + pageItems.filter { it.sourceUrl !in existingUrls },
                             nextPageToken = page.nextPageToken
