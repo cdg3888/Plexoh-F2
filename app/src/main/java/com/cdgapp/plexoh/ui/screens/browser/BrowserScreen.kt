@@ -473,8 +473,8 @@ fun BrowserScreen(
                                 onBrowserDownloadRequested = { url, fileName, userAgent, mimeType, cookie, referer ->
                                     viewModel.startBrowserDownload(url, fileName, userAgent, mimeType, cookie, referer)
                                 },
-                                onBrowserBlobDownloaded = { base64OrDataUrl, fileName, mimeType ->
-                                    viewModel.startBlobDownload(base64OrDataUrl, fileName, mimeType)
+                                onBrowserBlobDownloaded = { base64OrDataUrl, fileName, mimeType, onFinished ->
+                                    viewModel.startBlobDownload(base64OrDataUrl, fileName, mimeType, onFinished)
                                 },
                                 onBrowserDataUrlRequested = { dataUrl, fileName, mimeType ->
                                     viewModel.startDataUrlDownload(dataUrl, fileName, mimeType)
