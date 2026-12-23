@@ -200,7 +200,6 @@ class CastAndProxyTest {
                 .setHeader("Location", otherServer.url("/redirected.mp4").toString())
         )
         trustedServer.start()
-        otherServer.start()
 
         val proxy = LocalStreamHeaderProxy(
             baseHeaders = mapOf(
