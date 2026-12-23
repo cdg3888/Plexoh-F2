@@ -118,6 +118,9 @@ class PlexohJavascriptBridge internal constructor(
     @JavascriptInterface
     fun onInternalVideoPlayRequested(url: String?): Boolean {
         val target = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return false
+        val pageUrl = pageState.currentUrl
+        val observedMediaUrls = streamSnifferEngine.detectedStreams.value.map { it.url }
+        if (!SocialPostUrlMatcher.isTrustedMediaTarget(pageUrl, target, observedMediaUrls)) return false
         return runCatching { onInternalVideoPlayRequestedCallback.invoke(target) }.getOrDefault(false)
     }
 
@@ -224,10 +227,8 @@ class PlexohJavascriptBridge internal constructor(
         sourceKind: String?,
         pageTitle: String?
     ) {
-        val targetUrl = url?.trim()?.takeIf {
-            it.startsWith("http://", true) || it.startsWith("https://", true)
-        } ?: return
-        val pageUrl = pageState.currentUrl?.takeIf { it.startsWith("http", true) } ?: targetUrl
+        val targetUrl = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return
+        val pageUrl = pageState.currentUrl?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: targetUrl
         val headers = buildHeadersForUrl(targetUrl, pageUrl).toMutableMap()
         runCatching { java.net.URI(pageUrl) }.getOrNull()?.let { uri ->
             if (!uri.scheme.isNullOrBlank() && !uri.authority.isNullOrBlank()) {
