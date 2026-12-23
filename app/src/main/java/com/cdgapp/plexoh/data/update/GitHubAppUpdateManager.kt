@@ -40,7 +40,7 @@ class GitHubAppUpdateManager internal constructor(
     private val allowInsecureHttpForTest: Boolean,
     private val availableBytesProvider: (File) -> Long,
     private val installerLauncher: ((File) -> Unit)?,
-    private val latestReleasePageUrl: String = LATEST_RELEASE_PAGE_URL
+    private val latestReleasePageUrl: String = PUBLIC_RELEASES_PAGE_URL
 ) {
     @Inject
     constructor(
