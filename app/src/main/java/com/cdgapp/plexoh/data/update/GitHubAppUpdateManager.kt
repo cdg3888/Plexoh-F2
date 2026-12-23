@@ -101,16 +101,13 @@ class GitHubAppUpdateManager internal constructor(
                         val versionName = tagSegment.removePrefix("v").removePrefix("V")
                         val comparison = AppReleaseVersion.compare(versionName, BuildConfig.VERSION_NAME)
                         if (comparison != null && comparison > 0) {
-                            val webPageUrl = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/latest"
-                            return@withContext Result.success(
-                                AppReleaseUpdate(
-                                    versionName = versionName,
-                                    releaseNotes = "Actualización detectada mediante redirección de GitHub (Límite de API REST alcanzado).",
-                                    apkUrl = webPageUrl,
-                                    sha256 = null,
-                                    releasePageUrl = webPageUrl,
-                                    assetSizeBytes = 0L
-                                )
+                            // A release web page is not an APK. Never expose it as a
+                            // downloadable update: downloadAndInstall() must receive a
+                            // validated asset URL from the GitHub Releases API.
+                            error(
+                                "Se detectó Plexoh v$versionName, pero GitHub no permitió obtener " +
+                                    "el enlace directo y verificable del APK. Abre GitHub Releases " +
+                                    "e inténtalo de nuevo más tarde."
                             )
                         }
                     }
