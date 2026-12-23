@@ -2185,3 +2185,13 @@ Correcciones implementadas en la rama `Remejoras-Cambios`. Los commits de códig
 - [ ] **Validación requerida:** revisar el resultado de la ejecución automática #344 (`51440232094`) y corregir cualquier fallo. No se despachó manualmente un workflow ni se publicó una Release; el evento push disparó CI automáticamente.
 - [ ] **Riesgo residual WebView:** `JavascriptInterface` no expone el origen/frame invocador. La restricción de reproducción interna es una mitigación, no una solución general de autenticación del puente. Una solución completa requiere migrar las comunicaciones a una API que aporte origen/frame verificable o retirar las acciones nativas sensibles de la interfaz global.
 - [ ] **Worker de actualizaciones:** queda pendiente una prueba directa de `AppUpdateCheckWorker.doWork()` para error transitorio/retry y ausencia legítima de actualización; el comportamiento de producción ya devuelve `Result.retry()` cuando falla `checkForUpdate()`.
+
+
+### Seguimiento adicional de auditoría — 2026-12-23
+
+- [x] Limitar la memoria consumida al leer playlists HLS en el proxy local: máximo 2 MiB; si se supera, responder HTTP 413. Prueba añadida para playlist sobredimensionada.
+- [x] Rechazar cabeceras HTTP incompletas en el proxy local con HTTP 400 y cubrir el EOF inesperado con una prueba de socket.
+- [x] Hacer cancelable la copia de archivos `content://` al staging de MediaTrimmerEngine; comprobar cancelación por bloques, sincronizar la escritura y eliminar el temporal si falla o se cancela.
+- [x] Evitar registrar en diagnósticos la ruta completa cuando se rechaza una fuente remota, ya que podría contener tokens o parámetros sensibles.
+- [ ] Validar estas modificaciones con el workflow CI correspondiente; no marcar como validadas hasta que compile y pasen las pruebas.
+- [ ] Resolver la autenticación de origen/frame del puente JavaScript de WebView con un diseño compatible con los niveles de Android admitidos.
