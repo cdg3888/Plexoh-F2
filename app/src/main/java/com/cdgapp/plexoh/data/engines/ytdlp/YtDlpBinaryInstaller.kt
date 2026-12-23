@@ -53,7 +53,22 @@ internal object YtDlpBinaryInstaller {
         }
         val backup = File(parent, BACKUP_NAME)
         if (backup.exists()) {
-            recoverInterruptedInstall(target)
+            if (isValidBinary(target)) {
+                if (!backup.delete()) {
+                    throw IOException("No se pudo limpiar la copia de seguridad anterior de yt-dlp.")
+                }
+            } else {
+                if (target.exists() && !target.delete()) {
+                    throw IOException("No se pudo retirar el binario yt-dlp inválido.")
+                }
+                if (!backup.renameTo(target)) {
+                    throw IOException("No se pudo recuperar la copia de seguridad anterior de yt-dlp.")
+                }
+                if (!target.setExecutable(true, false)) {
+                    throw IOException("No se pudieron restaurar los permisos del binario anterior de yt-dlp.")
+                }
+                throw IOException("Se recuperó el binario anterior; vuelva a intentar la actualización.")
+            }
         }
         if (!temp.setExecutable(true, false)) {
             throw IOException("No se pudieron establecer permisos de ejecución para yt-dlp.")
