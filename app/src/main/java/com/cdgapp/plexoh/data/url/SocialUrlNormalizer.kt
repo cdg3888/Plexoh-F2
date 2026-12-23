@@ -23,6 +23,8 @@ object SocialUrlNormalizer {
     private val DEDUP_STRIP_PARAMS = TRACKING_QUERY_PARAMS + setOf("t", "time_continue", "start")
 
     private val URL_EXTRACT_REGEX = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+    private const val MAX_URL_EXTRACTION_INPUT_CHARS = 1_000_000
+    private const val MAX_EXTRACTED_URLS = 100
     private val YOUTUBE_PATH_ID_REGEX = Regex("""^/(?:shorts|live|embed|v)/([^/?#]+)""", RegexOption.IGNORE_CASE)
     private val INSTAGRAM_POST_REGEX = Regex("""^/(?:reel|reels|p|tv)/([^/?#]+)""", RegexOption.IGNORE_CASE)
     private val INSTAGRAM_SHARE_REGEX = Regex("""^/share/[^/?#]+""", RegexOption.IGNORE_CASE)
@@ -298,7 +300,9 @@ object SocialUrlNormalizer {
 
     fun extractAllHttpUrls(rawText: String): List<String> {
         if (rawText.isBlank()) return emptyList()
-        return URL_EXTRACT_REGEX.findAll(rawText)
+        // Bound untrusted share text and the number of URLs normalized.
+        return URL_EXTRACT_REGEX.findAll(rawText.take(MAX_URL_EXTRACTION_INPUT_CHARS))
+            .take(MAX_EXTRACTED_URLS)
             .map { match ->
                 match.value.trimEnd('.', ',', ';', ':', '!', ')', ']', '}')
             }
