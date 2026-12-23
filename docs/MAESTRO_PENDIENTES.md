@@ -1998,3 +1998,35 @@ Referencia auditada: `52de3cc0339c287e64e2a2b146f68a75f0793d08` en `Remejoras-Ca
 - [ ] **P2 — Versión de yt-dlp en actualizador de librerías:** `LibraryUpdateManager.checkAllUpdates()` compara la versión instalada con la release usando `String.contains`. Sustituir por comparación de versiones apropiada para el formato del proyecto y añadir casos donde las fechas/versiones comparten prefijos.
 - [ ] No hay pruebas dedicadas de `NewPipeMediaEngine`, `PlexohBackupManager` ni WebView en el conjunto JVM localizado. Priorizar pruebas para cursor consumido al fallar, importación de respaldo grande/malformada, cabeceras entre orígenes y cancelación de Cast.
 - [ ] Mantener la prueba física pendiente para navegador, vídeo vertical fullscreen, reproducción/cast y karaoke. La inspección estática no demuestra regresión reproducida ni reparación funcional.
+
+### Auditoría ampliada — navegador, enlaces externos, reproducción y workflows (2026-12-22, HEAD `70074853ab011c25aa9a309476f2ab67a0b8431d`)
+
+#### Hallazgos confirmados en código
+
+- **Workflow de release alternativo con riesgo de publicación accidental:** `.github/workflows/All in One.yml` y `.github/workflows/Apk Debug Release & Test.yml` conceden `contents: write`, ofrecen `apk-release`/ `todo-completo` y dejan `publish_release` con valor predeterminado `true`. Si se despacha manualmente con esa selección y están configurados los secretos, el paso de publicación puede crear un Release. No se ejecutó ninguno. Requiere cambiar el valor predeterminado a falso y/o imponer una condición explícita de rama y consentimiento antes de cualquier publicación.
+- **Verificación de firma no bloqueante en workflows alternativos:** ambos workflows tratan `apksigner verify` con `|| true` y permiten continuar si no se encuentra `apksigner`. El artefacto podría subirse aunque la verificación falle/no se ejecute. El workflow principal Debug Test no publica Release; la validación de Release debe exigir verificación real, no solo compilar.
+- **Análisis estático opcional no bloqueante:** en `android-ci Compilación y Pruebas.yml`, el bloque Detekt/KtLint/Kover tiene `continue-on-error: true`; por tanto, CI verde no garantiza que Detekt/KtLint estén limpios. Los jobs confirmados para el HEAD fueron JVM, Robolectric, Lint/análisis y APK Debug en éxito; Release quedó omitido.
+- **Workflow de limpieza con efecto destructivo amplio:** `Cancelar y Limpiar.yml` puede cancelar ejecuciones activas y borrar el historial de runs completados y cachés del repositorio según la opción elegida. Es una herramienta manual de mantenimiento, no debe ejecutarse como parte de la auditoría ni sin confirmar el alcance.
+- **Enlaces compartidos:** `SocialUrlNormalizer.extractAllHttpUrls` acepta URLs HTTP/HTTPS con host sintácticamente presente y no limita explícitamente longitud del texto ni cantidad de enlaces. `resolveShortShareUrl` sigue redirecciones de candidatos de redes sociales y puede terminar en un host distinto; requiere validar el destino final y limitar destinos/recursos. El posible acceso a hosts locales es un riesgo por comprobar, no una explotación demostrada.
+- **Cabeceras en proxy HLS:** `LocalStreamHeaderProxy` filtra `Cookie` y `Authorization` de `baseHeaders` cuando usa token y cambia de origen, pero luego combina `perUrlHeaders[targetUrl]` sin volver a aplicar ese filtro. Riesgo confirmado en la ruta de construcción de cabeceras; falta prueba de integración que demuestre si una ruta real puede enviar credenciales a otro origen.
+- **Memoria de playlists:** el proxy convierte la respuesta HLS completa a String y después a bytes para reescribirla. Es una copia completa en memoria y puede amplificar picos si la playlist es grande; falta limitar tamaño y probar concurrencia.
+- **Cabeceras del caché de reproducción:** `PlexohMediaCache.sanitizePlaybackHeaders` excluye cabeceras de transporte, pero conserva cookies/autorización y no aplica por sí mismo una política por origen en esa función. Esto no prueba fuga en Media3; faltan pruebas con redirecciones HLS/DASH y hosts múltiples antes de modificarlo.
+- **Worker de actualización de app:** `AppUpdateCheckWorker.doWork()` registra el timestamp y devuelve éxito aunque `checkForUpdate()` haya fallado; también guarda la versión notificada antes de comprobar si el permiso de notificaciones permite mostrarla. Riesgo confirmado de no reintentar o perder el aviso cuando faltan permisos.
+- **Ciclo de vida de reproducción:** los servicios MediaSession están exportados, como es habitual para controladores multimedia externos. Se debe probar el conjunto de comandos estándar accesibles desde otros controladores y confirmar que los comandos personalizados están restringidos al paquete esperado; la exportación sola no demuestra vulnerabilidad.
+- **Karaoke/FFmpeg:** se mantiene pendiente probar en dispositivo la cancelación y la liberación real de recursos nativos, salida válida y consumo de RAM. Los tests de motor con dobles no equivalen a procesar un audio real completo. La evidencia física anterior sigue indicando que ONNX domina el tiempo; no se cambió modelo ni parámetros en esta auditoría.
+
+#### Pruebas/cobertura que faltan
+
+- Añadir tests de redirecciones a host inesperado y límites de entrada para URLs compartidas.
+- Añadir tests del proxy para credenciales por origen, cabeceras tras redirección, playlist HLS grande, claves/segmentos y Range/seek.
+- Añadir tests del worker de actualizaciones para error transitorio, reintento, permiso de notificaciones denegado y persistencia del estado.
+- Añadir tests de cancelación/archivo parcial/reanudación y fallos de exportación de descargas; comprobar integridad de salida y temporales.
+- Revisar todas las rutas de navegación WebView, estado guardado/restaurado, render process gone, ventanas emergentes y fullscreen vertical en dispositivo real.
+- Ejecutar pruebas Release sin publicación únicamente cuando corresponda y estén disponibles los secretos; no ejecutar workflows con publicación ni el workflow de limpieza.
+- La ejecución Debug Test #255 (run `51201337048`) para este HEAD terminó con JVM, Robolectric, Lint/análisis y APK Debug en éxito; Release fue omitido. No se considera validación funcional en dispositivo.
+
+#### Estado de esta pasada
+
+- Se inspeccionaron los workflows de CI/release/limpieza, actividades de compartir, normalizador de URL, worker de actualización, proxy/caché multimedia, downloader, servicios de reproducción y partes del motor karaoke.
+- No se modificó código funcional ni se ejecutaron workflows destructivos o de publicación.
+- Las correcciones de seguridad y fiabilidad quedan pendientes de una pasada de reparación separada; no se marcan como solucionadas por esta auditoría estática.
