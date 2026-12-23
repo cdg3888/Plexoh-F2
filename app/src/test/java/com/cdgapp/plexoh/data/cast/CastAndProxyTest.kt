@@ -14,6 +14,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.Socket
+import java.io.File
+import org.robolectric.RuntimeEnvironment
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -66,6 +68,30 @@ class CastAndProxyTest {
                 pairedAudioUrl = null
             )
         )
+    }
+
+    @Test
+    fun lanMediaServerReturnsBadRequestWhenHeadersEndAtUnexpectedEof() {
+        val context = RuntimeEnvironment.getApplication()
+        val source = File(context.filesDir, "lan-eof-test-${System.nanoTime()}.mp4")
+        source.writeBytes(byteArrayOf(1, 2, 3, 4))
+        val server = LanMediaServer.start(context, source.absolutePath, "video/mp4")
+        val uri = java.net.URI(server.url)
+        val socket = Socket(java.net.InetAddress.getLoopbackAddress(), uri.port)
+        try {
+            socket.soTimeout = 3_000
+            socket.getOutputStream().write(
+                "GET ${uri.rawPath} HTTP/1.1\r\nHost: localhost\r\n"
+                    .toByteArray(Charsets.US_ASCII)
+            )
+            socket.shutdownOutput()
+            val response = socket.getInputStream().bufferedReader(Charsets.US_ASCII).readText()
+            assertTrue("Expected HTTP 400 after truncated LAN headers, got: $response", response.startsWith("HTTP/1.1 400"))
+        } finally {
+            socket.close()
+            server.close()
+            source.delete()
+        }
     }
 
     @Test

@@ -2203,3 +2203,12 @@ Correcciones implementadas en la rama `Remejoras-Cambios`. Los commits de códig
 - [x] El reescritor ahora solo registra referencias HTTP(S) con host válido; conserva las referencias no HTTP(S) o malformadas y continúa procesando el resto de la playlist.
 - [x] Añadida prueba de regresión para una playlist con URI `data:` y un segmento HTTP normal.
 - [ ] Confirmar el resultado de CI para este cambio antes de marcar la corrección como validada.
+
+
+### Auditoría del servidor multimedia LAN — cabeceras truncadas (2026-12-23)
+
+- Hallazgo: si el cliente cerraba el flujo antes de terminar las cabeceras HTTP, `LanMediaServer` retornaba sin enviar respuesta; el proxy local ya tenía comportamiento explícito HTTP 400 para el mismo caso.
+- Corrección: el servidor LAN ahora devuelve `400 Bad Request` cuando encuentra EOF inesperado durante la lectura de cabeceras. No modifica la política CORS ni la autenticación por token.
+- Prueba de regresión Robolectric/socket añadida para iniciar el servidor con un archivo temporal, truncar las cabeceras y comprobar HTTP 400.
+- [ ] Validar este cambio con GitHub Actions; hasta que termine CI, la corrección y el test no se consideran verificados.
+- Pendiente separado: evaluar la exposición CORS del token de transmisión y endurecer el puente JavaScript WebView; no se consideran resueltos por esta corrección.

@@ -126,7 +126,10 @@ internal class LanMediaServer private constructor(
             var lineCount = 0
             var headersTerminated = false
             while (lineCount < MAX_HEADER_LINES) {
-                val line = readBoundedLine(input, MAX_HEADER_LINE_BYTES) ?: return
+                val line = readBoundedLine(input, MAX_HEADER_LINE_BYTES) ?: run {
+                    writeError(client, 400, "Bad Request")
+                    return
+                }
                 totalHeaderBytes += line.length + 2
                 if (totalHeaderBytes > MAX_HEADER_BYTES) {
                     writeError(client, 431, "Request Header Fields Too Large")
