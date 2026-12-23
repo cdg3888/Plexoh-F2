@@ -59,7 +59,7 @@ class DiagnosticLogger @Inject constructor(
         ioScope.launch {
             val (initialLogs, initialIssues) = fileMutex.withLock {
                 val logsText = runCatching {
-                    if (logFile.exists()) logFile.readText().takeLast(MAX_LOG_CHARS) else ""
+                    if (logFile.exists()) DiagnosticRedactor.redact(logFile.readText()).takeLast(MAX_LOG_CHARS) else ""
                 }.getOrDefault("")
 
                 val issuesList = runCatching {
@@ -72,12 +72,12 @@ class DiagnosticLogger @Inject constructor(
                                 DiagnosticIssueReport(
                                     id = obj.optString("id", UUID.randomUUID().toString()),
                                     timestamp = obj.optString("timestamp", ""),
-                                    source = obj.optString("source", ""),
-                                    exactLocation = obj.optString("exactLocation", ""),
-                                    exceptionClass = obj.optString("exceptionClass", ""),
-                                    message = obj.optString("message", ""),
-                                    stackTrace = obj.optString("stackTrace", ""),
-                                    deviceSummary = obj.optString("deviceSummary", "")
+                                    source = DiagnosticRedactor.redact(obj.optString("source", "")),
+                                    exactLocation = DiagnosticRedactor.redact(obj.optString("exactLocation", "")),
+                                    exceptionClass = DiagnosticRedactor.redact(obj.optString("exceptionClass", "")),
+                                    message = DiagnosticRedactor.redact(obj.optString("message", "")),
+                                    stackTrace = DiagnosticRedactor.redact(obj.optString("stackTrace", "")),
+                                    deviceSummary = DiagnosticRedactor.redact(obj.optString("deviceSummary", ""))
                                 )
                             )
                         }
@@ -140,19 +140,22 @@ class DiagnosticLogger @Inject constructor(
     }
 
     fun log(source: String, message: String, error: Throwable? = null, flushSynchronously: Boolean = false) {
-        val exactLocation = extractAppLocation(error)
-        val stackTrace = error?.stackTraceToString().orEmpty()
+        val safeSource = DiagnosticRedactor.redact(source)
+        val exactLocation = DiagnosticRedactor.redact(extractAppLocation(error))
+        val safeMessage = DiagnosticRedactor.redact(message)
+        val stackTrace = DiagnosticRedactor.redact(error?.stackTraceToString().orEmpty())
+        val safeErrorMessage = DiagnosticRedactor.redact(error?.message ?: error?.javaClass?.simpleName.orEmpty())
         val entry = buildString {
             append(timestamp())
             append(" [")
-            append(source)
+            append(safeSource)
             append("] [")
             append(exactLocation)
             append("] ")
-            append(message)
+            append(safeMessage)
             if (error != null) {
                 append(": ")
-                append(error.message ?: error.javaClass.simpleName)
+                append(safeErrorMessage)
                 appendLine()
                 append(stackTrace)
             }
@@ -172,11 +175,11 @@ class DiagnosticLogger @Inject constructor(
             val issueReport = DiagnosticIssueReport(
                 id = UUID.randomUUID().toString(),
                 timestamp = timestamp(),
-                source = source,
+                source = safeSource,
                 exactLocation = exactLocation,
                 exceptionClass = error?.javaClass?.name ?: "Exception",
-                message = message + if (error != null) ": ${error.message ?: error.javaClass.simpleName}" else "",
-                stackTrace = stackTrace.ifBlank { Thread.currentThread().stackTrace.joinToString("\n") },
+                message = safeMessage + if (error != null) ": $safeErrorMessage" else "",
+                stackTrace = stackTrace.ifBlank { DiagnosticRedactor.redact(Thread.currentThread().stackTrace.joinToString("\n")) },
                 deviceSummary = getDeviceSummary()
             )
             val updatedIssues = synchronized(this) {

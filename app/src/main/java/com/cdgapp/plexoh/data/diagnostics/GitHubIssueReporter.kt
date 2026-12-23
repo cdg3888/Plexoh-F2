@@ -25,18 +25,24 @@ class GitHubIssueReporter @Inject constructor(
             val repo = BuildConfig.GITHUB_REPO.ifBlank { "cdg3888/Plexoh-Update" }
             val url = "https://api.github.com/repos/$repo/issues"
 
-            val title = "[Bug][${report.source}] ${report.exceptionClass.substringAfterLast('.')} en ${report.exactLocation}"
+            // Redact at the export boundary as well, including reports created by older app versions.
+            val safeSource = DiagnosticRedactor.redact(report.source)
+            val safeLocation = DiagnosticRedactor.redact(report.exactLocation)
+            val safeMessage = DiagnosticRedactor.redact(report.message)
+            val safeStackTrace = DiagnosticRedactor.redact(report.stackTrace)
+            val safeDeviceSummary = DiagnosticRedactor.redact(report.deviceSummary)
+            val title = "[Bug][$safeSource] ${report.exceptionClass.substringAfterLast('.')} en $safeLocation"
             val body = buildString {
                 appendLine("### Reporte Automático de Diagnóstico Plexoh")
                 appendLine()
-                appendLine("**Dispositivo:** ${report.deviceSummary}")
-                appendLine("**Ubicación:** `${report.exactLocation}`")
-                appendLine("**Módulo/Fuente:** `${report.source}`")
-                appendLine("**Excepción:** `${report.exceptionClass}`: ${report.message}")
+                appendLine("**Dispositivo:** $safeDeviceSummary")
+                appendLine("**Ubicación:** `$safeLocation`")
+                appendLine("**Módulo/Fuente:** `$safeSource`")
+                appendLine("**Excepción:** `${report.exceptionClass}`: $safeMessage")
                 appendLine()
                 appendLine("#### StackTrace")
                 appendLine("```text")
-                appendLine(report.stackTrace.take(4500))
+                appendLine(safeStackTrace.take(4500))
                 appendLine("```")
             }
 
