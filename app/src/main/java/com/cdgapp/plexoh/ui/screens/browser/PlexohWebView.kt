@@ -2563,6 +2563,13 @@ private fun buildBlobFetchScript(
                     return resp.blob();
                 })
                 .then(function(blob) {
+                    var bridge = window.PlexohShieldBridge;
+                    if (!blob || typeof blob.size !== 'number' || blob.size > 24000000) {
+                        if (bridge && bridge.onBlobDownloadFailed) {
+                            bridge.onBlobDownloadFailed('El archivo blob supera el límite de 24 MB.');
+                        }
+                        return;
+                    }
                     var resolvedMime = (blob && blob.type) ? blob.type : fallbackMime;
                     var reader = new FileReader();
                     reader.onloadend = function() {
