@@ -8,34 +8,30 @@ import org.junit.Test
 
 class SocialPostUrlMatcherTest {
     @Test
-    fun internalPlaybackOnlyAcceptsSameOriginOrPreviouslyObservedMedia() {
+    fun automaticInternalPlaybackOnlyAcceptsSameOriginMedia() {
         val page = "https://example.com/watch"
         assertTrue(
             SocialPostUrlMatcher.isTrustedMediaTarget(
                 page,
-                "https://example.com/video.mp4",
-                emptyList()
-            )
-        )
-        assertTrue(
-            SocialPostUrlMatcher.isTrustedMediaTarget(
-                page,
-                "https://cdn.example.net/video.mp4",
-                listOf("https://cdn.example.net/video.mp4")
+                "https://example.com/video.mp4"
             )
         )
         assertFalse(
             SocialPostUrlMatcher.isTrustedMediaTarget(
                 page,
-                "https://attacker.example/video.mp4",
-                emptyList()
+                "https://cdn.example.net/video.mp4"
             )
         )
         assertFalse(
             SocialPostUrlMatcher.isTrustedMediaTarget(
                 page,
-                "javascript:alert(1)",
-                listOf("javascript:alert(1)")
+                "https://attacker.example/video.mp4"
+            )
+        )
+        assertFalse(
+            SocialPostUrlMatcher.isTrustedMediaTarget(
+                page,
+                "javascript:alert(1)"
             )
         )
     }
