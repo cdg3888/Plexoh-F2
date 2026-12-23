@@ -451,13 +451,19 @@ jobs:
           done
           ls -la release-assets/
           apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
-          if [ -n "$apksigner" ]; then
-            for apk in release-assets/*.apk; do
-              "$apksigner" verify --verbose "$apk" || true
-            done
-          else
-            echo "::warning::No se encontro apksigner en build-tools para verificar la firma."
+          if [ -z "$apksigner" ]; then
+            echo "::error::No se encontro apksigner en build-tools; no se puede validar la firma Release."
+            exit 1
           fi
+          shopt -s nullglob
+          apks=(release-assets/*.apk)
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::No se generaron APKs Release para verificar."
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            "$apksigner" verify --verbose "$apk"
+          done
 
       - name: Subir APK Release como artefacto
         if: steps.signing.outputs.ready == 'true'
