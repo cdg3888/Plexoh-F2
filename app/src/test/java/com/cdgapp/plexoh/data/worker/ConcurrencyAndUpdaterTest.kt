@@ -141,6 +141,14 @@ class ConcurrencyAndUpdaterTest {
             assertEquals("1.4.2", update!!.versionName)
             assertEquals(validSha, update.sha256)
 
+            // A generic APK without an explicit supported ABI must not be selected.
+            server.enqueue(
+                MockResponse().setBody(
+                    releaseJson.replace("Plexoh-1.4.2-arm64-v8a.apk", "Plexoh-1.4.2.apk")
+                )
+            )
+            assertTrue(manager.checkForUpdate().isFailure)
+
             // Download & SHA-256 verification succeeds
             var installedFile: File? = null
             val installManager = GitHubAppUpdateManager(
