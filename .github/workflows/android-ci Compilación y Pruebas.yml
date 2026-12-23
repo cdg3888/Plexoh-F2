@@ -65,38 +65,13 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Ejecutar pruebas unitarias (Mobile y TV)
-        shell: bash
-        run: |
-          # Reintentar únicamente errores transitorios de límite de Maven Central.
-          # Los fallos de pruebas o compilación no se ocultan ni se reintentan.
-          set -uo pipefail
-          max_attempts=4
-          for attempt in $(seq 1 "$max_attempts"); do
-            log_file="$(mktemp)"
-            echo "Intento JVM ${attempt}/${max_attempts}"
-            set +e
-            ./gradlew testMobileDebugUnitTest testTvDebugUnitTest \
-              --continue --warning-mode all --no-configuration-cache \
-              --max-workers=1 --stacktrace 2>&1 | tee "$log_file"
-            result=${PIPESTATUS[0]}
-            set -e
-            if [ "$result" -eq 0 ]; then
-              rm -f "$log_file"
-              exit 0
-            fi
-            if ! grep -Eqi 'HTTP 429|Too Many Requests|status code 429|429 from' "$log_file"; then
-              rm -f "$log_file"
-              exit "$result"
-            fi
-            rm -f "$log_file"
-            if [ "$attempt" -lt "$max_attempts" ]; then
-              wait_seconds=$((attempt * 30))
-              echo "::warning::Maven Central devolvió HTTP 429; reintento ${attempt}/${max_attempts} en ${wait_seconds}s."
-              sleep "$wait_seconds"
-            fi
-          done
-          echo "::error::Persisten los HTTP 429 de Maven Central después de ${max_attempts} intentos."
-          exit 1
+        run: >-
+          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
+          --continue
+          --warning-mode all
+          --no-configuration-cache
+          --max-workers=1
+          --stacktrace
 
       - name: Publicar reportes de pruebas unitarias (Mobile y TV)
         if: always()
