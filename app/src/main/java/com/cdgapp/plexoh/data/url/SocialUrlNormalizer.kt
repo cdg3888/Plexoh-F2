@@ -221,7 +221,10 @@ object SocialUrlNormalizer {
                     resp.request.url.toString()
                 }
                 val normalizedHead = normalize(headFinal)
-                if (!isShortShareRedirectCandidate(normalizedHead) && !isLoginWallRedirect(normalizedHead)) {
+                if (isAllowedResolvedSocialUrl(normalizedHead) &&
+                    !isShortShareRedirectCandidate(normalizedHead) &&
+                    !isLoginWallRedirect(normalizedHead)
+                ) {
                     return@withContext normalizedHead
                 }
                 val getReq = Request.Builder()
@@ -234,13 +237,35 @@ object SocialUrlNormalizer {
                     if (resp.isSuccessful) resp.request.url.toString() else normalized
                 }
                 val normalizedGet = normalize(getFinal)
-                if (!isLoginWallRedirect(normalizedGet)) normalizedGet else normalized
+                if (isAllowedResolvedSocialUrl(normalizedGet) && !isLoginWallRedirect(normalizedGet)) {
+                    normalizedGet
+                } else {
+                    normalized
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 normalized
             }
         }
+    }
+
+    /**
+     * Only accept redirect destinations on platforms the app understands.
+     * This prevents a social short link from being normalized into an arbitrary external URL.
+     * Ports are intentionally allowed for deterministic local MockWebServer tests.
+     */
+    private fun isAllowedResolvedSocialUrl(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("http", ignoreCase = true) &&
+            !uri.scheme.equals("https", ignoreCase = true)
+        ) return false
+        if (uri.rawUserInfo != null) return false
+        val host = uri.host?.lowercase(Locale.US)?.removePrefix("www.") ?: return false
+        return host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be" ||
+            host == "instagram.com" || host.endsWith(".instagram.com") || host == "instagr.am" ||
+            host == "facebook.com" || host.endsWith(".facebook.com") || host == "fb.com" || host == "fb.watch" ||
+            host == "tiktok.com" || host.endsWith(".tiktok.com")
     }
 
     private fun isLoginWallRedirect(url: String): Boolean {

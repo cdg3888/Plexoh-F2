@@ -106,7 +106,11 @@ class SocialUrlNormalizerTest {
                     "/short123" -> MockResponse()
                         .setResponseCode(302)
                         .addHeader("Location", "http://www.facebook.com:${server.port}/reel/987654321?fbclid=xyz")
+                    "/evil" -> MockResponse()
+                        .setResponseCode(302)
+                        .addHeader("Location", "http://example.com:${server.port}/landing")
                     "/reel/987654321?fbclid=xyz" -> MockResponse().setResponseCode(200).setBody("ok")
+                    "/landing" -> MockResponse().setResponseCode(200).setBody("external")
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -125,6 +129,12 @@ class SocialUrlNormalizerTest {
             )
 
             assertEquals("http://www.facebook.com:${server.port}/reel/987654321", resolved)
+
+            val untrustedRedirect = SocialUrlNormalizer.resolveShortShareUrl(
+                rawUrl = "http://fb.watch:${server.port}/evil",
+                okHttpClient = client
+            )
+            assertEquals("http://fb.watch:${server.port}/evil", untrustedRedirect)
         } finally {
             server.shutdown()
         }
