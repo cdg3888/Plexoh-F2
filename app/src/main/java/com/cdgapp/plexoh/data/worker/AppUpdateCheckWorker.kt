@@ -37,6 +37,11 @@ class AppUpdateCheckWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         val result = appUpdateManager.checkForUpdate()
+        if (result.isFailure) {
+            // Treat network/API errors as transient so WorkManager can retry instead
+            // of silently recording a failed check as a successful one.
+            return Result.retry()
+        }
         preferences.recordAppUpdateCheckTimestamp()
         val update = result.getOrNull() ?: return Result.success()
 
