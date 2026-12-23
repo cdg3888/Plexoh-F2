@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: plexoh-release-${{ github.ref }}
@@ -19,6 +19,8 @@ concurrency:
 
 jobs:
   publish:
+    permissions:
+      contents: write
     # Las publicaciones solo se permiten desde main. En workflow_dispatch iniciado
     # desde otra rama, el job se omite por seguridad.
     if: github.ref == 'refs/heads/main'
@@ -107,11 +109,10 @@ jobs:
           test -n "$(ls -A release-assets/*.apk 2>/dev/null)" || { echo "::error::No se generaron APKs firmados en app/build/outputs/apk/"; exit 1; }
 
           apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
-          if [ -n "$apksigner" ]; then
-            for apk in release-assets/*.apk; do
-              "$apksigner" verify "$apk"
-            done
-          fi
+          test -n "$apksigner" || { echo "::error::No se encontro apksigner; se cancela la publicación."; exit 1; }
+          for apk in release-assets/*.apk; do
+            "$apksigner" verify --verbose "$apk" || { echo "::error::Firma APK inválida: $apk"; exit 1; }
+          done
 
       - name: Generate SHA-256 checksum
         run: |
