@@ -502,19 +502,33 @@ class MediaTrimmerEngine @Inject constructor(
         }
     }
 
-    private fun stageContentUriToTempFile(rawUri: String, ext: String, tempDir: File): File {
+    private suspend fun stageContentUriToTempFile(rawUri: String, ext: String, tempDir: File): File {
         val safeExt = ext.ifBlank { "tmp" }
         val staged = File(tempDir, "stage_in_${UUID.randomUUID()}.$safeExt")
-        val uri = Uri.parse(rawUri)
-        val input = context.contentResolver.openInputStream(uri)
-            ?: error("No se pudo abrir el archivo desde ContentResolver para FFmpeg")
-        input.use { src ->
-            staged.outputStream().use { dst ->
-                src.copyTo(dst, bufferSize = 64 * 1024)
+        try {
+            val uri = Uri.parse(rawUri)
+            val input = context.contentResolver.openInputStream(uri)
+                ?: error("No se pudo abrir el archivo desde ContentResolver para FFmpeg")
+            input.use { src ->
+                staged.outputStream().use { dst ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = src.read(buffer)
+                        if (read == -1) break
+                        if (read > 0) dst.write(buffer, 0, read)
+                    }
+                    dst.fd.sync()
+                }
             }
+            check(staged.isFile && staged.length() > 0L) {
+                "La copia temporal de entrada está vacía"
+            }
+            return staged
+        } catch (error: Throwable) {
+            runCatching { staged.delete() }
+            throw error
         }
-        check(staged.isFile && staged.length() > 0L) { "La copia temporal de entrada está vacía" }
-        return staged
     }
 
     private fun detectNativeAudioExtension(rawPath: String, sourceExt: String): String {
