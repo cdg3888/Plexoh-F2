@@ -2174,7 +2174,7 @@ Revisión estática adicional de archivos de producción, tests y workflows en H
 
 ### Correcciones aplicadas tras auditoría de memoria Blob, actualizador y CI (2026-12-23)
 
-Correcciones implementadas en la rama `Remejoras-Cambios`; todavía **no ejecutadas en CI** en esta pasada.
+Correcciones implementadas en la rama `Remejoras-Cambios`. Los commits de código activaron automáticamente el workflow `Debug Test`; la ejecución más reciente identificada es la #344 (run ID `51440232094`) y estaba en cola al actualizar esta sección.
 
 - [x] **Cuota Blob durante guardado asíncrono:** el puente ahora reserva el tamaño del payload mientras el guardado está activo y lo libera mediante callback idempotente al terminar o cancelarse la coroutine. Los payloads directos y los chunks comparten el límite agregado, incluyendo los trabajos ya aceptados. La limpieza del WebView elimina buffers pendientes, pero no libera cuotas de trabajos que aún siguen guardándose.
 - [x] **Validación de URL en detección JS:** `onJsMediaDetected` utiliza el validador HTTP(S) estricto en lugar de aceptar cualquier cadena que empiece por `http`.
@@ -2182,6 +2182,6 @@ Correcciones implementadas en la rama `Remejoras-Cambios`; todavía **no ejecuta
 - [x] **Comparación yt-dlp:** eliminada la igualdad por prefijo; ahora compara identificadores normalizados exactos, incluyendo tags convencionales `v` y `refs/tags/`.
 - [x] **Pruebas de regresión:** añadidas pruebas para comparación exacta de versiones yt-dlp, rechazo de prefijos y política de origen para reproducción interna. Añadida prueba del fallback del actualizador ante HTTP 403/429, verificando que una página de Release nunca se convierte en URL instalable de APK.
 - [x] **CI estático bloqueante:** se retiró `continue-on-error: true` de Android Lint y de Detekt/KtLint/Kover en los workflows `All in One.yml`, `Apk Debug Release & Test.yml` y `android-ci Compilación y Pruebas.yml`. También se quitó el `|| true` que ocultaba un fallo al enumerar tareas Gradle.
-- [ ] **Validación requerida:** compilar y ejecutar tests JVM/Robolectric y lint en una ejecución agrupada. No se inició Actions desde esta sesión porque la integración disponible permite inspeccionar workflows y runs, pero no despachar un workflow nuevo.
+- [ ] **Validación requerida:** revisar el resultado de la ejecución automática #344 (`51440232094`) y corregir cualquier fallo. No se despachó manualmente un workflow ni se publicó una Release; el evento push disparó CI automáticamente.
 - [ ] **Riesgo residual WebView:** `JavascriptInterface` no expone el origen/frame invocador. La restricción de reproducción interna es una mitigación, no una solución general de autenticación del puente. Una solución completa requiere migrar las comunicaciones a una API que aporte origen/frame verificable o retirar las acciones nativas sensibles de la interfaz global.
 - [ ] **Worker de actualizaciones:** queda pendiente una prueba directa de `AppUpdateCheckWorker.doWork()` para error transitorio/retry y ausencia legítima de actualización; el comportamiento de producción ya devuelve `Result.retry()` cuando falla `checkForUpdate()`.
