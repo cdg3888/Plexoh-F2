@@ -299,7 +299,7 @@ class ConcurrencyAndUpdaterTest {
             }
         }
         return androidx.work.testing.TestListenableWorkerBuilder
-            .from<AppUpdateCheckWorker>(context)
+            .from(context, AppUpdateCheckWorker::class.java)
             .setWorkerFactory(factory)
             .build()
     }
