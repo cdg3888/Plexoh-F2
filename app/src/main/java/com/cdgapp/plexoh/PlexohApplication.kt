@@ -65,7 +65,13 @@ class PlexohApplication : Application(), Configuration.Provider, ImageLoaderFact
     override fun onCreate() {
         super.onCreate()
         runCatching { com.yausername.youtubedl_android.YoutubeDL.getInstance().init(this) }
+            .onFailure { error ->
+                DiagnosticLogger.record("yt-dlp", "Falló la inicialización de YoutubeDL durante el arranque", error)
+            }
         runCatching { com.yausername.ffmpeg.FFmpeg.getInstance().init(this) }
+            .onFailure { error ->
+                DiagnosticLogger.record("FFmpeg", "Falló la inicialización de FFmpeg durante el arranque", error)
+            }
         // Touch Shield provider early so persisted AdGuard DoH mode applies before network warm-ups.
         shieldFilterProvider.shieldConfig.value
         libraryUpdateManager.ensureScheduledInterval()
