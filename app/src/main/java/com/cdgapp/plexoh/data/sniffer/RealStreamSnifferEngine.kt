@@ -70,6 +70,24 @@ class RealStreamSnifferEngine @Inject constructor(
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.SECONDS)
         .followRedirects(true)
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val originalUrl = chain.call().request().url
+            val targetUrl = request.url
+            val crossesOrigin = originalUrl.scheme != targetUrl.scheme ||
+                !originalUrl.host.equals(targetUrl.host, ignoreCase = true) ||
+                originalUrl.port != targetUrl.port
+            val safeRequest = if (crossesOrigin) {
+                request.newBuilder()
+                    .removeHeader("Cookie")
+                    .removeHeader("Authorization")
+                    .removeHeader("Proxy-Authorization")
+                    .build()
+            } else {
+                request
+            }
+            chain.proceed(safeRequest)
+        }
         .build()
 
     private val _detectedStreams = MutableStateFlow<List<DetectedStream>>(emptyList())

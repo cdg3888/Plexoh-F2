@@ -213,6 +213,32 @@ class RealStreamSnifferEngineTest {
     }
 
     @Test
+    fun manifestRedirectDoesNotForwardSensitiveHeadersAcrossOrigins() = runBlocking {
+        val destination = MockWebServer()
+        destination.enqueue(MockResponse().setBody("#EXTM3U\n#EXTINF:5.0,\nsegment.ts"))
+        destination.start()
+        val source = MockWebServer()
+        source.enqueue(MockResponse().setResponseCode(302).addHeader("Location", destination.url("/redirected.m3u8")))
+        source.start()
+        try {
+            val detected = engine.inspectNetworkRequest(
+                url = source.url("/master.m3u8").toString(),
+                mimeType = "application/vnd.apple.mpegurl",
+                headers = mapOf("Cookie" to "session=secret", "Authorization" to "Bearer secret"),
+                sourceTitle = "Redirected manifest"
+            )
+            assertNotNull(detected)
+            val redirectedRequest = destination.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertNotNull("Expected the redirected manifest request", redirectedRequest)
+            assertNull(redirectedRequest!!.getHeader("Cookie"))
+            assertNull(redirectedRequest.getHeader("Authorization"))
+        } finally {
+            source.shutdown()
+            destination.shutdown()
+        }
+    }
+
+    @Test
     fun filterStreamsRespectsMediaTypeQualityAudioFormatAndDuration() {
         val video1080 = DetectedStream(
             id = "v1080",
