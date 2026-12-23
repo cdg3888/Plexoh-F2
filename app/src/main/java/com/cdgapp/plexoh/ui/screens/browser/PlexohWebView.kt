@@ -162,16 +162,8 @@ class PlexohJavascriptBridge internal constructor(
             pageState.currentThumbnailUrl = null
             pageState.clearProbedSegmentDirs()
             onUrlChanged(newUrl)
-            val lower = newUrl.lowercase()
-            when {
-                lower.contains("youtube.com/shorts/") ->
-                    recordSocialPost(newUrl, pageState.currentTitle.orEmpty(), null, "YouTube")
-                (lower.contains("instagram.com/") || lower.contains("instagr.am/")) &&
-                    SPA_INSTAGRAM_PATH_REGEX.containsMatchIn(lower) ->
-                    recordSocialPost(newUrl, pageState.currentTitle.orEmpty(), null, "Instagram")
-                (lower.contains("facebook.com/") || lower.contains("fb.watch/")) &&
-                    SPA_FACEBOOK_PATH_REGEX.containsMatchIn(lower) ->
-                    recordSocialPost(newUrl, pageState.currentTitle.orEmpty(), null, "Facebook")
+            SocialPostUrlMatcher.platformFor(newUrl)?.let { platform ->
+                recordSocialPost(newUrl, pageState.currentTitle.orEmpty(), null, platform)
             }
         }
     }

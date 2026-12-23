@@ -1,0 +1,34 @@
+package com.cdgapp.plexoh.ui.screens.browser
+
+import java.net.URI
+import java.util.Locale
+
+/**
+ * Identifies social-post URLs using the parsed host and path, not substring matches.
+ * This prevents unrelated domains and query strings from being mistaken for social posts.
+ */
+internal object SocialPostUrlMatcher {
+    private val instagramPath = Regex("""/(reel|reels|p|tv)/""")
+    private val facebookPath = Regex("""/(reel|reels|watch|videos|share)/""")
+
+    fun platformFor(url: String): String? {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase(Locale.US)
+        if (scheme != "http" && scheme != "https") return null
+
+        val host = uri.host?.lowercase(Locale.US)?.removeSuffix(".") ?: return null
+        val path = uri.rawPath.orEmpty().lowercase(Locale.US)
+
+        return when {
+            hostMatches(host, "youtube.com") && path.startsWith("/shorts/") -> "YouTube"
+            hostMatches(host, "instagram.com", "instagr.am") &&
+                instagramPath.containsMatchIn(path) -> "Instagram"
+            hostMatches(host, "fb.watch") ||
+                (hostMatches(host, "facebook.com") && facebookPath.containsMatchIn(path)) -> "Facebook"
+            else -> null
+        }
+    }
+
+    private fun hostMatches(host: String, vararg domains: String): Boolean =
+        domains.any { domain -> host == domain || host.endsWith(".$domain") }
+}
