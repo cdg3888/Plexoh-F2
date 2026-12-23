@@ -230,6 +230,80 @@ class ConcurrencyAndUpdaterTest {
         }
     }
 
+    @Test
+    fun appUpdateWorkerRetriesTransientFailureWithoutRecordingSuccessfulCheck() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(500).setBody("temporary failure"))
+            val preferences = PlexohPreferences(context)
+            val manager = createWorkerTestUpdateManager(server)
+            val worker = createTestUpdateWorker(manager, preferences)
+
+            val result = worker.doWork()
+
+            assertEquals(androidx.work.ListenableWorker.Result.retry(), result)
+            assertEquals(0L, preferences.state.value.lastAppUpdateCheckMillis)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun appUpdateWorkerRecordsCheckWhenNoNewVersionIsAvailable() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(
+                MockResponse().setBody("""{"tag_name":"v${BuildConfig.VERSION_NAME}"}""")
+            )
+            val preferences = PlexohPreferences(context)
+            val manager = createWorkerTestUpdateManager(server)
+            val worker = createTestUpdateWorker(manager, preferences)
+
+            val result = worker.doWork()
+
+            assertEquals(androidx.work.ListenableWorker.Result.success(), result)
+            assertTrue(preferences.state.value.lastAppUpdateCheckMillis > 0L)
+            assertEquals("", preferences.state.value.lastNotifiedAppVersion)
+            assertEquals("", preferences.state.value.pendingAppUpdateToastVersion)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    private fun createWorkerTestUpdateManager(server: MockWebServer): GitHubAppUpdateManager =
+        GitHubAppUpdateManager(
+            context = context,
+            baseHttpClient = OkHttpClient(),
+            latestReleaseUrl = server.url("/api/latest").toString(),
+            allowedDownloadHosts = setOf(server.hostName),
+            allowInsecureHttpForTest = true,
+            availableBytesProvider = { 200L * 1024L * 1024L },
+            installerLauncher = null,
+            latestReleasePageUrl = server.url("/releases/latest").toString()
+        )
+
+    private fun createTestUpdateWorker(
+        manager: GitHubAppUpdateManager,
+        preferences: PlexohPreferences
+    ): AppUpdateCheckWorker {
+        val factory = object : androidx.work.WorkerFactory() {
+            override fun createWorker(
+                appContext: Context,
+                workerClassName: String,
+                workerParameters: androidx.work.WorkerParameters
+            ): androidx.work.ListenableWorker? {
+                if (workerClassName != AppUpdateCheckWorker::class.java.name) return null
+                return AppUpdateCheckWorker(appContext, workerParameters, manager, preferences)
+            }
+        }
+        return androidx.work.testing.TestListenableWorkerBuilder
+            .from<AppUpdateCheckWorker>(context)
+            .setWorkerFactory(factory)
+            .build()
+    }
+
     private fun createMinimalApkZip(): ByteArray {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
