@@ -213,7 +213,11 @@ class LocalStreamHeaderProxy(
                 // De lo contrario, perUrlHeaders podría volver a introducirlas tras filtrar baseHeaders.
                 if (!sameTrustedOrigin) {
                     mergedHeaders.keys
-                        .filter { it.equals("Cookie", true) || it.equals("Authorization", true) }
+                        .filter {
+                            it.equals("Cookie", true) ||
+                                it.equals("Authorization", true) ||
+                                it.equals("Proxy-Authorization", true)
+                        }
                         .toList()
                         .forEach(mergedHeaders::remove)
                 }
