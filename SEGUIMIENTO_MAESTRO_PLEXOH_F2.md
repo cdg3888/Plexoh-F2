@@ -469,3 +469,12 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Cobertura dedicada para cancelación de `CastContext`/MediaRouter sigue pendiente de evaluar según los puntos de inyección disponibles. No afirmar cobertura específica por el solo hecho de que el CI general pase.
 - Próximo paso tras CI verde: revisar callbacks de sesión y exposición de errores/URLs firmadas; mantener abiertas las pruebas físicas, compatibilidad con proveedores reales y APK Release. P0-02/P0-03 no se cierran con este cambio.
 - Solo se actualizará la rama `Remejoras-Cambios`; `main` permanece intacta, sin merge ni publicación.
+
+## Estado reconciliado más reciente — CI #417 y auditoría de cancelación (2026-12-24)
+
+- HEAD validado antes de esta nueva corrección: `00a4b22d16f92d595a3412d5578f43e39f7e5ef7` (`fix: preserve cancellation during cast discovery`). CI #417, run `51662152455`, terminó **success**: APK Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; APK Release fue omitido. https://github.com/cdg3888/Plexoh-F2/actions/runs/51662152455
+- Auditoría posterior encontró otro punto en `GoogleDlnaScreencastProvider.castToChromecastDevice()`: `runCatching { dlnaTransport.stop() }` podía capturar `CancellationException` de la operación suspendible y continuar con el cambio a Chromecast aunque el llamador hubiera cancelado.
+- Corrección preparada en el siguiente commit: usar `try/catch`, propagar `CancellationException` y seguir tolerando excepciones ordinarias al detener DLNA para no bloquear una nueva sesión Chromecast. La limpieza de recursos de Chromecast ya está en el catch externo de cancelación.
+- Estado de esta corrección: implementada en código y enviada a CI en un commit separado; **no validada hasta que su ejecución asociada termine success**. No hay prueba unitaria específica de esta secuencia; evaluar cobertura de regresión viable tras revisar los puntos de inyección, sin afirmar que el CI general prueba la cancelación de este método.
+- Próxima auditoría: buscar todos los `runCatching` que envuelvan llamadas suspend en los módulos Cast/DLNA y confirmar que no absorban cancelación; después revisar mensajes de error y exposición de URLs/credenciales. Pruebas físicas y APK Release siguen pendientes.
+- Solo trabajar en `Remejoras-Cambios`; `main` permanece intacta, sin merge ni publicación.

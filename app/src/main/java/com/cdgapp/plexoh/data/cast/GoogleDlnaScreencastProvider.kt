@@ -347,7 +347,13 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                 }
             }
             if (activeDlnaDevice != null) {
-                runCatching { dlnaTransport.stop() }
+                try {
+                    dlnaTransport.stop()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // No impedir una nueva sesión Chromecast por un fallo al detener DLNA.
+                }
                 activeDlnaDevice = null
             }
             dlnaLocalServer?.close()
