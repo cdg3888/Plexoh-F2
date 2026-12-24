@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `5e290eb1be4a5c2ee7e247f3f52d59c3950c866a`)  
-**Último CI completado:** #380 (`51507317186`) **success** sobre `5e290eb1be4a5c2ee7e247f3f52d59c3950c866a`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `e6fde3d029e33e71ca26234e4d870928d90b9ff7`)  
+**Último CI completado:** #384 (`51514185495`) **success** sobre `e6fde3d029e33e71ca26234e4d870928d90b9ff7`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,7 +31,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado: `5e290eb1be4a5c2ee7e247f3f52d59c3950c866a`. Los lotes recientes incluyen el puente WebView con política de cookies same-site, el token obligatorio por defecto en el proxy local y la corrección de aceptación/rechazo de transferencias Blob. CI #380 valida ese HEAD con **success** (Debug, JVM, Robolectric y Lint/Análisis Estático); Release fue omitido.
+- HEAD verificado: `e6fde3d029e33e71ca26234e4d870928d90b9ff7`. Los cambios más recientes corrigen formato ktlint en `MediaTrimmerEngine.kt` y `PlexohWebView.kt`, y consumen explícitamente el cuerpo de respuesta en la prueba del límite de playlist HLS. CI #384 valida ese HEAD con **success** (Debug, JVM, Robolectric y Lint/Análisis Estático); Release fue omitido.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
@@ -227,3 +227,15 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
 **Siguiente tarea P0:** validar en CI el puente WebView y las protecciones de cookies same-site integradas en este lote; corregir cualquier fallo real antes de abordar el proxy multimedia. La redacción de firmas y deduplicación de Shorts ya pasaron CI #377. APK Release y pruebas físicas siguen pendientes.
+
+
+## 8. Actualización de ejecución y correcciones — CI #381 a #384 (2026-12-24)
+
+- CI #381 (`51509245822`) sobre `da90ad60c295c1b407c357268753b36f210c8a5f`: **failure**. Detectó errores ktlint en `MediaTrimmerEngine.kt` y `PlexohWebView.kt`, y la prueba `localProxyRejectsOversizedHlsPlaylistWithoutBufferingItUnbounded` falló con `NoSuchElementException` cerca de `CastAndProxyTest.kt:198`. No considerar esa ejecución como validación verde. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51509245822.
+- Correcciones integradas en la rama de trabajo:
+  - Formato ktlint localizado en `app/src/main/java/com/cdgapp/plexoh/media/MediaTrimmerEngine.kt`.
+  - Ajustes de saltos de línea ktlint en `app/src/main/java/com/cdgapp/plexoh/ui/browser/PlexohWebView.kt`.
+  - En `app/src/test/java/com/cdgapp/plexoh/data/cast/CastAndProxyTest.kt`, la prueba de playlist HLS excesiva consume el cuerpo de la respuesta dentro de `response.use` antes de cerrar recursos. Esto corrige la secuencia de limpieza observada, pero no demuestra por sí solo la causa raíz original.
+- CI #384 (`51514185495`) sobre `e6fde3d029e33e71ca26234e4d870928d90b9ff7`: **success**. Trabajos revisados: `Pruebas Robolectric`, `Pruebas Unitarias (JVM)`, `Compilar APK Debug` y `Lint y Analisis Estatico` = success; `Compilar APK Release` = skipped. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51514185495. La prueba de proxy/HLS y el lint quedaron cubiertos por el conjunto exitoso de CI, aunque la ejecución no demuestra reproducción HLS/DASH real ni validación física.
+- `main` permanece intacta en `4082132a54d7e5ecaa54790fc7eacd72671b42f6`; HEAD de `Remejoras-Cambios` validado en #384: `e6fde3d029e33e71ca26234e4d870928d90b9ff7`.
+- Siguen pendientes las auditorías P0-02 a P0-06 y las validaciones de integración/dispositivo físico descritas en este documento. No repetir la corrección ktlint ni el consumo del cuerpo de respuesta salvo que aparezca una regresión concreta.
