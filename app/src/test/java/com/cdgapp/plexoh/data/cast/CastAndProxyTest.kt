@@ -97,6 +97,38 @@ class CastAndProxyTest {
     }
 
     @Test
+    fun defaultProxyRequiresAnAccessToken() {
+        val upstream = MockWebServer()
+        upstream.enqueue(MockResponse().setResponseCode(200).setBody("PRIVATE_MEDIA"))
+        upstream.start()
+        val proxy = LocalStreamHeaderProxy(
+            baseHeaders = emptyMap(),
+            bindAddress = java.net.InetAddress.getByName("127.0.0.1"),
+            advertisedHost = "127.0.0.1"
+        )
+
+        try {
+            val proxiedUrl = proxy.registerUrl(upstream.url("/private.mp4").toString())
+            val uri = java.net.URI(proxiedUrl)
+            val tokenlessUrl = "http://${uri.host}:${uri.port}/proxy?${uri.rawQuery}"
+
+            OkHttpClient().newCall(Request.Builder().url(tokenlessUrl).get().build()).execute().use { response ->
+                assertEquals(404, response.code)
+            }
+            assertEquals("Unauthenticated request must not reach upstream", 0, upstream.requestCount)
+
+            OkHttpClient().newCall(Request.Builder().url(proxiedUrl).get().build()).execute().use { response ->
+                assertEquals(200, response.code)
+                assertEquals("PRIVATE_MEDIA", response.body?.string())
+            }
+            assertEquals(1, upstream.requestCount)
+        } finally {
+            proxy.close()
+            upstream.shutdown()
+        }
+    }
+
+    @Test
     fun localProxyReturnsBadRequestWhenHeadersEndAtUnexpectedEof() {
         val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
         val proxiedUrl = proxy.registerUrl("https://origin.example/video.mp4")

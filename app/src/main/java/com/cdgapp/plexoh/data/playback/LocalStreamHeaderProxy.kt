@@ -34,7 +34,7 @@ class LocalStreamHeaderProxy(
     baseClient: OkHttpClient = DEFAULT_HTTP_CLIENT,
     private val bindAddress: InetAddress = InetAddress.getByName("127.0.0.1"),
     private val advertisedHost: String = bindAddress.hostAddress ?: "127.0.0.1",
-    requireAccessToken: Boolean = false,
+    requireAccessToken: Boolean = true,
     private val defaultMimeType: String? = null
 ) : Closeable {
 
