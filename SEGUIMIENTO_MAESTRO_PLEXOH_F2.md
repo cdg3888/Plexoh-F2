@@ -17,6 +17,13 @@
 > - No exponer tokens, cookies, cabeceras privadas, URLs firmadas ni rutas sensibles en logs o informes.
 > - Mantener NewPipeExtractor, yt-dlp, FFmpeg, Media3, LibVLC, Sniffer, Shield, Cast/DLNA y sus contratos existentes salvo correcciones justificadas y con regresiones cubiertas.
 
+## Estado reconciliado de HEAD — 2026-12-24 (prioridad sobre notas históricas)
+
+- Rama: `Remejoras-Cambios`; HEAD anterior a este commit: `f54624de6f4b67fdde93c02df5c1d2ee13f0a886`.
+- CI #415, run `51653031715`: **success** sobre `f54624de6f4b67fdde93c02df5c1d2ee13f0a886`. Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido. https://github.com/cdg3888/Plexoh-F2/actions/runs/51653031715
+- `main` no se modifica; no se hizo build local, merge ni Release.
+- Última auditoría funcional encontró que varios métodos `suspend` de Cast/DLNA atrapaban `CancellationException` como error ordinario. Se corrige en este commit con limpieza de recursos y propagación de cancelación; pendiente de CI.
+
 ## 1. Cómo interpretar los estados
 
 - **HECHO EN CÓDIGO:** cambio localizado o función visible en el código; no implica que CI pase.
@@ -443,3 +450,13 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Riesgo residual: CORS comodín en el proxy LAN sigue siendo una decisión de compatibilidad; la protección depende del token URL y del ciclo de vida del servidor. Revisar aún todos los puntos de diagnóstico/logs y comprobar reescritura HLS con proveedores reales. DASH con cabeceras/streams de audio emparejados se rechaza explícitamente en validación, mientras que DASH público sin cabeceras sigue una ruta directa; falta validación física con receptores.
 - Estado de la corrección del callback: **pendiente de CI**. No marcar como validada hasta revisar todos los jobs. P0-02 continúa abierta; APK Release y pruebas físicas en teléfono/Android TV siguen pendientes.
 - No se modificó `main`, no hubo merge ni publicación.
+
+
+## 24. Auditoría de cancelación estructurada en Cast/DLNA (2026-12-24)
+
+- **Hallazgo:** `performDiscovery`, `castMedia`, `castToChromecastDevice` y `castToDlnaDevice` capturaban excepciones amplias sin tratar primero `CancellationException`. Como consecuencia, una cancelación de coroutine podía convertirse en un `Result.failure`/estado de error o continuar con trabajo posterior, en vez de propagarse al caller.
+- **Corrección integrada en código en este commit:** añadir ramas explícitas para `CancellationException` antes de `Exception`. En las operaciones de envío, cerrar servidores/proxies locales y limpiar el cast pendiente antes de volver a lanzar la cancelación. En descubrimiento, propagar la cancelación para que `startDiscovery` pueda cancelar el deferred y ejecutar su limpieza `finally`.
+- **Cobertura:** no se añadió todavía una prueba dedicada que cancele cada operación de forma controlada. CI debe confirmar compilación, tests existentes y análisis; después se debe añadir cobertura específica si la arquitectura de pruebas permite inyectar los transportes/frameworks sin instrumentación pesada.
+- **Estado:** cambio funcional pendiente de CI. No declarar P0-03 cerrado: siguen pendientes revisión completa de callbacks de sesión, política de exposición de URLs con token, compatibilidad HLS/DASH y pruebas físicas en receptor/teléfono.
+- **Siguiente auditoría:** revisar todos los `DiagnosticLogger.record/log` y mensajes de estado de Cast/DLNA para evitar filtrar URLs firmadas, token LAN, cookies, cabeceras o mensajes upstream; revisar además cancelación de operaciones asíncronas y las pruebas HLS multi-origen sin repetir casos ya validados.
+- No tocar `main`, no hacer merge ni Release y no ejecutar build local.

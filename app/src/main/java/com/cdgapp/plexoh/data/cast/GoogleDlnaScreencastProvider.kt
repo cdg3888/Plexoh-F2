@@ -208,6 +208,8 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                 }
                 resolvedCast
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             castError = error
             null
@@ -242,6 +244,8 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                 _castState.value = ScreencastState.Idle
             }
             Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             val message = error.message ?: "No fue posible buscar dispositivos de transmisión"
             _castState.value = ScreencastState.Error(message)
@@ -291,6 +295,13 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                     } ?: ScreencastState.Discovering
                     Result.success(Unit)
                 }
+            } catch (cancelled: CancellationException) {
+                castLocalServer?.close()
+                castLocalServer = null
+                castHeaderProxy?.close()
+                castHeaderProxy = null
+                pendingCast = null
+                throw cancelled
             } catch (error: Exception) {
                 castLocalServer?.close()
                 castLocalServer = null
@@ -356,6 +367,13 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                     Result.success(Unit)
                 }
             }
+        } catch (cancelled: CancellationException) {
+            castLocalServer?.close()
+            castLocalServer = null
+            castHeaderProxy?.close()
+            castHeaderProxy = null
+            pendingCast = null
+            throw cancelled
         } catch (error: Exception) {
             castLocalServer?.close()
             castLocalServer = null
@@ -466,6 +484,14 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             activeDlnaDevice = device
             _castState.value = ScreencastState.Connected(device.device.name)
             Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            dlnaLocalServer?.close()
+            dlnaLocalServer = null
+            dlnaHeaderProxy?.close()
+            dlnaHeaderProxy = null
+            activeDlnaDevice = null
+            pendingCast = null
+            throw cancelled
         } catch (error: Exception) {
             dlnaLocalServer?.close()
             dlnaLocalServer = null
