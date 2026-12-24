@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (reconciliado hasta CI #409; HEAD `4ad5b26970b99344a4ef7c9d26e4b0f57a415402`)  
-**Último CI completado:** #409 (`51626384950`) **success** sobre `4ad5b26970b99344a4ef7c9d26e4b0f57a415402`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (reconciliado hasta CI #412; HEAD `1013f9ec4c73b3b7ee3c5cc1d5359b030f40826f` antes del siguiente lote)  
+**Último CI completado:** #412 (`51632618055`) **success** sobre `1013f9ec4c73b3b7ee3c5cc1d5359b030f40826f`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -412,3 +412,13 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Estado de esta corrección: **implementada, pendiente de CI**. No marcar como validada hasta revisar todos los jobs de la nueva ejecución.
 - Próximos pendientes sin repetir tareas verdes: barrido sistemático de llamadores de diagnóstico y logs directos; completar política de cabeceras HLS/DASH multi-origen; auditar CORS/token del servidor LAN y compatibilidad Cast/DLNA. P0-02 sigue abierta. APK Release, proveedores reales y pruebas físicas siguen pendientes.
 - Rama base de este lote: `22d1cc2efa1eecd590295e4c85235c213619be8e`. `main` no se modifica; sin merge ni publicación.
+
+
+## 21. CI #412 verde y hallazgo de persistencia inmediata de excepción (2026-12-24)
+
+- CI #412 (run ID `51632618055`) sobre `1013f9ec4c73b3b7ee3c5cc1d5359b030f40826f`: **success**. Jobs revisados: Pruebas Unitarias JVM, Pruebas Robolectric, Compilar APK Debug y Lint/Análisis Estático = success; Compilar APK Release = skipped. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51632618055.
+- La ampliación de alias sensibles en `DiagnosticRedactor.kt`, sus pruebas y la sanitización de `exceptionClass` en el límite de exportación de `GitHubIssueReporter.kt` quedan validadas por CI #412.
+- Auditoría del flujo de `DiagnosticLogger.log` encontró un hueco distinto: `message`, `stackTrace`, fuente y ubicación se redactaban antes de guardar el informe, pero `exceptionClass` se añadía al informe en memoria/persistencia con el nombre de clase sin pasar primero por el redactor. El exportador lo saneaba después, pero el objeto pendiente inmediato y el JSON local podían contener ese valor crudo.
+- Corrección localizada en este lote: redactar `error.javaClass.name` antes de construir `DiagnosticIssueReport`. Se conserva la sanitización de exportación como segunda barrera. Requiere una nueva ejecución de CI antes de marcarla validada.
+- Pendientes principales: barrido sistemático de todos los llamadores de diagnóstico y logs directos; política de cabeceras HLS/DASH multi-origen; CORS/token de `LanMediaServer` y compatibilidad Cast/DLNA. P0-02 sigue abierta. APK Release, proveedores reales y pruebas en teléfono/Android TV siguen pendientes.
+- No se modificó `main`, no hubo merge ni publicación. No realizar otro commit hasta que la ejecución de CI de este lote termine.

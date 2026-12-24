@@ -177,7 +177,7 @@ class DiagnosticLogger @Inject constructor(
                 timestamp = timestamp(),
                 source = safeSource,
                 exactLocation = exactLocation,
-                exceptionClass = error?.javaClass?.name ?: "Exception",
+                exceptionClass = DiagnosticRedactor.redact(error?.javaClass?.name ?: "Exception"),
                 message = safeMessage + if (error != null) ": $safeErrorMessage" else "",
                 stackTrace = stackTrace.ifBlank { DiagnosticRedactor.redact(Thread.currentThread().stackTrace.joinToString("\n")) },
                 deviceSummary = getDeviceSummary()
