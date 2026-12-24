@@ -38,6 +38,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 - La validación de tipos anidados de favoritos, watchLater y capturedLinks está **validada en CI** en #368.
 - Runs #365 y #366 (`51474717165`, `51474723272`) fueron cancelados y son históricos; no describen el estado del HEAD actual.
 - No hay evidencia de validación física en teléfono o Android TV para este corte.
+- Hay una prueba nueva de regresión LAN posterior a #369; todavía no se marca como validada hasta que CI termine para el commit que la contiene.
 
 **Regla de actualización:** consultar el HEAD y la ejecución asociada antes de cada nuevo cambio; no marcar como verde por inferencia y no declarar validación física sin dispositivo real.
 
@@ -75,6 +76,7 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Manejar solicitudes Range y respuestas 416 para rangos inválidos en el servidor LAN.
 - [ ] Confirmar CI de los cambios más recientes de proxy/servidor, incluida la corrección de la prueba IPv4/IPv6.
 - [ ] Auditar CORS, token de transmisión, acceso desde otras aplicaciones/red local, redirecciones, credenciales, Range/seek y cancelación.
+- [x] Añadida prueba de regresión para servidor LAN: Range válido (206), Range fuera de tamaño (416), ruta/token desconocido (404) y HEAD sin cuerpo; queda pendiente la ejecución de CI del commit que incorpora la prueba.
 - [ ] Probar HLS/DASH real con segmentos, playlists anidadas, claves, redirecciones y cabeceras requeridas.
 
 ### 3.4 FFmpeg y recorte

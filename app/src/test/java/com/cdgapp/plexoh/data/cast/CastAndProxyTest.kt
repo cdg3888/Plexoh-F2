@@ -428,4 +428,53 @@ class CastAndProxyTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun lanMediaServerSupportsRangesAndRejectsInvalidRangesAndUnknownTokens() {
+        val context = RuntimeEnvironment.getApplication()
+        val source = File(context.filesDir, "lan-range-test-${System.nanoTime()}.mp4")
+        source.writeBytes("0123456789".toByteArray(Charsets.US_ASCII))
+        val server = LanMediaServer.start(context, source.absolutePath, "video/mp4")
+        val port = server.url.substringAfterLast(':').substringBefore('/').toInt()
+
+        fun request(path: String, method: String = "GET", range: String? = null): String {
+            val socket = Socket(java.net.InetAddress.getLoopbackAddress(), port)
+            try {
+                socket.soTimeout = 3_000
+                val request = buildString {
+                    append("$method $path HTTP/1.1\\r\\n")
+                    append("Host: localhost\\r\\n")
+                    if (range != null) append("Range: $range\\r\\n")
+                    append("Connection: close\\r\\n\\r\\n")
+                }
+                socket.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
+                return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+            } finally {
+                socket.close()
+            }
+        }
+
+        try {
+            val partial = request(server.requestPath, range = "bytes=2-5")
+            assertTrue("Expected 206 response: $partial", partial.startsWith("HTTP/1.1 206"))
+            assertTrue(partial.contains("Content-Range: bytes 2-5/10\\r\\n"))
+            assertTrue(partial.endsWith("2345"))
+
+            val invalid = request(server.requestPath, range = "bytes=10-")
+            assertTrue("Expected 416 response: $invalid", invalid.startsWith("HTTP/1.1 416"))
+            assertTrue(invalid.contains("Content-Range: bytes */10"))
+
+            val unknownToken = request("/not-the-server-token")
+            assertTrue("Unknown token must not expose the media: $unknownToken", unknownToken.startsWith("HTTP/1.1 404"))
+
+            val head = request(server.requestPath, method = "HEAD")
+            assertTrue("Expected HEAD response: $head", head.startsWith("HTTP/1.1 200"))
+            assertTrue(head.contains("Content-Length: 10\\r\\n"))
+            assertTrue(head.endsWith("\\r\\n\\r\\n"))
+        } finally {
+            server.close()
+            source.delete()
+        }
+    }
+
 }
