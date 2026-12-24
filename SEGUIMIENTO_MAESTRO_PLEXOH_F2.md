@@ -1,11 +1,13 @@
 # Plexoh-F2 — Seguimiento maestro único
 
-## Estado reconciliado — 2026-12-24, HEAD previo `5b9a6971e567122098f3d6cee6aa69023bd628db`
+## Estado reconciliado — 2026-12-24, HEAD `814d2676590e2a67093cc3e5c24248a835268400`
 
-- CI #421, run [51671235385](https://github.com/cdg3888/Plexoh-F2/actions/runs/51671235385): **success** sobre `5b9a6971e567122098f3d6cee6aa69023bd628db`. Debug APK arm64-v8a, pruebas JVM Mobile/TV, Robolectric Mobile/TV y Lint/análisis estático (detekt, ktlint y Kover) pasaron. APK Release quedó **skipped**; no es validación Release ni prueba física.
-- Auditoría de `LanMediaServer.kt`: confirmado defecto en la construcción de la URL LAN al interpolar directamente un `InetAddress`. Su representación textual puede incluir una barra inicial o hostname, generando una URL HTTP con host inválido. Se corrige usando `hostAddress` y se amplía la prueba existente para validar esquema, host, puerto y ruta del token.
-- Este commit incorpora la corrección y la regresión; la validación queda **pendiente de la nueva CI** hasta revisar todos los jobs. No se considera resuelto/validado solo por haber escrito el cambio.
-- Siguiente auditoría tras esta CI: pruebas de downgrade HTTPS→HTTP, atributos URI HLS complejos y exposición accidental de URLs firmadas; luego revisar compatibilidad física de receptores cuando haya dispositivo disponible.
+- CI #422, run [51673495319](https://github.com/cdg3888/Plexoh-F2/actions/runs/51673495319): **success** sobre `814d2676590e2a67093cc3e5c24248a835268400`. Compilación Debug, pruebas JVM, Robolectric y Lint/análisis estático terminaron correctamente. APK Release fue **skipped**; no es validación Release ni prueba física.
+- La corrección de `LanMediaServer.kt` usa `resolveLanAddress().hostAddress` para construir una URL LAN válida; el test comprueba esquema, host, puerto y ruta tokenizada. Queda validada en CI #422.
+- Auditoría del proxy: las redirecciones automáticas están desactivadas; el seguimiento manual limita saltos, rechaza esquemas distintos de HTTP(S), bloquea downgrade HTTPS→HTTP y elimina cabeceras de credenciales al cambiar de origen. La cobertura de regresión específica para downgrade HTTPS→HTTP sigue pendiente.
+- El redactor de diagnósticos ya tiene pruebas para cookies, credenciales en autoridad, tokens, claves de API y parámetros de URL firmadas; no duplicar esas pruebas. Continuar buscando formatos de secreto no cubiertos y revisar atributos URI HLS complejos.
+- Se corrigió el comentario de un test LAN que afirmaba admitir IPv6, aunque el selector de dirección anunciado filtra IPv4.
+- Próximo paso: agregar pruebas específicas solo donde falte cobertura y el setup actual lo permita; documentar limitaciones de test TLS si requieren una dependencia adicional. La compatibilidad física de receptores sigue pendiente.
 - Rama de trabajo `Remejoras-Cambios`; `main` intacta. Sin build local, merge ni publicación Release.
 
 ---
