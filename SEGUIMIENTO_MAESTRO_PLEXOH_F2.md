@@ -2,7 +2,7 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-23  
+**Corte documental:** 2026-12-23 (actualizado tras CI #367)  
 **HEAD al comenzar esta consolidación:** `a6283edeecbfe462f3bcdd08bcc6f19ed5e5c85f`  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
@@ -33,7 +33,8 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 - Rama de trabajo: `Remejoras-Cambios`.
 - HEAD al iniciar este documento: `a6283edeecbfe462f3bcdd08bcc6f19ed5e5c85f`.
 - `main` debe permanecer intacta.
-- Run `51463636983`, commit `a6283edeecbfe462f3bcdd08bcc6f19ed5e5c85f`: estaba **en curso** al preparar este documento. Es la ejecución que debe validar el rechazo de descargas HTTP vacías de longitud desconocida.
+- Run `51474728537` (Debug Test #367), commit `5b350334747664db3e6f9d6b8e7bebd85ac42fea`: **success**. Pruebas JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug `arm64-v8a` pasaron; APK Release fue omitido por las condiciones del workflow. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51474728537.
+- La corrección de importación de respaldo y su validación top-level están validadas en CI en ese commit; los nuevos controles de tipos anidados aún deben pasar CI.
 - Run `51458721829`, commit `16a89923049d53239f6fb447aa7451e5ffd1ae69`: terminó **success** para ese commit anterior; no valida los cambios posteriores.
 - Run `51454286139`, commit `bbbb41dfc7665301a648170b9d00acc4f8540182`: terminó **success** en una versión anterior de la rama.
 - Runs `51451261911` y `51448859678`: fallos históricos; no asumir que quedan resueltos hasta confirmar que el test corregido se ejecutó satisfactoriamente en un commit posterior.
@@ -51,7 +52,7 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Limpiar transferencias pendientes al destruir WebView sin liberar indebidamente la cuota de guardados que continúan activos.
 - [x] Validar URL de medios con HTTP(S) estricto.
 - [x] Exigir mismo origen para solicitudes de reproducción interna automática.
-- [ ] **Riesgo abierto:** `addJavascriptInterface` no autentica de forma fiable el frame/origen llamador. La validación de la URL proporcionada por JavaScript no acredita la identidad del llamador. Auditar todos los métodos expuestos y diseñar una migración a un canal con origen/frame verificable, compatible con los Android admitidos, o retirar operaciones nativas sensibles de la interfaz global.
+- [ ] **Riesgo abierto:** `addJavascriptInterface` no autentica de forma fiable el frame/origen llamador. La validación de la URL proporcionada por JavaScript no acredita la identidad del llamador. Auditar todos los métodos expuestos y diseñar una migración a un canal con origen/frame verificable, compatible con los Android admitidos, o retirar operaciones nativas sensibles de la interfaz global. No integrar el cambio de puente sin verificar los contratos de todos los métodos y los flujos Blob/reproducción.
 - [ ] Añadir pruebas específicas para invocaciones desde iframe, navegación entre orígenes, redirecciones y llamadas a cada método sensible.
 
 ### 3.2 Descargas HTTP

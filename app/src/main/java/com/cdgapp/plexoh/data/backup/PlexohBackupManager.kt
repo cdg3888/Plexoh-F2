@@ -232,6 +232,24 @@ internal object PlexohBackupImportValidator {
     private val objectFields = setOf("settings", "shield")
     private val recognizedDataFields = objectArrays + stringArrays + objectFields
 
+    private val stringFieldsByArray = mapOf(
+        "favorites" to setOf("id", "title", "url"),
+        "watchLater" to setOf(
+            "id", "title", "streamUrl", "pageUrl", "headersJson", "protocol",
+            "resolution", "playlistName", "platform"
+        ),
+        "capturedLinks" to setOf(
+            "id", "rawUrl", "normalizedUrl", "platform", "titleHint", "source",
+            "status", "canonicalMediaKey"
+        )
+    )
+    private val booleanFieldsByArray = mapOf("favorites" to setOf("showOnHome"))
+    private val numberFieldsByArray = mapOf(
+        "favorites" to setOf("createdAtMillis"),
+        "watchLater" to setOf("addedAtMillis", "durationSeconds"),
+        "capturedLinks" to setOf("capturedAtMillis")
+    )
+
     fun readBoundedUtf8(input: java.io.InputStream): String {
         val output = java.io.ByteArrayOutputStream(8 * 1024)
         val buffer = ByteArray(8 * 1024)
@@ -275,9 +293,16 @@ internal object PlexohBackupImportValidator {
             }
             if (value is JSONArray) {
                 for (index in 0 until value.length()) {
-                    if (value.optJSONObject(index) == null) {
-                        throw IllegalArgumentException("La entrada $index de '$key' no es válida.")
-                    }
+                    val item = value.optJSONObject(index)
+                        ?: throw IllegalArgumentException("La entrada $index de '$key' no es válida.")
+                    validateObjectFields(
+                        section = key,
+                        index = index,
+                        item = item,
+                        stringFields = stringFieldsByArray[key].orEmpty(),
+                        booleanFields = booleanFieldsByArray[key].orEmpty(),
+                        numberFields = numberFieldsByArray[key].orEmpty()
+                    )
                 }
             }
         }
@@ -292,6 +317,42 @@ internal object PlexohBackupImportValidator {
                         throw IllegalArgumentException("La entrada $index de '$key' no es válida.")
                     }
                 }
+            }
+        }
+    }
+
+    private fun validateObjectFields(
+        section: String,
+        index: Int,
+        item: JSONObject,
+        stringFields: Set<String>,
+        booleanFields: Set<String>,
+        numberFields: Set<String>
+    ) {
+        stringFields.forEach { field ->
+            val value = item.opt(field)
+            if (value != null && value !== JSONObject.NULL && value !is String) {
+                throw IllegalArgumentException(
+                    "El campo '$field' de la entrada $index en '$section' no es válido."
+                )
+            }
+        }
+        booleanFields.forEach { field ->
+            val value = item.opt(field)
+            if (value != null && value !== JSONObject.NULL && value !is Boolean) {
+                throw IllegalArgumentException(
+                    "El campo '$field' de la entrada $index en '$section' no es válido."
+                )
+            }
+        }
+        numberFields.forEach { field ->
+            val value = item.opt(field)
+            if (value != null && value !== JSONObject.NULL &&
+                (value !is Number || !value.toDouble().isFinite())
+            ) {
+                throw IllegalArgumentException(
+                    "El campo '$field' de la entrada $index en '$section' no es válido."
+                )
             }
         }
     }

@@ -51,6 +51,30 @@ class PlexohBackupImportValidatorTest {
     }
 
     @Test
+    fun rejectsInvalidNestedFieldTypesBeforeImport() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(
+                JSONObject("""{"favorites":[{"url":12}]}""")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(
+                JSONObject("""{"favorites":[{"showOnHome":"yes"}]}""")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(
+                JSONObject("""{"watchLater":[{"durationSeconds":"long"}]}""")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(
+                JSONObject("""{"capturedLinks":[{"capturedAtMillis":[]}]}""")
+            )
+        }
+    }
+
+    @Test
     fun boundedReaderAcceptsInputWithinLimit() {
         val result = PlexohBackupImportValidator.readBoundedUtf8(
             ByteArrayInputStream("""{"favorites":[]}""".toByteArray(Charsets.UTF_8))
