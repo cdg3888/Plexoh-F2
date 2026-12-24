@@ -465,7 +465,7 @@ class PlexohJavascriptBridge internal constructor(
         const val MAX_BRIDGE_STRING_CHARS = 8_192
         const val MAX_BRIDGE_URL_CHARS = 8_192
         const val MAX_BRIDGE_DETAIL_CHARS = 2_048
-        const val MAX_BRIDGE_PAYLOAD_CHARS = 150_000
+        const val MAX_BRIDGE_PAYLOAD_CHARS = 158_000
         const val MAX_BLOB_CHUNK_CHARS = 120_000
         private val MAIN_HANDLER = Handler(Looper.getMainLooper())
         private val BRIDGE_EXECUTOR = java.util.concurrent.ThreadPoolExecutor(
@@ -1924,7 +1924,9 @@ private fun buildBridgeShimScript(): String = """
                     entry.resolve({ ok: false });
                 }, 15000);
                 pending[id] = { resolve: resolve, timer: timer };
-                try { nativeBridge.postMessage(JSON.stringify({ id: id, method: method, args: args })); }
+                var activeBridge = window.PlexohNativeBridge;
+                    if (!activeBridge || typeof activeBridge.postMessage !== 'function') throw new Error('Bridge unavailable');
+                    activeBridge.postMessage(JSON.stringify({ id: id, method: method, args: args }));
                 catch (ignored) {
                     window.clearTimeout(timer);
                     delete pending[id];
