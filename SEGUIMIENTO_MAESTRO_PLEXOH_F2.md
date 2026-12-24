@@ -339,3 +339,15 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Revisión estática de `LocalStreamHeaderProxy.kt`: la reescritura HLS resuelve referencias con `URI.resolve` y registra únicamente referencias HTTP(S); no se encontraron llamadas de logging en este archivo. Esto **no** sustituye la auditoría global de logs en otros módulos.
 - Pendientes reales de P0-02: (1) auditoría global de logs y diagnósticos para asegurar que no impriman URLs firmadas/secretos; (2) determinar y probar la política de cabeceras para segmentos y claves HLS/DASH multi-origen sin filtrar credenciales a orígenes no confiables; (3) validación con proveedores reales y dispositivo físico.
 - No se modificó código funcional en esta revisión; solo se corrigió el registro documental para evitar repetir una prueba que ya existe.
+
+## 14. Reconciliación CI #404–#405 y cobertura de Proxy-Authorization (2026-12-24)
+
+- CI #404 (run ID `51615031115`) terminó con **success**. Pruebas Unitarias (JVM), Compilar APK Debug, Pruebas Robolectric y Lint/Análisis Estático: success. Compilar APK Release: skipped. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51615031115.
+- Tras finalizar #404, se actualizó `app/src/test/java/com/cdgapp/plexoh/data/cast/CastAndProxyTest.kt` para añadir `assertNull(received.getHeader("Proxy-Authorization"))` en `regularProxyDoesNotForwardCredentialsToCrossOriginRegisteredUrl`. El diff del commit confirma que es un cambio exclusivamente de prueba; no modifica el comportamiento de producción.
+- Commit: `fa171bca9d6e90844fccc1ee656a0bf4287bd0ca`, mensaje `test: assert proxy authorization is stripped cross-origin`.
+- CI #405 (run ID `51616701323`) terminó con **success**. Pruebas Unitarias (JVM), Compilar APK Debug, Pruebas Robolectric y Lint/Análisis Estático: success. Compilar APK Release: skipped. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51616701323.
+- La nueva comprobación directa de `Proxy-Authorization` queda cubierta por CI #405. No repetir esta tarea salvo regresión.
+- Pendientes de P0-02: auditoría global de logs/diagnósticos para URLs firmadas y secretos; revisar la política de cabeceras para segmentos y claves HLS/DASH multi-origen sin filtrar credenciales; validar proveedores reales y dispositivo físico. No declarar P0-02 cerrada.
+- Pendiente además evaluar CORS y el alcance del token de `LanMediaServer` con foco en compatibilidad Cast/DLNA antes de cambiar su comportamiento.
+- No se validó APK Release ni se hicieron pruebas físicas. `main` permanece fuera del alcance; no hubo merge ni publicación.
+- Esta actualización documental crea una nueva ejecución de CI. No añadir más commits mientras esa ejecución esté queued/in_progress por `cancel-in-progress: true`.
