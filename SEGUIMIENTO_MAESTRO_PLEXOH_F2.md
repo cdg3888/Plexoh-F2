@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (base auditada antes del lote: `0f25b63cad9d578d5735bf5bc7e6cbff932143e9`; lote actual: puente WebView y política de cookies same-site)  
-**Último CI completado:** #377 (`51499664142`) **success** sobre la base anterior: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido. Esa ejecución no valida el puente WebView integrado en este lote.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `5e290eb1be4a5c2ee7e247f3f52d59c3950c866a`)  
+**Último CI completado:** #380 (`51507317186`) **success** sobre `5e290eb1be4a5c2ee7e247f3f52d59c3950c866a`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,11 +31,15 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado: `f10573350f030611a36dde37e2fdbc8175595704`. El lote ONNX quedó integrado y CI #374 terminó **success**.
+- HEAD verificado: `5e290eb1be4a5c2ee7e247f3f52d59c3950c866a`. Los lotes recientes incluyen el puente WebView con política de cookies same-site, el token obligatorio por defecto en el proxy local y la corrección de aceptación/rechazo de transferencias Blob. CI #380 valida ese HEAD con **success** (Debug, JVM, Robolectric y Lint/Análisis Estático); Release fue omitido.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
 - Run `51499604073` (#376), commit `7a41097c86c66bd975be7ce4aeed936cb6703520`: **cancelled** automáticamente al avanzar la rama; no fue una cancelación manual ni una validación de código. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51499604073.
+
+- Run `51501313818` (#378), commit `469103113bb9c0b067d7696912457c66b5581448`: **success**. Validó el lote del puente WebView/cookies same-site en Debug, JVM, Robolectric y Lint; Release omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51501313818.
+- Run `51504437290` (#379), commit `628d34181bdc603da7f6e1cd4625a84c1c671096`: **success**. Validó el token obligatorio por defecto en el proxy local, junto con las pruebas incluidas; Release omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51504437290.
+- Run `51507317186` (#380), commit `5e290eb1be4a5c2ee7e247f3f52d59c3950c866a`: **success**. Validó el rechazo explícito de operaciones Blob no aceptadas por el puente; Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51507317186.
 - Run `51499664142` (#377), commit `0f25b63cad9d578d5735bf5bc7e6cbff932143e9`: **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; APK Release omitido. Validó redacción de firmas y deduplicación de Shorts, no el puente nuevo. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51499664142.
 - Run `51492979699` (#373), commit documental `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`: **success**. Lint/análisis estático, APK Debug, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51492979699.
 - Run `51490612235` (#372), commit `98fc892f3a837e5d65d4066529b874ec833dcd01`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51490612235.
