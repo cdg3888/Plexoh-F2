@@ -1,5 +1,17 @@
 # Plexoh-F2 — Seguimiento maestro único
 
+## Estado reconciliado — 2026-12-24, HEAD previo `5b9a6971e567122098f3d6cee6aa69023bd628db`
+
+- CI #421, run [51671235385](https://github.com/cdg3888/Plexoh-F2/actions/runs/51671235385): **success** sobre `5b9a6971e567122098f3d6cee6aa69023bd628db`. Debug APK arm64-v8a, pruebas JVM Mobile/TV, Robolectric Mobile/TV y Lint/análisis estático (detekt, ktlint y Kover) pasaron. APK Release quedó **skipped**; no es validación Release ni prueba física.
+- Auditoría de `LanMediaServer.kt`: confirmado defecto en la construcción de la URL LAN al interpolar directamente un `InetAddress`. Su representación textual puede incluir una barra inicial o hostname, generando una URL HTTP con host inválido. Se corrige usando `hostAddress` y se amplía la prueba existente para validar esquema, host, puerto y ruta del token.
+- Este commit incorpora la corrección y la regresión; la validación queda **pendiente de la nueva CI** hasta revisar todos los jobs. No se considera resuelto/validado solo por haber escrito el cambio.
+- Siguiente auditoría tras esta CI: pruebas de downgrade HTTPS→HTTP, atributos URI HLS complejos y exposición accidental de URLs firmadas; luego revisar compatibilidad física de receptores cuando haya dispositivo disponible.
+- Rama de trabajo `Remejoras-Cambios`; `main` intacta. Sin build local, merge ni publicación Release.
+
+---
+
+# Plexoh-F2 — Seguimiento maestro único
+
 ## Estado reconciliado más reciente — 2026-12-24, HEAD `b0302140a98d8fcd4ee94e56e78ec3127e9ae5bb`
 
 - CI #420, run `51668318952`: **success** para el SHA actual. Jobs completados correctamente: compilación APK Debug arm64-v8a, pruebas unitarias JVM (Mobile y TV), Robolectric (Mobile y TV), Android Lint, detekt/ktlint y cobertura Kover. APK Release fue **omitido**, por lo que no se considera validado. No hay validación física en teléfono/Android TV.

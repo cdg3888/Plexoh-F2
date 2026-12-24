@@ -661,7 +661,12 @@ class CastAndProxyTest {
         val source = File(context.filesDir, "lan-range-test-${System.nanoTime()}.mp4")
         source.writeBytes("0123456789".toByteArray(Charsets.US_ASCII))
         val server = LanMediaServer.start(context, source.absolutePath, "video/mp4")
-        val port = server.url.substringAfterLast(':').substringBefore('/').toInt()
+        val parsedServerUrl = java.net.URI(server.url)
+        assertEquals("http", parsedServerUrl.scheme)
+        assertNotNull("DLNA URL must have a valid host", parsedServerUrl.host)
+        assertTrue("DLNA URL must use a valid TCP port", parsedServerUrl.port in 1..65535)
+        assertEquals("DLNA URL path must match the server token", server.requestPath, parsedServerUrl.path)
+        val port = parsedServerUrl.port
 
         fun request(path: String, method: String = "GET", range: String? = null): String {
             val socket = Socket(java.net.InetAddress.getLoopbackAddress(), port)

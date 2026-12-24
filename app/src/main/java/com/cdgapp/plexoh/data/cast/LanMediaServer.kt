@@ -53,7 +53,7 @@ internal class LanMediaServer private constructor(
     }
 
     internal val requestPath: String = "/$token"
-    val url: String = "http://${resolveLanAddress()}:${serverSocket.localPort}$requestPath"
+    val url: String = "http://${resolveLanAddress().hostAddress ?: error("No se pudo obtener la dirección IP local")}:${serverSocket.localPort}$requestPath"
 
     private fun acceptClients() {
         while (running.get()) {
