@@ -603,7 +603,7 @@ class CastAndProxyTest {
         upstream.enqueue(
             MockResponse()
                 .setHeader("Content-Type", "application/vnd.apple.mpegurl")
-                .setBody("#EXTM3U\\n$relativeReference\\n$absoluteReference\\n")
+                .setBody("#EXTM3U\n$relativeReference\n$absoluteReference\n")
         )
         upstream.start()
         val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
