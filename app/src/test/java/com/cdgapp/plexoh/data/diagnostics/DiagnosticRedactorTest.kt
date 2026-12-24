@@ -49,4 +49,18 @@ class DiagnosticRedactorTest {
         val output = DiagnosticRedactor.redact("https://user:pass@example.com/private")
         assertEquals("https://[REDACTED]@example.com/private", output)
     }
+
+    @Test
+    fun redactsAuthAndBearerTokenQueryAliases() {
+        val input = "https://example.com/video?auth_token=secret-a&bearer_token=secret-b&oauth-token=secret-c&quality=720"
+        val output = DiagnosticRedactor.redact(input)
+
+        assertFalse(output.contains("secret-a"))
+        assertFalse(output.contains("secret-b"))
+        assertFalse(output.contains("secret-c"))
+        assertTrue(output.contains("auth_token=[REDACTED]"))
+        assertTrue(output.contains("bearer_token=[REDACTED]"))
+        assertTrue(output.contains("oauth-token=[REDACTED]"))
+        assertTrue(output.contains("quality=720"))
+    }
 }

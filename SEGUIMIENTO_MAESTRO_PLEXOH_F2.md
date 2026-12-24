@@ -351,3 +351,13 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Pendiente además evaluar CORS y el alcance del token de `LanMediaServer` con foco en compatibilidad Cast/DLNA antes de cambiar su comportamiento.
 - No se validó APK Release ni se hicieron pruebas físicas. `main` permanece fuera del alcance; no hubo merge ni publicación.
 - Esta actualización documental crea una nueva ejecución de CI. No añadir más commits mientras esa ejecución esté queued/in_progress por `cancel-in-progress: true`.
+
+## 15. Auditoría de redacción de secretos — hallazgo y corrección (2026-12-24)
+
+- Revisión de `DiagnosticRedactor.kt` y `DiagnosticRedactorTest.kt` en `Remejoras-Cambios`: el redactor ya cubría `token`, `access_token`, `refresh_token`, firmas habituales HLS y credenciales URL, pero no reconocía los alias `auth_token`, `bearer_token` y `oauth_token` porque el guion bajo forma parte de una palabra para la expresión regular.
+- Corrección preparada: añadir esos tres patrones explícitos y una prueba de regresión que comprueba que se ocultan sus valores y se conserva el parámetro no sensible `quality=720`.
+- Esta modificación todavía requiere CI verde antes de considerarse validada.
+- Alcance de auditoría: se inspeccionaron los puntos centrales de persistencia/exportación de diagnósticos y llamadas seleccionadas que registran URLs. No se considera completa la auditoría de todos los llamadores de `DiagnosticLogger.record`; falta barrido sistemático del árbol completo y revisar valores que se muestran directamente en UI o se envían a servicios.
+- Pendientes: revisar la política de cabeceras de segmentos/claves HLS/DASH multi-origen; evaluación de CORS/token de `LanMediaServer` con pruebas de compatibilidad Cast/DLNA; auditoría de mensajes de error visibles y del cuerpo de errores de GitHub API; pruebas físicas/proveedores reales y APK Release.
+- No se modificó `main`, no hubo merge ni publicación.
+
