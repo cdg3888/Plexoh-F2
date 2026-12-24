@@ -159,7 +159,8 @@ class TurboHttpDownloaderTest {
     }
 
     @Test
-    fun rejectsMismatchedContentRangeWhenResumingSequentialDownload() = kotlinx.coroutines.runBlocking {
+    fun rejectsMismatchedContentRangeWhenResumingSequentialDownload() =
+        kotlinx.coroutines.runBlocking {
         val bytes = ByteArray(128) { it.toByte() }
         val server = okhttp3.mockwebserver.MockWebServer()
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
@@ -205,7 +206,8 @@ class TurboHttpDownloaderTest {
     }
 
     @Test
-    fun rejectsEmptyUnknownLengthResponseInsteadOfPromotingEmptyFile() = kotlinx.coroutines.runBlocking {
+    fun rejectsEmptyUnknownLengthResponseInsteadOfPromotingEmptyFile() =
+        kotlinx.coroutines.runBlocking {
         val server = okhttp3.mockwebserver.MockWebServer()
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(
