@@ -31,8 +31,23 @@ class DiagnosticRedactorTest {
     }
 
     @Test
+    fun redactsSignedUrlParametersAndPreservesNonSensitiveParameters() {
+        val input = "https://cdn.example/video.m3u8?sig=secret-a&X-Amz-Signature=secret-b&hdnea=secret-c&quality=720"
+        val output = DiagnosticRedactor.redact(input)
+
+        assertFalse(output.contains("secret-a"))
+        assertFalse(output.contains("secret-b"))
+        assertFalse(output.contains("secret-c"))
+        assertTrue(output.contains("sig=[REDACTED]"))
+        assertTrue(output.contains("X-Amz-Signature=[REDACTED]"))
+        assertTrue(output.contains("hdnea=[REDACTED]"))
+        assertTrue(output.contains("quality=720"))
+    }
+
+    @Test
     fun redactsCredentialsEmbeddedInUrlAuthority() {
         val output = DiagnosticRedactor.redact("https://user:pass@example.com/private")
+        assertEquals("https://[REDACTED]@example.com", output.substringBefore("/private") + "/private")
         assertEquals("https://[REDACTED]@example.com/private", output)
     }
 }

@@ -1039,12 +1039,13 @@ class ShortsViewModel @Inject constructor(
                             current.activeChannelUrl != state.activeChannelUrl ||
                             current.nextPageToken != token
                         ) return@update current
-                        val existingUrls = current.items.asSequence().map { it.sourceUrl }.toHashSet()
                         val pageItems = ShortsPaginationPolicy.uniqueByVideo(
                             visibleItemsForTab(page.items, current.selectedTab)
                         )
+                        // Deduplicate across page boundaries by canonical video identity, not literal URL.
+                        // Keep the existing item first so playback/selection state is preserved.
                         current.copy(
-                            items = current.items + pageItems.filter { it.sourceUrl !in existingUrls },
+                            items = ShortsPaginationPolicy.uniqueByVideo(current.items + pageItems),
                             nextPageToken = page.nextPageToken
                         )
                     }

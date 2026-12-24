@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (CI #373 validado; lote ONNX integrado, CI nuevo pendiente)  
-**HEAD verificado:** `f10573350f030611a36dde37e2fdbc8175595704` (CI #374 success; APK Release omitido)  
+**Corte documental:** 2026-12-24 (base auditada `92cd8654f8198c54c8e73b12dbb5e94719dd3630`; lote de correcciones localizado en curso)  
+**Último CI:** #375 (`51497205248`) terminó **failure** en análisis/cobertura al fallar descargas de artefactos de prueba (`MavenArtifactFetcher.java:129`, `java.io.IOException`). Debug y las tareas JVM/Robolectric independientes pasaron; no se considera validación verde.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -34,6 +34,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 - HEAD verificado: `f10573350f030611a36dde37e2fdbc8175595704`. El lote ONNX quedó integrado y CI #374 terminó **success**.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
+- Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
 - Run `51492979699` (#373), commit documental `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`: **success**. Lint/análisis estático, APK Debug, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51492979699.
 - Run `51490612235` (#372), commit `98fc892f3a837e5d65d4066529b874ec833dcd01`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51490612235.
 - Run `51488350164` (#371), commit anterior `6eafa41ddb65b6c592a9cfbd70d91372b8af689a`: **failure**. No representa el HEAD actual; #372 revalidó los tests y el código del HEAD.
@@ -100,7 +101,8 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Preservar el cursor de paginación cuando la petición upstream falla.
 - [x] Corregir import de `ShortsPaginationPolicy` en `ShortsViewModel.kt`.
 - [x] CI del HEAD actual confirmado en run #372.
-- [ ] Revisar deduplicación entre páginas consecutivas y proveedores, cursor tras fallos y fin real de paginación; no duplicar pruebas ya existentes.
+- [x] Corregir deduplicación entre páginas consecutivas por identidad canónica del vídeo, conservando el elemento existente primero; añadir regresión en `ShortsPaginationPolicyTest`. CI pendiente.
+- [ ] Revisar fin real de paginación y comportamiento ante cursor repetido.
 
 ### 3.7 Otros cambios registrados en commits anteriores
 - [x] Se añadió comparación exacta de versión normalizada para yt-dlp y pruebas.
@@ -116,6 +118,7 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [ ] Auditar credenciales y cabeceras en proxy de medios: no reenviar `Cookie`/`Authorization` a otro origen; revisar URLs firmadas y redirecciones.
 - [ ] Auditar servidor LAN: token, CORS, exposición en Wi-Fi, acceso desde otras aplicaciones, métodos HTTP, rutas y respuestas de error.
 - [ ] Auditar exportación/importación de respaldo: lectura acotada, versión y esquema, validación antes de escribir, comportamiento ante JSON corrupto y restauración parcial. Los headers guardados pueden contener credenciales: documentar el riesgo sin borrar silenciosamente datos que la función necesita.
+- [x] Ampliar `DiagnosticRedactor` para firmas comunes de CDN/AWS/Google (`sig`, `signature`, `X-Amz-*`, `X-Goog-*`, `hdnea`, `hdnts`, `auth_key`, `jwt`) y añadir regresión; CI pendiente.
 - [ ] Confirmar que tokens de GitHub, cookies, parámetros de URL, rutas privadas y datos personales no se exporten ni se escriban en logs.
 - [ ] Revisar intents/enlaces externos, FileProvider, permisos y entradas de archivos; comprobar el comportamiento de release y Android TV.
 - [x] Fijar y verificar SHA-256 de los modelos FAST y HIGH_QUALITY tanto al descargar como al reutilizar caché. Los valores se contrastaron con los metadatos Xet publicados por Hugging Face: https://huggingface.co/Politrees/UVR_resources/blob/main/models/MDXNet/UVR_MDXNET_9482.onnx y https://huggingface.co/seanghay/uvr_models/blob/main/UVR-MDX-NET-Inst_HQ_3.onnx. Pendiente CI del lote; la verificación de hash no sustituye la auditoría separada de licencia, origen y compatibilidad.
@@ -225,4 +228,4 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Siguiente tarea:** diseñar y auditar la migración segura del puente JavaScript de WebView: validar origen/frame, preservar reproducción síncrona y transferencias Blob acotadas, añadir pruebas y fallback. Después seguir con proxy/servidor LAN y recuperación de descargas. CI #374 validó el lote ONNX; APK Release y pruebas físicas siguen pendientes. con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. APK Release y pruebas físicas siguen pendientes. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.
+**Siguiente tarea P0:** completar la migración del puente JavaScript de WebView a mensajería con origen/frame verificable, respuestas asíncronas y Blob con confirmación por fragmentos. No reabrir las correcciones de Shorts o redacción de firmas ya incorporadas en el lote actual; validar en CI antes de marcarlas como verificadas. APK Release y pruebas físicas siguen pendientes.

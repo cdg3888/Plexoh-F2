@@ -60,6 +60,18 @@ class ShortsPaginationPolicyTest {
     }
 
     @Test
+    fun deduplicatesEquivalentUrlsAcrossPageBoundaryAndKeepsExistingOccurrence() {
+        val existing = short("abcdefghijk", "https://www.youtube.com/shorts/abcdefghijk")
+        val nextPageDuplicate = short("abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk")
+        val nextPageUnique = short("lmnopqrstuv", "https://www.youtube.com/shorts/lmnopqrstuv")
+
+        assertEquals(
+            listOf(existing, nextPageUnique),
+            ShortsPaginationPolicy.uniqueByVideo(listOf(existing, nextPageDuplicate, nextPageUnique))
+        )
+    }
+
+    @Test
     fun mergesPrimaryAndFallbackProvidersByVideoIdKeepingPrimaryOccurrence() {
         val primary = short("abcdefghijk", "https://www.youtube.com/watch?v=abcdefghijk")
         val duplicateFallback = short("abcdefghijk", "https://youtu.be/abcdefghijk?t=25")
