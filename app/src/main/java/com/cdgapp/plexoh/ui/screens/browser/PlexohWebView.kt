@@ -1875,7 +1875,7 @@ internal fun isSameWebViewSite(pageUrl: String?, targetUrl: String?): Boolean {
 private fun isIpLiteralWebHost(host: String): Boolean =
     host.contains(':') || IPV4_LITERAL_PATTERN.matches(host)
 
-private val IPV4_LITERAL_PATTERN = Regex("""(?:\\d{1,3}\\.){3}\\d{1,3}""")
+private val IPV4_LITERAL_PATTERN = Regex("""(?:\d{1,3}\.){3}\d{1,3}""")
 
 internal fun isTrustedWebViewBridgeCaller(
     pageUrl: String?,
