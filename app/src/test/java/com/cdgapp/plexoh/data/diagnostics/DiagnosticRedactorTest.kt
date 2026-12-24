@@ -66,7 +66,7 @@ class DiagnosticRedactorTest {
 
     @Test
     fun redactsEntireCookieHeaderWithoutLeakingLaterCookiePairs() {
-        val input = "Cookie: sid=secret-session; sessionid=secret-session-2; theme=dark\\nnext=visible"
+        val input = "Cookie: sid=secret-session; sessionid=secret-session-2; theme=dark\nnext=visible"
         val output = DiagnosticRedactor.redact(input)
 
         assertFalse(output.contains("secret-session"))

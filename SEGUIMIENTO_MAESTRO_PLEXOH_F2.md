@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `68d3671bd85ca9a1de1878a03d7e961d2f806c3e`)  
-**Último CI completado:** #402 (`51613296826`) **success** sobre `68d3671bd85ca9a1de1878a03d7e961d2f806c3e`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (reconciliado hasta CI #408; HEAD `0cac5aff393340985e723a9503d817bf03dd435e`)  
+**Último CI completado:** #408 (`51623342198`) **failure** sobre `0cac5aff393340985e723a9503d817bf03dd435e`: Debug success; JVM, Robolectric y análisis estático fallaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -370,3 +370,14 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Sigue pendiente el barrido sistemático de todos los llamadores de diagnóstico, la revisión HLS/DASH multi-origen y CORS/token de LAN/Cast/DLNA. No cerrar P0-02; Release y pruebas físicas siguen pendientes.
 - No se modificó `main`, no hubo merge ni publicación.
 
+
+
+## 17. Reconciliación CI #408 — prueba Cookie mal formada y siguiente corrección
+
+- CI #408 (`51623342198`) terminó en **failure**. Rama `Remejoras-Cambios`, HEAD evaluado `0cac5aff393340985e723a9503d817bf03dd435e`. URL: https://github.com/cdg3888/Plexoh-F2/actions/runs/51623342198.
+- La compilación APK Debug de prueba (arm64-v8a) pasó. Las pruebas unitarias JVM y Robolectric fallaron por la misma regresión: `DiagnosticRedactorTest.redactsEntireCookieHeaderWithoutLeakingLaterCookiePairs`, línea 75.
+- Causa identificada en el test: la entrada usa `\\n` (barra invertida literal + n) donde se requiere `\n` para representar un salto de línea real. Así, `next=visible` queda en la misma línea que la cabecera Cookie y la aserción falla. Corrección localizada: cambiar únicamente la entrada del test a un salto de línea real; conservar la redacción de la cabecera Cookie completa.
+- El trabajo de análisis estático también falló en la ejecución #408; el log de detekt presenta numerosas infracciones de complejidad/tamaño en archivos ajenos a este cambio. Separar y revisar el resultado exacto de detekt/ktlint después de corregir el test; no asumir que queda resuelto por corregirlo.
+- Los logs también muestran respuestas HTTP 429 de Maven Central durante la ejecución. Registrar como ruido de infraestructura observado, no como causa demostrada de los fallos de pruebas.
+- No crear nuevos commits mientras una ejecución asociada esté queued/in_progress. Tras la corrección, revisar todos los jobs y actualizar este archivo con evidencia. No afirmar validación hasta obtener CI verde.
+- P0-02 sigue abierta. Continúan pendientes la auditoría global de llamadas de diagnóstico, política de cabeceras HLS/DASH multi-origen, evaluación CORS/token de LAN/Cast/DLNA, validación con proveedores reales/dispositivo físico y APK Release. `main` no debe modificarse.
