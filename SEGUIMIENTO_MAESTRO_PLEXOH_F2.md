@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (reconciliado hasta CI #408; HEAD `0cac5aff393340985e723a9503d817bf03dd435e`)  
-**Último CI completado:** #408 (`51623342198`) **failure** sobre `0cac5aff393340985e723a9503d817bf03dd435e`: Debug success; JVM, Robolectric y análisis estático fallaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (reconciliado hasta CI #409; HEAD `4ad5b26970b99344a4ef7c9d26e4b0f57a415402`)  
+**Último CI completado:** #409 (`51626384950`) **success** sobre `4ad5b26970b99344a4ef7c9d26e4b0f57a415402`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -381,3 +381,14 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Los logs también muestran respuestas HTTP 429 de Maven Central durante la ejecución. Registrar como ruido de infraestructura observado, no como causa demostrada de los fallos de pruebas.
 - No crear nuevos commits mientras una ejecución asociada esté queued/in_progress. Tras la corrección, revisar todos los jobs y actualizar este archivo con evidencia. No afirmar validación hasta obtener CI verde.
 - P0-02 sigue abierta. Continúan pendientes la auditoría global de llamadas de diagnóstico, política de cabeceras HLS/DASH multi-origen, evaluación CORS/token de LAN/Cast/DLNA, validación con proveedores reales/dispositivo físico y APK Release. `main` no debe modificarse.
+
+
+## 18. Reconciliación CI #409 — regresión de Cookie corregida
+
+- CI #409 (`51626384950`) terminó en **success** sobre `4ad5b26970b99344a4ef7c9d26e4b0f57a415402` en `Remejoras-Cambios`: [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/51626384950).
+- Trabajos revisados: Pruebas Unitarias JVM **success**, Pruebas Robolectric **success**, Lint y Análisis Estático **success**, Compilar APK Debug **success**. Compilar APK Release quedó **skipped**; no está validada.
+- La corrección de `DiagnosticRedactorTest.redactsEntireCookieHeaderWithoutLeakingLaterCookiePairs` quedó validada en CI: ahora la entrada contiene un salto de línea real, permitiendo verificar que la cabecera Cookie se oculta completa sin ocultar la siguiente línea.
+- Se conserva el cambio de seguridad de `DiagnosticRedactor.kt` para redactar todos los pares de la cabecera Cookie, y el cambio en `GitHubIssueReporter.kt` para no propagar el cuerpo de error HTTP de GitHub.
+- CI #408 se conserva como antecedente fallido; no se borra del historial. La prueba corregida y los controles estáticos pasan en #409.
+- Próximo trabajo, sin repetir estas pruebas: barrido sistemático de `DiagnosticLogger.record` y logs directos; luego política de cabeceras HLS/DASH entre orígenes y evaluación CORS/token de `LanMediaServer` sin romper Cast/DLNA. P0-02 sigue abierta. Validación física, proveedores reales y APK Release siguen pendientes.
+- `main` no fue modificado, no hubo merge ni publicación.
