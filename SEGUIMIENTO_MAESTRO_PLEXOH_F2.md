@@ -255,3 +255,12 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - CI #388 (`51522260712`) sobre el commit anterior terminó **success**: JVM, Robolectric, Debug y Lint/Análisis Estático pasaron; Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51522260712. Esta prueba queda validada en CI; no demuestra reproducción física ni completa toda la auditoría P0-02.
 - P0-02 sigue pendiente para revisar cancelación, URLs firmadas, credenciales/cabeceras, redirecciones y comportamiento de error; evitar repetir la prueba Range recién validada sin una regresión concreta.
 - Siguiente paso: continuar la revisión del ciclo de vida/cancelación del proxy y cubrir únicamente los casos sin pruebas existentes. Mantener la regla de no apilar commits mientras haya una CI activa.
+
+
+## 12. Cancelación del proxy multimedia — regresión pendiente de CI (2026-12-24)
+
+- Se detectó un hueco de ciclo de vida: cerrar el socket del cliente y ejecutar `shutdownNow()` no garantizaba cancelar explícitamente una llamada OkHttp bloqueada leyendo el origen.
+- Cambio preparado en `app/src/main/java/com/cdgapp/plexoh/data/playback/LocalStreamHeaderProxy.kt`: registrar llamadas ascendentes activas, cancelarlas en `close()` y retirar la llamada al terminar el procesamiento de la respuesta o si falla la ejecución. Las llamadas intermedias de redirección se retiran al cerrar su respuesta.
+- Nueva prueba `closingProxyCancelsAnActiveUpstreamRead` en `app/src/test/java/com/cdgapp/plexoh/data/cast/CastAndProxyTest.kt`: simula una respuesta ascendente lenta y comprueba que la lectura termina al cerrar el proxy.
+- Commit base: `c45e332918f7eda9d8931448e22779c5467783c3`; CI #389 (`51551348990`) pasó en ese commit base. La modificación aún no está validada por CI; registrar el resultado real antes de cerrar la tarea.
+- Sin compilaciones locales, sin cambios en `main`, sin merge ni publicación. La validación física continúa pendiente.

@@ -8,6 +8,8 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -309,6 +311,44 @@ class CastAndProxyTest {
             assertEquals("bytes=2-5", upstream.takeRequest().getHeader("Range"))
         } finally {
             proxy.close()
+            upstream.shutdown()
+        }
+    }
+
+    @Test
+    fun closingProxyCancelsAnActiveUpstreamRead() {
+        val upstream = MockWebServer()
+        upstream.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "video/mp4")
+                .setBody("x".repeat(1024 * 1024))
+                .throttleBody(1, 1, TimeUnit.SECONDS)
+        )
+        upstream.start()
+        val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
+        val client = OkHttpClient()
+        val executor = Executors.newSingleThreadExecutor()
+
+        try {
+            val proxiedUrl = proxy.registerUrl(upstream.url("/slow.mp4").toString())
+            val result = executor.submit<String> {
+                client.newCall(Request.Builder().url(proxiedUrl).get().build()).execute().use { response ->
+                    response.body?.bytes()?.toString(Charsets.ISO_8859_1).orEmpty()
+                }
+            }
+            upstream.takeRequest(3, TimeUnit.SECONDS)
+                ?: throw AssertionError("Proxy did not connect to upstream")
+
+            proxy.close()
+            try {
+                result.get(3, TimeUnit.SECONDS)
+            } catch (_: java.util.concurrent.ExecutionException) {
+                // Closing the proxy may surface as an expected socket/stream failure.
+            }
+            assertTrue("The in-flight read should finish after proxy close", result.isDone)
+        } finally {
+            proxy.close()
+            executor.shutdownNow()
             upstream.shutdown()
         }
     }

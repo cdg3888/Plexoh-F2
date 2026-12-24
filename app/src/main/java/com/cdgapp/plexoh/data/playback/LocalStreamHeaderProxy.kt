@@ -21,6 +21,7 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -63,6 +64,8 @@ class LocalStreamHeaderProxy(
     }
     private val executor = ThreadPoolExecutor(6, 6, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(24))
     private val activeSockets = ConcurrentHashMap.newKeySet<Socket>()
+    private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+    private val callsByResponse = ConcurrentHashMap<Response, Call>()
     private val perUrlHeaders: MutableMap<String, Map<String, String>> = Collections.synchronizedMap(
         object : LinkedHashMap<String, Map<String, String>>(64, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?): Boolean =
@@ -222,7 +225,9 @@ class LocalStreamHeaderProxy(
                     reqBuilder.header("Range", rangeVal)
                 }
 
-                executeWithSafeRedirects(reqBuilder.build()).use { upstream ->
+                val upstreamResult = executeWithSafeRedirects(reqBuilder.build())
+                try {
+                    upstreamResult.first.use { upstream ->
                     val out = BufferedOutputStream(clientSock.getOutputStream())
                     val upstreamContentType = upstream.header("Content-Type").orEmpty()
                     val cleanUrlPath = targetUrl.substringBefore('?').substringBefore('#').lowercase()
@@ -290,6 +295,11 @@ class LocalStreamHeaderProxy(
                         out.flush()
                     }
                 }
+                    }
+                } finally {
+                    activeCalls.remove(upstreamResult.second)
+                    callsByResponse.remove(upstreamResult.first)
+                }
             }
         }
     }
@@ -298,22 +308,32 @@ class LocalStreamHeaderProxy(
      * Follow redirects manually so credentials are re-evaluated at every hop.
      * OkHttp's automatic redirect handling can retain custom Cookie headers.
      */
-    private fun executeWithSafeRedirects(initialRequest: Request): Response {
+    private fun executeWithSafeRedirects(initialRequest: Request): Pair<Response, Call> {
         var request = initialRequest
         for (redirectCount in 0..MAX_REDIRECTS) {
-            val response = client.newCall(request).execute()
+            val call = client.newCall(request)
+            activeCalls.add(call)
+            val response = try {
+                call.execute()
+            } catch (error: IOException) {
+                activeCalls.remove(call)
+                throw error
+            }
             val location = response.header("Location")
             if (response.code !in REDIRECT_CODES || location.isNullOrBlank() || redirectCount == MAX_REDIRECTS) {
-                return response
+                callsByResponse[response] = call
+                return response to call
             }
 
             val nextUrl = response.request.url.resolve(location)
             if (nextUrl == null || (nextUrl.scheme != "http" && nextUrl.scheme != "https")) {
-                return response
+                callsByResponse[response] = call
+                return response to call
             }
             // Never downgrade a secure stream to plain HTTP through a redirect.
             if (response.request.url.isHttps && !nextUrl.isHttps) {
-                return response
+                callsByResponse[response] = call
+                return response to call
             }
 
             val nextBuilder = request.newBuilder().url(nextUrl)
@@ -327,6 +347,7 @@ class LocalStreamHeaderProxy(
                 nextBuilder.removeHeader("Proxy-Authorization")
             }
             response.close()
+            activeCalls.remove(call)
             request = nextBuilder.build()
         }
         throw IOException("Too many redirects")
@@ -471,6 +492,9 @@ class LocalStreamHeaderProxy(
         running.set(false)
         runCatching { serverSocket.close() }
         activeSockets.toList().forEach { runCatching { it.close() } }
+        activeCalls.toList().forEach { runCatching { it.cancel() } }
+        activeCalls.clear()
+        callsByResponse.clear()
         runCatching { executor.shutdownNow() }
     }
 
