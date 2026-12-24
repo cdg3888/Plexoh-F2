@@ -101,6 +101,11 @@ class LocalStreamHeaderProxy(
         require(targetUrl.startsWith("http://", true) || targetUrl.startsWith("https://", true)) {
             "El proxy solo admite streams HTTP(S)"
         }
+        val parsedTarget = runCatching { URI(targetUrl) }.getOrNull()
+            ?: error("La URL del stream no es válida")
+        require(parsedTarget.rawUserInfo == null) {
+            "La URL del stream no puede incluir credenciales incrustadas"
+        }
         val targetOrigin = originOf(targetUrl)
             ?: error("La URL del stream no tiene un origen HTTP válido")
         synchronized(this) {
