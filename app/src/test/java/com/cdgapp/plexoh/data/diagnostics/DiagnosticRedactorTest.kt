@@ -97,4 +97,19 @@ class DiagnosticRedactorTest {
         assertTrue(output.contains("id=123"))
     }
 
+
+    @Test
+    fun redactsSignedCredentialsFromCastErrorMessages() {
+        val input = "HTTP 403 for https://cdn.example/video.m3u8?X-Amz-Signature=private-signature&hdnea=private-hdnea&quality=720 Cookie: session=private-cookie"
+        val output = DiagnosticRedactor.redact(input)
+
+        assertFalse(output.contains("private-signature"))
+        assertFalse(output.contains("private-hdnea"))
+        assertFalse(output.contains("private-cookie"))
+        assertTrue(output.contains("X-Amz-Signature=[REDACTED]"))
+        assertTrue(output.contains("hdnea=[REDACTED]"))
+        assertTrue(output.contains("quality=720"))
+        assertTrue(output.contains("Cookie: [REDACTED]"))
+    }
+
 }

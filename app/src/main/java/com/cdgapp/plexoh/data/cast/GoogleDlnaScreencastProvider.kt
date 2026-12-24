@@ -248,7 +248,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                 )
             } else if (castError != null && devices.isEmpty() && _discoveredCastDevices.value.isEmpty()) {
                 _castState.value = ScreencastState.Error(
-                    castError?.message ?: "No fue posible buscar dispositivos de transmisión"
+                    DiagnosticRedactor.redact(castError?.message ?: "No fue posible buscar dispositivos de transmisión")
                 )
                 return@withContext Result.failure(
                     castError ?: IllegalStateException("Cast framework no disponible")
@@ -260,7 +260,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            val message = error.message ?: "No fue posible buscar dispositivos de transmisión"
+            val message = DiagnosticRedactor.redact(error.message ?: "No fue posible buscar dispositivos de transmisión")
             _castState.value = ScreencastState.Error(message)
             Result.failure(error)
         }
@@ -320,7 +320,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                 castLocalServer = null
                 castHeaderProxy?.close()
                 castHeaderProxy = null
-                _castState.value = ScreencastState.Error(error.message ?: "No se pudo preparar el stream para Chromecast")
+                _castState.value = ScreencastState.Error(DiagnosticRedactor.redact(error.message ?: "No se pudo preparar el stream para Chromecast"))
                 Result.failure(error)
             }
         }
@@ -400,7 +400,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             castHeaderProxy = null
             pendingCast = null
             _castState.value = ScreencastState.Error(
-                error.message ?: "No se pudo conectar al dispositivo Chromecast"
+                DiagnosticRedactor.redact(error.message ?: "No se pudo conectar al dispositivo Chromecast")
             )
             Result.failure(error)
         }
@@ -517,7 +517,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             dlnaHeaderProxy?.close()
             dlnaHeaderProxy = null
             activeDlnaDevice = null
-            _castState.value = ScreencastState.Error(error.message ?: "No se pudo transmitir por DLNA")
+            _castState.value = ScreencastState.Error(DiagnosticRedactor.redact(error.message ?: "No se pudo transmitir por DLNA"))
             Result.failure(error)
         }
     }
@@ -652,8 +652,9 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             ).setResultCallback { result ->
                 if (!result.status.isSuccess) {
                     val code = result.status.statusCode
-                    val detail = result.status.statusMessage?.takeIf { it.isNotBlank() }
-                        ?: "código $code"
+                    val detail = DiagnosticRedactor.redact(
+                        result.status.statusMessage?.takeIf { it.isNotBlank() } ?: "código $code"
+                    )
                     DiagnosticLogger.record(
                         "Chromecast",
                         "Chromecast rechazó la reproducción: $detail",
@@ -668,7 +669,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             Result.success(Unit)
         } catch (error: Exception) {
             DiagnosticLogger.record("Chromecast", "Excepción al cargar stream en Chromecast", error)
-            _castState.value = ScreencastState.Error(error.message ?: "Chromecast rechazó el stream")
+            _castState.value = ScreencastState.Error(DiagnosticRedactor.redact(error.message ?: "Chromecast rechazó el stream"))
             Result.failure(error)
         }
     }

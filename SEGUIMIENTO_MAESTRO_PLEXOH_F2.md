@@ -17,6 +17,14 @@
 > - No exponer tokens, cookies, cabeceras privadas, URLs firmadas ni rutas sensibles en logs o informes.
 > - Mantener NewPipeExtractor, yt-dlp, FFmpeg, Media3, LibVLC, Sniffer, Shield, Cast/DLNA y sus contratos existentes salvo correcciones justificadas y con regresiones cubiertas.
 
+
+## Estado reconciliado — 2026-12-24, HEAD `1d8465adb449eb6c7ee06e41baa6cdf8135bc77b`
+
+- CI #418, run `51664082657`: **success** para `1d8465adb449eb6c7ee06e41baa6cdf8135bc77b`; Debug, pruebas JVM, Robolectric y Lint/Análisis Estático según el workflow. Release omitido; no equivale a validación Release ni física. https://github.com/cdg3888/Plexoh-F2/actions/runs/51664082657
+- Correcciones recientes de cancelación: commits `447b70c`, `00a4b22d` y `1d8465ad`; los runs #416, #417 y #418 terminaron success.
+- Auditoría nueva: los errores visibles de Cast/DLNA podían exponer mensajes de excepción sin aplicar el redactor, a diferencia de los registros persistidos. Se aplica el redactor también a mensajes visibles y al detalle de rechazo de Cast; se añade prueba de regresión para URL firmada y cookie.
+- Este lote nuevo queda **pendiente de CI** hasta que la ejecución asociada a su commit termine y se inspeccionen los jobs. `main` no se modifica; sin build local ni Release.
+
 ## Estado reconciliado de HEAD — 2026-12-24 (prioridad sobre notas históricas)
 
 - Rama: `Remejoras-Cambios`; HEAD anterior a este commit: `f54624de6f4b67fdde93c02df5c1d2ee13f0a886`.
