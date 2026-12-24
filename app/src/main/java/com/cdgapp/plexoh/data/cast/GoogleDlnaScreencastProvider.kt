@@ -5,6 +5,7 @@ import androidx.annotation.MainThread
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
+import com.cdgapp.plexoh.data.diagnostics.DiagnosticRedactor
 import com.cdgapp.plexoh.data.playback.LocalStreamHeaderProxy
 import com.cdgapp.plexoh.data.playback.MediaMimeResolver
 import com.cdgapp.plexoh.domain.contracts.ScreencastProvider

@@ -1,5 +1,12 @@
 # Plexoh-F2 — Seguimiento maestro único
 
+## Estado reconciliado más reciente — 2026-12-24, HEAD `f1acfd3cb9cc637302c964cf8cf8d8951a61eb04`
+
+- CI #419, run `51665926400`: **failure**. La causa raíz identificada en los logs es `Unresolved reference 'DiagnosticRedactor'` en `GoogleDlnaScreencastProvider.kt` (líneas 251, 263, 323, 403, 520, 655 y 672), en las variantes Mobile y TV. El archivo usaba el objeto pero faltaba su import. Debug, JVM, Robolectric y Lint fallaron por este error de compilación; Release fue omitido.
+- Corrección preparada para el siguiente commit: añadir `import com.cdgapp.plexoh.data.diagnostics.DiagnosticRedactor`. Queda pendiente de nueva CI.
+- Ejecución #418 (run `51664082657`) sigue siendo verde para su SHA previo `1d8465adb449eb6c7ee06e41baa6cdf8135bc77b`; no valida el cambio de redacción.
+- `main` permanece intacta. No build local, merge ni Release. Validación física pendiente.
+
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
 **Corte documental:** 2026-12-24 (reconciliado hasta CI #413; HEAD `9f3884d0a607300747715a35a578400c08296428` antes de este registro)  
