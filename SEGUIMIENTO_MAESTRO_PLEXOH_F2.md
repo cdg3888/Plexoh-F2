@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (lote ONNX con SHA-256; CI pendiente)  
-**HEAD base de este lote:** `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`  
+**Corte documental:** 2026-12-24 (CI #373 validado; lote ONNX integrado, CI nuevo pendiente)  
+**HEAD del lote ONNX:** `befb812bc2e6b86608b149bafdb1d618f519fe4c` (CI nuevo pendiente)  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,9 +31,9 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD base del lote ONNX: `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`; confirmar la rama y CI antes de integrar.
+- HEAD del lote ONNX: `befb812bc2e6b86608b149bafdb1d618f519fe4c`; integrado en `Remejoras-Cambios`, CI nuevo pendiente.
 - `main` permanece fuera del alcance de estos cambios.
-- Run `51492979699` (#373), commit documental `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`: en curso al preparar el lote; no se considera validado.
+- Run `51492979699` (#373), commit documental `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`: **success**. Lint/análisis estático, APK Debug, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51492979699.
 - Run `51490612235` (#372), commit `98fc892f3a837e5d65d4066529b874ec833dcd01`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51490612235.
 - Run `51488350164` (#371), commit anterior `6eafa41ddb65b6c592a9cfbd70d91372b8af689a`: **failure**. No representa el HEAD actual; #372 revalidó los tests y el código del HEAD.
 - Run `51479052371` (#368), commit `7810632e9691ab27c68d8851629915c5fc59cb4f`, también terminó **success** y valida los cambios de código contenidos en ese commit; #369 es documental.
@@ -224,4 +224,4 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Siguiente tarea:** validar por CI la integridad ONNX; después continuar el diseño de migración del puente WebView con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. APK Release y pruebas físicas siguen pendientes. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.
+**Siguiente tarea:** validar por CI la integridad ONNX del HEAD actual; después continuar el diseño de migración del puente WebView con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. APK Release y pruebas físicas siguen pendientes. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.
