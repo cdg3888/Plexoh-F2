@@ -2,7 +2,7 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `629ad452e0b8ee6cfc74098d212c1921f4677e0a`)  
+**Corte documental:** 2026-12-24 (rama revisada hasta `cd2ea6db1287f87bf07df3cd2cacd69aac533182`)  
 **Último CI completado:** #388 (`51522260712`) **success** sobre `629ad452e0b8ee6cfc74098d212c1921f4677e0a`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
@@ -31,7 +31,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado: `629ad452e0b8ee6cfc74098d212c1921f4677e0a`. CI #384 validó las correcciones de código; CI #385–#387 validaron reconciliaciones documentales; CI #388 validó la nueva prueba de reenvío Range del proxy. #384 y #388 tuvieron **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; Release fue omitido.
+- HEAD verificado: `cd2ea6db1287f87bf07df3cd2cacd69aac533182`. CI #393 validó la corrección de sintaxis del bloque de respuesta del proxy y pasó en Debug, JVM, Robolectric y Lint/Análisis Estático; Release fue omitido. CI #390 y #392 fallaron por sintaxis Kotlin; #391 fue cancelada automáticamente al entrar otro commit.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
@@ -272,3 +272,14 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Corrección aplicada en commit `fefc7be4c089e046b05bed849602e1182ab6bfc1` (`fix: correct proxy cancellation block syntax`): se retiró una llave de cierre extra antes del `finally` del bloque que gestiona la respuesta upstream. No se ha validado todavía por CI.
 - El commit de corrección no aparece aún asociado a una nueva ejecución de Actions; no declarar la regresión resuelta hasta que una ejecución valide compilación, tests y lint.
 - **Estado actual:** cancelación de llamadas upstream implementada pero pendiente de validación automatizada. No avanzar a otra modificación funcional hasta verificar esta corrección. `main` permanece sin cambios; no se hizo build local, merge ni release.
+
+
+## 13. Estado actual — CI #393 valida corrección de sintaxis del proxy (2026-12-24)
+
+- HEAD de `Remejoras-Cambios`: `cd2ea6db1287f87bf07df3cd2cacd69aac533182` (`fix: restore response use block closure`).
+- CI #393 (`51593503770`) terminó **success**: `Compilar APK Debug`, `Pruebas Unitarias (JVM)`, `Pruebas Robolectric` y `Lint y Analisis Estatico` pasaron. `Compilar APK Release` fue omitido por la condición del workflow. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51593503770.
+- CI #392 (`51587326656`) falló por el bloque de respuesta sin cierre correcto; la ejecución #391 (`51587288704`) quedó cancelada automáticamente al avanzar la rama. La corrección final de llaves está validada por #393.
+- La cancelación explícita de llamadas upstream al cerrar el proxy y el test `closingProxyCancelsAnActiveUpstreamRead` quedaron incluidos en el commit validado por #393. Esto valida compilación y tests automatizados en CI; no demuestra por sí solo el comportamiento en red/dispositivo físico ni cierra toda P0-02.
+- P0-02 sigue pendiente para auditar credenciales/cabeceras cross-origin, URLs firmadas, redirecciones, Range/seek y cancelación; evitar repetir pruebas ya cubiertas salvo regresión concreta.
+- No se detectaron ejecuciones más recientes activas en la consulta de Actions antes de actualizar este archivo. Esta actualización documental puede iniciar una nueva CI; no añadir otro commit hasta que finalice.
+- `main` permanece fuera del alcance y sin cambios; no se hicieron builds locales, merge ni Release.
