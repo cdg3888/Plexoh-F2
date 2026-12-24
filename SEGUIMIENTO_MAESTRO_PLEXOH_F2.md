@@ -264,3 +264,11 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Nueva prueba `closingProxyCancelsAnActiveUpstreamRead` en `app/src/test/java/com/cdgapp/plexoh/data/cast/CastAndProxyTest.kt`: simula una respuesta ascendente lenta y comprueba que la lectura termina al cerrar el proxy.
 - Commit base: `c45e332918f7eda9d8931448e22779c5467783c3`; CI #389 (`51551348990`) pasó en ese commit base. La modificación aún no está validada por CI; registrar el resultado real antes de cerrar la tarea.
 - Sin compilaciones locales, sin cambios en `main`, sin merge ni publicación. La validación física continúa pendiente.
+
+
+### Actualización de estado — CI #390 fallida y corrección de sintaxis (2026-12-24)
+- La ejecución CI #390 (`51568787571`) sobre `6ffd2d78f0bf5a1defa0ec4ed4f81f6ad37eee6d` terminó **failure**: [ver ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/51568787571).
+- Causa confirmada en los cuatro jobs: error de sintaxis Kotlin en `LocalStreamHeaderProxy.kt` (línea 298: `Expecting 'catch' or 'finally'`; errores derivados en líneas 501 y 600). Los jobs de compilación, Robolectric, Lint y pruebas JVM fallaron antes de completar sus tareas por este error común; Release quedó omitido.
+- Corrección aplicada en commit `fefc7be4c089e046b05bed849602e1182ab6bfc1` (`fix: correct proxy cancellation block syntax`): se retiró una llave de cierre extra antes del `finally` del bloque que gestiona la respuesta upstream. No se ha validado todavía por CI.
+- El commit de corrección no aparece aún asociado a una nueva ejecución de Actions; no declarar la regresión resuelta hasta que una ejecución valide compilación, tests y lint.
+- **Estado actual:** cancelación de llamadas upstream implementada pero pendiente de validación automatizada. No avanzar a otra modificación funcional hasta verificar esta corrección. `main` permanece sin cambios; no se hizo build local, merge ni release.
