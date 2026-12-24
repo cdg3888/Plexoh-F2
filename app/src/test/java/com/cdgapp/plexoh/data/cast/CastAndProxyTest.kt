@@ -593,4 +593,45 @@ class CastAndProxyTest {
         }
     }
 
+    @Test
+    fun localProxyPreservesSignedQueryParametersWhenRewritingHlsReferences() {
+        val upstream = MockWebServer()
+        val relativeReference =
+            "../segments/part.ts?Policy=abc%2Fdef%3D&Expires=1790000000&Signature=a%2Bb%2Fc"
+        val absoluteReference =
+            "https://cdn.example/video/seg2.ts?token=xy%2Fz%3D&expires=1790000000&sig=p%2Bq%2Fr"
+        upstream.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "application/vnd.apple.mpegurl")
+                .setBody("#EXTM3U\\n$relativeReference\\n$absoluteReference\\n")
+        )
+        upstream.start()
+        val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
+        try {
+            val playlistUrl = upstream.url("/hls/master.m3u8").toString()
+            val proxiedPlaylist = proxy.registerUrl(playlistUrl)
+            OkHttpClient().newCall(Request.Builder().url(proxiedPlaylist).get().build()).execute().use { response ->
+                assertEquals(200, response.code)
+                val rewrittenReferences = response.body?.string().orEmpty()
+                    .lineSequence()
+                    .filter { it.contains("/proxy?u=") }
+                    .toList()
+                assertEquals("Both signed references should be proxied", 2, rewrittenReferences.size)
+
+                val decodedTargets = rewrittenReferences.map {
+                    java.net.URLDecoder.decode(it.substringAfter("?u="), "UTF-8")
+                }
+                val expectedRelative = java.net.URI(playlistUrl).resolve(relativeReference).toString()
+                assertEquals(expectedRelative, decodedTargets[0])
+                assertEquals(absoluteReference, decodedTargets[1])
+                assertTrue(decodedTargets[0].contains("Policy=abc%2Fdef%3D"))
+                assertTrue(decodedTargets[0].contains("Signature=a%2Bb%2Fc"))
+                assertTrue(decodedTargets[1].contains("sig=p%2Bq%2Fr"))
+            }
+        } finally {
+            proxy.close()
+            upstream.shutdown()
+        }
+    }
+
 }
