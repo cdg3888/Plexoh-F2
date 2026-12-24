@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (actualizado tras CI #372)  
-**HEAD verificado para este corte:** `98fc892f3a837e5d65d4066529b874ec833dcd01`  
+**Corte documental:** 2026-12-24 (lote ONNX con SHA-256; CI pendiente)  
+**HEAD base de este lote:** `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,8 +31,9 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado al actualizar este seguimiento: `98fc892f3a837e5d65d4066529b874ec833dcd01`.
+- HEAD base del lote ONNX: `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`; confirmar la rama y CI antes de integrar.
 - `main` permanece fuera del alcance de estos cambios.
+- Run `51492979699` (#373), commit documental `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`: en curso al preparar el lote; no se considera validado.
 - Run `51490612235` (#372), commit `98fc892f3a837e5d65d4066529b874ec833dcd01`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51490612235.
 - Run `51488350164` (#371), commit anterior `6eafa41ddb65b6c592a9cfbd70d91372b8af689a`: **failure**. No representa el HEAD actual; #372 revalidó los tests y el código del HEAD.
 - Run `51479052371` (#368), commit `7810632e9691ab27c68d8851629915c5fc59cb4f`, también terminó **success** y valida los cambios de código contenidos en ese commit; #369 es documental.
@@ -78,7 +79,7 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Manejar solicitudes Range y respuestas 416 para rangos inválidos en el servidor LAN.
 - [x] CI #372 valida los cambios recientes de rangos LAN y el encuadre HTTP de la prueba.
 - [ ] Auditar CORS, token de transmisión, acceso desde otras aplicaciones/red local, redirecciones, credenciales, Range/seek y cancelación.
-- [x] Añadida prueba de regresión para servidor LAN: Range válido (206), Range fuera de tamaño (416), ruta/token desconocido (404) y HEAD sin cuerpo; queda pendiente la ejecución de CI del commit que incorpora la prueba.
+- [x] Prueba de regresión LAN: Range válido (206), rangos inválidos (416), ruta/token desconocido (404) y HEAD sin cuerpo; validada en CI #372.
 - [ ] Probar HLS/DASH real con segmentos, playlists anidadas, claves, redirecciones y cabeceras requeridas.
 
 ### 3.4 FFmpeg y recorte
@@ -116,7 +117,7 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [ ] Auditar exportación/importación de respaldo: lectura acotada, versión y esquema, validación antes de escribir, comportamiento ante JSON corrupto y restauración parcial. Los headers guardados pueden contener credenciales: documentar el riesgo sin borrar silenciosamente datos que la función necesita.
 - [ ] Confirmar que tokens de GitHub, cookies, parámetros de URL, rutas privadas y datos personales no se exporten ni se escriban en logs.
 - [ ] Revisar intents/enlaces externos, FileProvider, permisos y entradas de archivos; comprobar el comportamiento de release y Android TV.
-- [ ] Verificar integridad, origen, licencia y compatibilidad de modelos ONNX descargables antes de usarlos.
+- [x] Fijar y verificar SHA-256 de los modelos FAST y HIGH_QUALITY tanto al descargar como al reutilizar caché. Los valores se contrastaron con los metadatos Xet publicados por Hugging Face: https://huggingface.co/Politrees/UVR_resources/blob/main/models/MDXNet/UVR_MDXNET_9482.onnx y https://huggingface.co/seanghay/uvr_models/blob/main/UVR-MDX-NET-Inst_HQ_3.onnx. Pendiente CI del lote; la verificación de hash no sustituye la auditoría separada de licencia, origen y compatibilidad.
 
 ### P1 — Fiabilidad, pérdida de datos y trabajos de fondo
 - [ ] Revisar el ciclo de vida de Karaoke Studio: trabajos duplicados, recuperación al volver a la pantalla, estados de WorkManager, errores terminales/retry y cancelación profunda de ONNX/FFmpeg.
@@ -223,4 +224,4 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Siguiente tarea:** continuar el diseño de migración del puente WebView con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. CI #372 del HEAD `98fc892` terminó correctamente; APK Release y pruebas físicas siguen pendientes. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.
+**Siguiente tarea:** validar por CI la integridad ONNX; después continuar el diseño de migración del puente WebView con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. APK Release y pruebas físicas siguen pendientes. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.

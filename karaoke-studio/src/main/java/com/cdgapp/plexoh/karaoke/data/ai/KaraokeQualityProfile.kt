@@ -10,6 +10,7 @@ import android.content.Context
 enum class KaraokeQualityProfile(
     val modelFileName: String,
     val modelUrls: List<String>,
+    val expectedSha256: String,
     val nFft: Int,
     val dimF: Int,
     val dimT: Int,
@@ -23,6 +24,7 @@ enum class KaraokeQualityProfile(
             "https://huggingface.co/seanghay/uvr_models/resolve/main/UVR_MDXNET_9482.onnx?download=true",
             "https://huggingface.co/k2-fsa/sherpa-onnx-models/resolve/main/source-separation-models/UVR_MDXNET_9482.onnx?download=true"
         ),
+        expectedSha256 = "f4f365207c56deb115bceedff3ad8fe98a751c745f9e370cecec6226b8b47184",
         nFft = 4096,
         dimF = 2048,
         dimT = 256,
@@ -36,6 +38,7 @@ enum class KaraokeQualityProfile(
             "https://huggingface.co/Blane187/all_public_uvr_models/resolve/main/UVR-MDX-NET-Inst_HQ_3.onnx?download=true",
             "https://huggingface.co/k2-fsa/sherpa-onnx-models/resolve/main/source-separation-models/UVR-MDX-NET-Inst_HQ_3.onnx?download=true"
         ),
+        expectedSha256 = "317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc",
         nFft = 6144,
         dimF = 3072,
         dimT = 256,

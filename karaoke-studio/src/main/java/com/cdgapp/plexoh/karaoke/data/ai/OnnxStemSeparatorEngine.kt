@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +26,25 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** Streams a file through SHA-256 without loading the model into memory. */
+internal fun sha256Hex(file: File, shouldStop: () -> Boolean = { false }): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            if (Thread.currentThread().isInterrupted || shouldStop()) {
+                throw CancellationException("Verificación SHA-256 cancelada")
+            }
+            val read = input.read(buffer)
+            if (read < 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString(separator = "") { byte ->
+        (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+    }
+}
 
 @Singleton
 class OnnxStemSeparatorEngine @Inject constructor(
@@ -63,8 +83,18 @@ class OnnxStemSeparatorEngine @Inject constructor(
             val modelsDir = File(context.filesDir, "onnx_models").apply { mkdirs() }
             val modelFile = File(modelsDir, profile.modelFileName)
             if (modelFile.exists() && modelFile.length() > MIN_VALID_MODEL_BYTES) {
-                Log.i(TAG, "Modelo ONNX listo en caché (${modelFile.length()} bytes)")
-                return@withLock modelFile
+                val cachedSha256 = try {
+                    sha256Hex(modelFile, shouldStop)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    ""
+                }
+                if (cachedSha256.equals(profile.expectedSha256, ignoreCase = true)) {
+                    Log.i(TAG, "Modelo ONNX listo en caché y SHA-256 verificado (${modelFile.length()} bytes)")
+                    return@withLock modelFile
+                }
+                Log.w(TAG, "El modelo ONNX en caché no coincide con el SHA-256 esperado; se descargará nuevamente")
             }
             if (modelFile.exists()) {
                 Log.w(TAG, "Eliminando modelo ONNX incompleto (${modelFile.length()} bytes)")
@@ -91,7 +121,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     }
                 }
                 val resOrError = try {
-                    downloadModelFromCall(call, tempFile, modelFile, shouldStop, onProgress)
+                    downloadModelFromCall(call, tempFile, modelFile, profile.expectedSha256, shouldStop, onProgress)
                 } finally {
                     cancelHandle?.dispose()
                 }
@@ -117,6 +147,7 @@ class OnnxStemSeparatorEngine @Inject constructor(
         call: Call,
         tempFile: File,
         modelFile: File,
+        expectedSha256: String,
         shouldStop: () -> Boolean,
         onProgress: (Int, String) -> Unit
     ): String {
@@ -159,6 +190,11 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     }
                     val sizeMatches = contentLength <= 0L || downloadedBytes == contentLength
                     if (sizeMatches && tempFile.exists() && tempFile.length() > MIN_VALID_MODEL_BYTES) {
+                        val actualSha256 = sha256Hex(tempFile, shouldStop)
+                        if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                            tempFile.delete()
+                            return "sha256 mismatch"
+                        }
                         if (tempFile.renameTo(modelFile)) {
                             "OK"
                         } else {
