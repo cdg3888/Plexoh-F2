@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `adec017570ce8390e02aab1e3d588f3876aa0337`)  
-**Último CI completado:** #388 (`51522260712`) **success** sobre `629ad452e0b8ee6cfc74098d212c1921f4677e0a`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `ae7a2ab1d0b80c11ee8bdd73bb8859bd8fcf219f`; nuevo lote de proxy en validación)  
+**Último CI completado:** #397 (`51604042994`) **success** sobre `ae7a2ab1d0b80c11ee8bdd73bb8859bd8fcf219f`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,7 +31,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado: `adec017570ce8390e02aab1e3d588f3876aa0337`. CI #393 validó la corrección de sintaxis del bloque de respuesta del proxy y CI #394 validó la reconciliación documental; Debug, JVM, Robolectric y Lint/Análisis Estático pasaron en ambas; Release fue omitido. CI #390 y #392 fallaron por sintaxis Kotlin; #391 fue cancelada automáticamente al entrar otro commit.
+- HEAD verificado al inicio de este lote: `ae7a2ab1d0b80c11ee8bdd73bb8859bd8fcf219f`. CI #397 validó la corrección del fixture de playlist HLS: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido. CI #396 falló por ese fixture mal escapado. El nuevo lote de endurecimiento de credenciales cross-origin se documentará con su resultado de CI.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
@@ -296,3 +296,11 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - También queda pendiente comprobar propagación prevista de cabeceras a segmentos y claves HLS sin ampliar credenciales a orígenes no confiables; definir la política según el origen y la configuración actual antes de tocar código.
 - La cancelación del proxy está validada por CI #393; no se declara cerrada toda P0-02. No hay validación física en dispositivo.
 - Esta actualización documental dispara una nueva ejecución de CI. No añadir commits mientras la ejecución asociada esté queued/in_progress, por la política `cancel-in-progress: true`.
+
+
+## 10. Seguimiento de P0-02 — alcance de credenciales en proxy multimedia (2026-12-24)
+
+- [x] Revisada la implementación actual de `LocalStreamHeaderProxy.kt`: el modo con token ya comparaba el origen objetivo con el primer origen registrado, pero el modo sin token consideraba confiables todos los orígenes registrados. En HLS, referencias de segmentos/claves se registran sin cabeceras por URL, pero las cabeceras base podían incluir Cookie/Authorization y alcanzar otro origen.
+- [x] Corrección localizada preparada en este lote: fijar el origen inicial para ambos modos y retirar Cookie/Authorization cuando la URL objetivo registrada no coincide con ese origen; se conservan cabeceras no secretas permitidas como User-Agent. Añadida regresión para el modo sin token y cabeceras por URL.
+- [ ] Validar esta corrección en CI y revisar si hay flujos legítimos multi-origen que requieran un diseño explícito de autorización por origen; no reintroducir el reenvío global de credenciales como solución rápida.
+- [ ] HLS/DASH real, pruebas físicas y APK Release siguen pendientes.

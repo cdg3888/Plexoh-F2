@@ -452,6 +452,58 @@ class CastAndProxyTest {
     }
 
     @Test
+    fun regularProxyDoesNotForwardCredentialsToCrossOriginRegisteredUrl() {
+        val trustedServer = MockWebServer()
+        val otherServer = MockWebServer()
+        otherServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "video/mp4")
+                .setBody("OK")
+        )
+        trustedServer.start()
+
+        val proxy = LocalStreamHeaderProxy(
+            baseHeaders = mapOf(
+                "Cookie" to "base-session=secret",
+                "Authorization" to "Bearer base-secret",
+                "Referer" to trustedServer.url("/").toString(),
+                "User-Agent" to "Plexoh-Test"
+            ),
+            bindAddress = java.net.InetAddress.getByName("127.0.0.1"),
+            advertisedHost = "127.0.0.1",
+            requireAccessToken = false
+        )
+        val client = OkHttpClient()
+
+        try {
+            // Establish the source origin before registering a cross-origin media URL.
+            proxy.registerUrl(trustedServer.url("/trusted.mp4").toString())
+            val crossOriginUrl = proxy.registerUrl(
+                otherServer.url("/external.mp4").toString(),
+                extraHeaders = mapOf(
+                    "Cookie" to "per-url-session=secret",
+                    "Authorization" to "Bearer per-url-secret"
+                )
+            )
+
+            client.newCall(Request.Builder().url(crossOriginUrl).get().build()).execute().use { response ->
+                assertEquals(200, response.code)
+                assertEquals("OK", response.body?.string())
+            }
+
+            val received = otherServer.takeRequest()
+            assertNull(received.getHeader("Cookie"))
+            assertNull(received.getHeader("Authorization"))
+            assertEquals("Plexoh-Test", received.getHeader("User-Agent"))
+        } finally {
+            proxy.close()
+            trustedServer.shutdown()
+            otherServer.shutdown()
+        }
+    }
+
+    @Test
     fun regularProxyDoesNotForwardCredentialsAfterCrossOriginRedirect() {
         val trustedServer = MockWebServer()
         val otherServer = MockWebServer()

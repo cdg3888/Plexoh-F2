@@ -101,12 +101,10 @@ class LocalStreamHeaderProxy(
         require(targetUrl.startsWith("http://", true) || targetUrl.startsWith("https://", true)) {
             "El proxy solo admite streams HTTP(S)"
         }
-        if (accessToken != null) {
-            val targetOrigin = originOf(targetUrl)
-                ?: error("La URL del stream no tiene un origen HTTP válido")
-            synchronized(this) {
-                if (rootOrigin == null) rootOrigin = targetOrigin
-            }
+        val targetOrigin = originOf(targetUrl)
+            ?: error("La URL del stream no tiene un origen HTTP válido")
+        synchronized(this) {
+            if (rootOrigin == null) rootOrigin = targetOrigin
         }
         perUrlHeaders[targetUrl] = extraHeaders
         val encoded = URLEncoder.encode(targetUrl, "UTF-8")
@@ -201,8 +199,7 @@ class LocalStreamHeaderProxy(
                 }
 
                 val targetOrigin = originOf(targetUrl)
-                val sameTrustedOrigin = accessToken == null ||
-                    (targetOrigin != null && targetOrigin == rootOrigin)
+                val sameTrustedOrigin = targetOrigin != null && targetOrigin == rootOrigin
                 val mergedHeaders = LinkedHashMap<String, String>()
                 mergedHeaders.putAll(baseHeaders)
                 perUrlHeaders[targetUrl]?.let { mergedHeaders.putAll(it) }
