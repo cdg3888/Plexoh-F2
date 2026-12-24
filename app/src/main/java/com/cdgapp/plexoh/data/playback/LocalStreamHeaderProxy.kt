@@ -294,6 +294,7 @@ class LocalStreamHeaderProxy(
                         }
                         out.flush()
                     }
+                    }
                 } finally {
                     activeCalls.remove(upstreamResult.second)
                     callsByResponse.remove(upstreamResult.first)
