@@ -68,7 +68,8 @@ class MediaTrimmerEngine @Inject constructor(
             rawPath.startsWith("http://", ignoreCase = true) ||
             rawPath.startsWith("https://", ignoreCase = true)
         ) {
-            val err = IllegalArgumentException("Solo se pueden recortar archivos locales descargados.")
+            val err =
+                IllegalArgumentException("Solo se pueden recortar archivos locales descargados.")
             diagnosticLogger.log(TAG, "Recorte rechazado: origen remoto o ruta vacía (ruta omitida por privacidad)", err)
             return@withContext Result.failure(err)
         }
