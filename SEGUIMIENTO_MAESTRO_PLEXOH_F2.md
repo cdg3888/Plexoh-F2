@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-23 (actualizado tras CI #369)  
-**HEAD verificado para este corte:** `efb87aca723c2aa0ffeed4e600e3afa831d37667`  
+**Corte documental:** 2026-12-24 (actualizado tras CI #372)  
+**HEAD verificado para este corte:** `98fc892f3a837e5d65d4066529b874ec833dcd01`  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,14 +31,15 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado al actualizar este seguimiento: `efb87aca723c2aa0ffeed4e600e3afa831d37667`.
+- HEAD verificado al actualizar este seguimiento: `98fc892f3a837e5d65d4066529b874ec833dcd01`.
 - `main` permanece fuera del alcance de estos cambios.
-- Run `51484058002` (#369), commit `efb87aca723c2aa0ffeed4e600e3afa831d37667`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51484058002.
+- Run `51490612235` (#372), commit `98fc892f3a837e5d65d4066529b874ec833dcd01`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51490612235.
+- Run `51488350164` (#371), commit anterior `6eafa41ddb65b6c592a9cfbd70d91372b8af689a`: **failure**. No representa el HEAD actual; #372 revalidó los tests y el código del HEAD.
 - Run `51479052371` (#368), commit `7810632e9691ab27c68d8851629915c5fc59cb4f`, también terminó **success** y valida los cambios de código contenidos en ese commit; #369 es documental.
 - La validación de tipos anidados de favoritos, watchLater y capturedLinks está **validada en CI** en #368.
 - Runs #365 y #366 (`51474717165`, `51474723272`) fueron cancelados y son históricos; no describen el estado del HEAD actual.
 - No hay evidencia de validación física en teléfono o Android TV para este corte.
-- Hay una prueba nueva de regresión LAN posterior a #369; todavía no se marca como validada hasta que CI termine para el commit que la contiene.
+- La prueba de regresión LAN (Range válido 206, rangos inválidos 416, ruta/token desconocido 404 y HEAD sin cuerpo) y el rechazo de rangos explícitos malformados/invertidos están **validados en CI #372**.
 
 **Regla de actualización:** consultar el HEAD y la ejecución asociada antes de cada nuevo cambio; no marcar como verde por inferencia y no declarar validación física sin dispositivo real.
 
@@ -68,7 +69,6 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Añadir rechazo de respuesta vacía en descarga secuencial con longitud desconocida y prueba con respuesta chunked vacía.
 - [x] La corrección de respuesta vacía está incluida en el historial previo a #368; #368 terminó success. No se ha aislado aquí un test físico de descarga real.
 - [ ] Revisar escenarios de recuperación tras fallo parcial, reanudación, rangos inválidos, cancelación y preservación del archivo parcial; añadir solo cobertura que no exista ya.
-- [ ] Revisar escenarios de recuperación tras fallo parcial, reanudación, rangos inválidos, cancelación y preservación del archivo parcial; añadir solo cobertura que no exista ya.
 
 ### 3.3 Proxy HLS/DASH y servidor LAN
 - [x] Limitar playlists HLS a 2 MiB y devolver HTTP 413 si exceden el máximo.
@@ -76,7 +76,7 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Responder HTTP 400 ante cabeceras HTTP truncadas en el proxy y servidor LAN.
 - [x] Endurecer lectura de línea de solicitud, ruta, métodos, cantidad y tamaño total de cabeceras.
 - [x] Manejar solicitudes Range y respuestas 416 para rangos inválidos en el servidor LAN.
-- [ ] Confirmar CI de los cambios más recientes de proxy/servidor, incluida la corrección de la prueba IPv4/IPv6.
+- [x] CI #372 valida los cambios recientes de rangos LAN y el encuadre HTTP de la prueba.
 - [ ] Auditar CORS, token de transmisión, acceso desde otras aplicaciones/red local, redirecciones, credenciales, Range/seek y cancelación.
 - [x] Añadida prueba de regresión para servidor LAN: Range válido (206), Range fuera de tamaño (416), ruta/token desconocido (404) y HEAD sin cuerpo; queda pendiente la ejecución de CI del commit que incorpora la prueba.
 - [ ] Probar HLS/DASH real con segmentos, playlists anidadas, claves, redirecciones y cabeceras requeridas.
@@ -90,14 +90,14 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Comparar versiones normalizadas de yt-dlp exactamente, sin aceptar prefijos ambiguos.
 - [x] Añadir cobertura del fallback del actualizador ante HTTP 403/429 para no tratar una página HTML como APK.
 - [x] Retirar `continue-on-error` y `|| true` que ocultaban fallos en workflows de lint/análisis.
-- [ ] Añadir/verificar prueba directa de `AppUpdateCheckWorker.doWork()`: error transitorio debe provocar retry y ausencia legítima de actualización debe distinguirse del error.
+- [x] Pruebas directas de `AppUpdateCheckWorker.doWork()` en `ConcurrencyAndUpdaterTest.kt`: HTTP 500 transitorio devuelve retry sin registrar comprobación exitosa; ausencia legítima de nueva versión devuelve success y registra la fecha.
 - [ ] Revisar artefactos y ABI para las variantes Mobile/TV; comprobar que el APK provenga del SHA y workflow esperados.
 
 ### 3.6 YouTube Hub / Shorts
 - [x] Deduplicar elementos repetidos dentro de cada página de Shorts.
 - [x] Preservar el cursor de paginación cuando la petición upstream falla.
 - [x] Corregir import de `ShortsPaginationPolicy` en `ShortsViewModel.kt`.
-- [ ] Confirmar CI del HEAD actual.
+- [x] CI del HEAD actual confirmado en run #372.
 - [ ] Revisar deduplicación entre páginas consecutivas y proveedores, cursor tras fallos y fin real de paginación; no duplicar pruebas ya existentes.
 
 ### 3.7 Otros cambios registrados en commits anteriores
@@ -198,7 +198,7 @@ Los antiguos TXT contienen parámetros contradictorios: por ejemplo, valores dif
 
 Por cada corrección, registrar: requisito, archivo/método, cambio, test de regresión, run de CI y resultado, riesgo residual y prueba física si corresponde.
 
-- [ ] CI del commit actual: jobs, conclusiones y logs de fallos.
+- [x] CI del HEAD `98fc892` revisado: JVM, Robolectric, Lint/Detekt/Ktlint/Kover y APK Debug en success; APK Release omitido por condición del workflow.
 - [ ] Pruebas JVM, Robolectric, lint, Detekt/Ktlint y builds Mobile/TV según los workflows reales.
 - [ ] Pruebas de actualización y descarga: 403/429, error transitorio, respuesta vacía, respuesta parcial, reanudación y archivo final.
 - [ ] Pruebas de proxy/LAN: EOF, límites de cabeceras, playlist grande, URI no HTTP, redirección y credenciales cross-origin.
@@ -223,4 +223,4 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Siguiente tarea:** continuar el diseño de migración del puente WebView con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.
+**Siguiente tarea:** continuar el diseño de migración del puente WebView con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. CI #372 del HEAD `98fc892` terminó correctamente; APK Release y pruebas físicas siguen pendientes. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.
