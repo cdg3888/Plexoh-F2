@@ -404,9 +404,7 @@ class FakeLibraryRepository : LibraryRepository {
 
     override suspend fun findAlreadyDownloadedUrls(urls: List<String>): Set<String> = emptySet()
 
-    override suspend fun findExistingDownloadOrQueueMatch(
-        rawUrl: String
-    ): DuplicateMediaMatch? = null
+    override suspend fun findExistingDownloadOrQueueMatch(rawUrl: String): DuplicateMediaMatch? = null
 
     override fun retryBatchFailed(batchId: String) = Unit
 
