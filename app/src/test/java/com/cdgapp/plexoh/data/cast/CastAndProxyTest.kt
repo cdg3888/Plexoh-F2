@@ -193,6 +193,7 @@ class CastAndProxyTest {
             val response = OkHttpClient().newCall(Request.Builder().url(proxied).build()).execute()
             response.use {
                 assertEquals(413, it.code)
+                it.body?.string()
             }
         } finally {
             proxy.close()
