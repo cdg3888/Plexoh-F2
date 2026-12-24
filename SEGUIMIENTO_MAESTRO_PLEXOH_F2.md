@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-23 (actualizado tras CI #367)  
-**HEAD al comenzar esta consolidación:** `a6283edeecbfe462f3bcdd08bcc6f19ed5e5c85f`  
+**Corte documental:** 2026-12-23 (actualizado tras CI #369)  
+**HEAD verificado para este corte:** `efb87aca723c2aa0ffeed4e600e3afa831d37667`  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,12 +31,13 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado al actualizar este seguimiento: `7810632e9691ab27c68d8851629915c5fc59cb4f`.
-- `main` debe permanecer intacta.
-- Run `51479052371` (Debug Test #368), commit `7810632e9691ab27c68d8851629915c5fc59cb4f`: **success**. Los trabajos JVM, APK Debug, Lint/análisis estático y Robolectric terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51479052371.
-- La validación de tipos anidados de favoritos, watchLater y capturedLinks está **validada en CI** en el commit anterior.
-- Run `51474728537` (#367) también terminó success, pero el run #368 es la validación más reciente conocida.
-- Los fallos/cancelaciones de runs anteriores son históricos; no describen el estado del HEAD actual.
+- HEAD verificado al actualizar este seguimiento: `efb87aca723c2aa0ffeed4e600e3afa831d37667`.
+- `main` permanece fuera del alcance de estos cambios.
+- Run `51484058002` (#369), commit `efb87aca723c2aa0ffeed4e600e3afa831d37667`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51484058002.
+- Run `51479052371` (#368), commit `7810632e9691ab27c68d8851629915c5fc59cb4f`, también terminó **success** y valida los cambios de código contenidos en ese commit; #369 es documental.
+- La validación de tipos anidados de favoritos, watchLater y capturedLinks está **validada en CI** en #368.
+- Runs #365 y #366 (`51474717165`, `51474723272`) fueron cancelados y son históricos; no describen el estado del HEAD actual.
+- No hay evidencia de validación física en teléfono o Android TV para este corte.
 
 **Regla de actualización:** consultar el HEAD y la ejecución asociada antes de cada nuevo cambio; no marcar como verde por inferencia y no declarar validación física sin dispositivo real.
 
@@ -52,16 +53,18 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Exigir mismo origen para solicitudes de reproducción interna automática.
 - [ ] **Riesgo abierto:** `addJavascriptInterface` no autentica de forma fiable el frame/origen llamador. La validación de la URL proporcionada por JavaScript no acredita la identidad del llamador. Auditar todos los métodos expuestos y diseñar una migración a un canal con origen/frame verificable, compatible con los Android admitidos, o retirar operaciones nativas sensibles de la interfaz global. No integrar el cambio de puente sin verificar los contratos de todos los métodos y los flujos Blob/reproducción.
 - [ ] Añadir pruebas específicas para invocaciones desde iframe, navegación entre orígenes, redirecciones y llamadas a cada método sensible.
-- [x] Auditoría inicial del inventario del puente en `PlexohWebView.kt` (HEAD `7810632e9691ab27c68d8851629915c5fc59cb4f`): se encontraron 17 métodos públicos anotados `@JavascriptInterface` (incluidos 8 relacionados con Blob y 2 relacionados con navegación/reproducción); el objeto se registra globalmente como `PlexohShieldBridge`.
-- [x] Inventario de efectos: el puente registra eventos de Shield; modifica estado de URL/título/miniatura; guarda publicaciones sociales; registra/inspecciona medios pasivos y peticiones de red; lee cookies para construir cabeceras; y entrega payloads Blob al flujo de descarga. La validación HTTP(S) de parámetros no autentica al frame llamador.
-- [x] Riesgo confirmado en el diseño actual: `addJavascriptInterface` hace visible el objeto a los frames de la WebView y no proporciona identidad fiable del origen/frame. Comprobar `pageState.currentUrl` o un URL pasado por JS no demuestra quién invocó el método.
+- [x] Inventario confirmado en `PlexohWebView.kt` (HEAD `efb87aca723c2aa0ffeed4e600e3afa831d37667`): 17 métodos `@JavascriptInterface`, registrados globalmente como `PlexohShieldBridge`; el grupo Blob consta de 6 métodos, además del método de reproducción interna y el cambio de URL SPA.
+- [x] Efectos identificados: eventos Shield; cambio de URL/título/miniatura; guardado de publicaciones sociales; registro e inspección de medios; lectura de cookies para cabeceras; transferencia Blob hacia descarga.
+- [x] Riesgo confirmado: `addJavascriptInterface` no autentica de forma fiable el frame/origen llamador. Validar URL o comparar con `pageState.currentUrl` no identifica quién llamó.
+- [ ] Riesgo adicional que requiere diseño y pruebas: las notificaciones de medios construyen cabeceras con `CookieManager.getCookie(targetUrl)` y las entregan al sniffer. Antes de migrar el puente, verificar que el flujo de inspección/proxy no reenvíe cookies o credenciales a otro origen ni permita que una página/iframe no confiable fuerce la selección de URL objetivo.
 - [ ] Migración segura: evaluar `WebViewCompat.addWebMessageListener` con reglas de origen explícitas, exigir `isMainFrame` y validar `sourceOrigin`; definir un despacho JSON tipado para los métodos sin retorno. No usar regla `*` como control de acceso.
 - [ ] Compatibilidad crítica antes de retirar el puente antiguo: `buildInternalVideoPlayerScript` espera un retorno booleano síncrono para decidir si pausa el vídeo; Blob usa llamadas por fragmentos de gran tamaño. Diseñar respuestas asíncronas para reproducción y transporte Blob con límites antes de cambiar la interfaz.
 - [ ] Añadir pruebas para origen/puerto/esquema, iframe, navegación/redirección y validación de cada tipo de mensaje; comprobar fallback cuando `WEB_MESSAGE_LISTENER` no esté soportado en el WebView instalado.
 
 ### 3.2 Descargas HTTP
 - [x] Añadir rechazo de respuesta vacía en descarga secuencial con longitud desconocida y prueba con respuesta chunked vacía.
-- [ ] Validar el commit `a6283edeecbfe462f3bcdd08bcc6f19ed5e5c85f` mediante el run correspondiente.
+- [x] La corrección de respuesta vacía está incluida en el historial previo a #368; #368 terminó success. No se ha aislado aquí un test físico de descarga real.
+- [ ] Revisar escenarios de recuperación tras fallo parcial, reanudación, rangos inválidos, cancelación y preservación del archivo parcial; añadir solo cobertura que no exista ya.
 - [ ] Revisar escenarios de recuperación tras fallo parcial, reanudación, rangos inválidos, cancelación y preservación del archivo parcial; añadir solo cobertura que no exista ya.
 
 ### 3.3 Proxy HLS/DASH y servidor LAN
@@ -216,4 +219,4 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Primera tarea al retomar:** consultar el resultado del run `51463636983`; después cerrar la reconciliación de los estados y abordar la autenticación del puente WebView sin repetir las correcciones ya registradas.
+**Siguiente tarea:** continuar el diseño de migración del puente WebView con origen/frame verificable, preservando la respuesta síncrona de reproducción y el protocolo Blob acotado. No retirar `addJavascriptInterface` hasta definir compatibilidad, fallback y pruebas. Después seguir con proxy/servidor LAN y recuperación de descargas.
