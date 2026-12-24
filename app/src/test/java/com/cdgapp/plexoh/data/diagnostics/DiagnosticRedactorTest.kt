@@ -15,7 +15,7 @@ class DiagnosticRedactorTest {
         assertFalse(output.contains("sid=secret"))
         assertFalse(output.contains("abc123"))
         assertFalse(output.contains("my password"))
-        assertTrue(output.contains("theme=dark"))
+        assertFalse(output.contains("theme=dark"))
         assertTrue(output.contains("[REDACTED]"))
     }
 
@@ -62,5 +62,16 @@ class DiagnosticRedactorTest {
         assertTrue(output.contains("bearer_token=[REDACTED]"))
         assertTrue(output.contains("oauth-token=[REDACTED]"))
         assertTrue(output.contains("quality=720"))
+    }
+
+    @Test
+    fun redactsEntireCookieHeaderWithoutLeakingLaterCookiePairs() {
+        val input = "Cookie: sid=secret-session; sessionid=secret-session-2; theme=dark\\nnext=visible"
+        val output = DiagnosticRedactor.redact(input)
+
+        assertFalse(output.contains("secret-session"))
+        assertFalse(output.contains("theme=dark"))
+        assertTrue(output.contains("Cookie: [REDACTED]"))
+        assertTrue(output.contains("next=visible"))
     }
 }

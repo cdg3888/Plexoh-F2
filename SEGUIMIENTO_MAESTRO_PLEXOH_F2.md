@@ -361,3 +361,12 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Pendientes: revisar la política de cabeceras de segmentos/claves HLS/DASH multi-origen; evaluación de CORS/token de `LanMediaServer` con pruebas de compatibilidad Cast/DLNA; auditoría de mensajes de error visibles y del cuerpo de errores de GitHub API; pruebas físicas/proveedores reales y APK Release.
 - No se modificó `main`, no hubo merge ni publicación.
 
+## 16. Auditoría adicional de secretos en cabeceras Cookie y errores de GitHub API (2026-12-24)
+
+- Hallazgo confirmado en `DiagnosticRedactor.kt`: el patrón anterior para `Cookie:` terminaba en el primer punto y coma; las cookies siguientes en la misma cabecera podían quedar visibles si sus nombres no coincidían con los patrones de secretos.
+- Corrección: redactar la cabecera Cookie completa hasta el fin de línea y añadir prueba que verifica que se oculten pares posteriores y se conserve el texto de la siguiente línea.
+- Hallazgo adicional en `GitHubIssueReporter.kt`: el error HTTP incorporaba el cuerpo completo de respuesta de GitHub a la excepción. Se elimina ese cuerpo del mensaje de error para no propagar contenido remoto innecesario a diagnósticos; se conserva el código HTTP.
+- La corrección requiere CI verde. No se deben crear más commits mientras la ejecución quede activa.
+- Sigue pendiente el barrido sistemático de todos los llamadores de diagnóstico, la revisión HLS/DASH multi-origen y CORS/token de LAN/Cast/DLNA. No cerrar P0-02; Release y pruebas físicas siguen pendientes.
+- No se modificó `main`, no hubo merge ni publicación.
+

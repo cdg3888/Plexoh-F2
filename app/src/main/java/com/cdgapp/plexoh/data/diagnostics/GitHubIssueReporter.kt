@@ -67,7 +67,7 @@ class GitHubIssueReporter @Inject constructor(
             okHttpClient.newCall(request).execute().use { response ->
                 val responseBody = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    error("GitHub API error HTTP ${response.code}: $responseBody")
+                    error("GitHub API error HTTP ${response.code}")
                 }
                 val respJson = JSONObject(responseBody)
                 respJson.optString("html_url").takeIf { it.isNotBlank() } ?: error("Missing html_url in response")
