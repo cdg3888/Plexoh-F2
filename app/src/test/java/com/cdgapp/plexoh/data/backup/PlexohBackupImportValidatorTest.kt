@@ -5,7 +5,10 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class PlexohBackupImportValidatorTest {
     @Test
     fun acceptsVersionOneLegacyBackupWithoutVersionField() {
@@ -57,7 +60,9 @@ class PlexohBackupImportValidatorTest {
 
     @Test
     fun boundedReaderRejectsInputOverTenMib() {
-        val oversized = ByteArray(PlexohBackupImportValidator.MAX_BACKUP_BYTES + 1) { 'x'.code.toByte() }
+        val oversized = ByteArray(
+            PlexohBackupImportValidator.MAX_BACKUP_BYTES + 1
+        ) { 'x'.code.toByte() }
         assertThrows(IllegalArgumentException::class.java) {
             PlexohBackupImportValidator.readBoundedUtf8(ByteArrayInputStream(oversized))
         }
