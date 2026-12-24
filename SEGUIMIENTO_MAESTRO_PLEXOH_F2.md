@@ -1,11 +1,13 @@
 # Plexoh-F2 — Seguimiento maestro único
 
-## Estado reconciliado más reciente — 2026-12-24, HEAD `f1acfd3cb9cc637302c964cf8cf8d8951a61eb04`
+## Estado reconciliado más reciente — 2026-12-24, HEAD `b0302140a98d8fcd4ee94e56e78ec3127e9ae5bb`
 
-- CI #419, run `51665926400`: **failure**. La causa raíz identificada en los logs es `Unresolved reference 'DiagnosticRedactor'` en `GoogleDlnaScreencastProvider.kt` (líneas 251, 263, 323, 403, 520, 655 y 672), en las variantes Mobile y TV. El archivo usaba el objeto pero faltaba su import. Debug, JVM, Robolectric y Lint fallaron por este error de compilación; Release fue omitido.
-- Corrección preparada para el siguiente commit: añadir `import com.cdgapp.plexoh.data.diagnostics.DiagnosticRedactor`. Queda pendiente de nueva CI.
-- Ejecución #418 (run `51664082657`) sigue siendo verde para su SHA previo `1d8465adb449eb6c7ee06e41baa6cdf8135bc77b`; no valida el cambio de redacción.
-- `main` permanece intacta. No build local, merge ni Release. Validación física pendiente.
+- CI #420, run `51668318952`: **success** para el SHA actual. Jobs completados correctamente: compilación APK Debug arm64-v8a, pruebas unitarias JVM (Mobile y TV), Robolectric (Mobile y TV), Android Lint, detekt/ktlint y cobertura Kover. APK Release fue **omitido**, por lo que no se considera validado. No hay validación física en teléfono/Android TV.
+- La CI #419 fallida queda resuelta en el HEAD actual: se añadió el import de `DiagnosticRedactor` en `GoogleDlnaScreencastProvider.kt`, corrigiendo la referencia no resuelta que impedía compilar Mobile y TV.
+- Commit actual: [`b030214`](https://github.com/cdg3888/Plexoh-F2/commit/b0302140a98d8fcd4ee94e56e78ec3127e9ae5bb). Ejecución: https://github.com/cdg3888/Plexoh-F2/actions/runs/51668318952.
+- Auditoría de lectura actual de `LocalStreamHeaderProxy.kt`, `LanMediaServer.kt` y `CastAndProxyTest.kt`: existen controles de token, límites de solicitudes, validación MIME, CORS para receptores, Range, HLS, cierre/cancelación de proxy y eliminación de cabeceras sensibles entre orígenes. Siguen pendientes pruebas dirigidas para redirecciones cross-origin (incluida la eliminación de credenciales), bloqueo HTTPS→HTTP, atributos URI HLS complejos y compatibilidad física de receptores. No se han declarado defectos nuevos confirmados en estos puntos; son brechas de cobertura/auditoría.
+- Próxima prioridad: revisar el manejo de redirecciones y cabeceras en el proxy, agregar regresiones específicas si el código confirma una brecha y ejecutar CI antes de cerrar el lote.
+- `main` permanece intacta. No se realizaron compilaciones locales, merge ni publicación Release.
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
