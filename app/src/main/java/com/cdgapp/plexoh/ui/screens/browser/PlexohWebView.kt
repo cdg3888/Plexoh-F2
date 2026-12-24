@@ -115,6 +115,91 @@ class PlexohJavascriptBridge internal constructor(
         pendingBlobTransfers.clear()
     }
 
+    internal fun dispatchMessage(
+        rawMessage: String,
+        sourceOrigin: Uri,
+        isMainFrame: Boolean,
+        replyProxy: androidx.webkit.JavaScriptReplyProxy
+    ) {
+        if (rawMessage.length > MAX_BRIDGE_MESSAGE_CHARS) return
+        val envelope = runCatching { JSONObject(rawMessage) }.getOrNull() ?: return
+        val requestId = envelope.optString("id").takeIf { it.isNotBlank() && it.length <= 128 } ?: return
+        val method = envelope.optString("method").takeIf { it.length <= 64 }.orEmpty()
+        val args = envelope.optJSONArray("args") ?: org.json.JSONArray()
+
+        fun reply(ok: Boolean, result: Any? = null) {
+            val payload = JSONObject().put("__plexohNativeReply", true).put("id", requestId).put("ok", ok)
+            if (result != null) payload.put("result", result)
+            MAIN_HANDLER.post { runCatching { replyProxy.postMessage(payload.toString()) } }
+        }
+
+        try {
+            BRIDGE_EXECUTOR.execute {
+                if (!isTrustedWebViewBridgeCaller(pageState.currentUrl, sourceOrigin.toString(), isMainFrame, method)) {
+                    reply(false)
+                    return@execute
+                }
+                fun stringArg(index: Int, maxLength: Int = MAX_BRIDGE_STRING_CHARS): String? =
+                    (args.opt(index) as? String)?.takeIf { it.length <= maxLength }
+                try {
+                    when (method) {
+                        "onInternalVideoPlayRequested" -> reply(true, onInternalVideoPlayRequested(stringArg(0, MAX_BRIDGE_URL_CHARS)))
+                        "onPopupBlocked" -> { onPopupBlocked(stringArg(0, MAX_BRIDGE_DETAIL_CHARS)); reply(true) }
+                        "onBackgroundTabBlocked" -> { onBackgroundTabBlocked(stringArg(0, MAX_BRIDGE_DETAIL_CHARS)); reply(true) }
+                        "onVideoAdBlocked" -> { onVideoAdBlocked(stringArg(0, MAX_BRIDGE_DETAIL_CHARS)); reply(true) }
+                        "onStrictNetworkBlocked" -> { onStrictNetworkBlocked(stringArg(0, MAX_BRIDGE_DETAIL_CHARS)); reply(true) }
+                        "onTrackerBlocked" -> { onTrackerBlocked(stringArg(0, MAX_BRIDGE_DETAIL_CHARS)); reply(true) }
+                        "onSpaUrlChanged" -> { onSpaUrlChanged(stringArg(0, MAX_BRIDGE_URL_CHARS)); reply(true) }
+                        "onSocialPostViewed" -> {
+                            onSocialPostViewed(stringArg(0, MAX_BRIDGE_URL_CHARS), stringArg(1, 240), stringArg(2, 80), stringArg(3, 32))
+                            reply(true)
+                        }
+                        "onPageMetadataDetected" -> { onPageMetadataDetected(stringArg(0, MAX_BRIDGE_URL_CHARS)); reply(true) }
+                        "onDomMediaDetected" -> {
+                            onDomMediaDetected(
+                                stringArg(0, MAX_BRIDGE_URL_CHARS), stringArg(1, 64), stringArg(2, 240),
+                                stringArg(3, 128), stringArg(4, MAX_BRIDGE_URL_CHARS),
+                                args.optInt(5, 0), args.optInt(6, 0), args.optLong(7, 0L)
+                            )
+                            reply(true)
+                        }
+                        "onJsMediaDetected" -> {
+                            onJsMediaDetected(stringArg(0, MAX_BRIDGE_URL_CHARS), stringArg(1, 128), stringArg(2, 64), stringArg(3, 240))
+                            reply(true)
+                        }
+                        "onBlobDataDownloaded" -> {
+                            onBlobDataDownloaded(stringArg(0, MAX_BRIDGE_PAYLOAD_CHARS), stringArg(1, 180), stringArg(2, 127))
+                            reply(true)
+                        }
+                        "onBlobChunkStarted" -> {
+                            onBlobChunkStarted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, 180), stringArg(2, 127))
+                            reply(true)
+                        }
+                        "onBlobChunkPart" -> {
+                            val chunk = stringArg(1, MAX_BLOB_CHUNK_CHARS)
+                            if (chunk == null) reply(false) else {
+                                onBlobChunkPart(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), chunk)
+                                reply(true)
+                            }
+                        }
+                        "onBlobChunkCompleted" -> { onBlobChunkCompleted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH)); reply(true) }
+                        "onBlobChunkAborted" -> {
+                            onBlobChunkAborted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, MAX_BRIDGE_DETAIL_CHARS))
+                            reply(true)
+                        }
+                        "onBlobDownloadFailed" -> { onBlobDownloadFailed(stringArg(0, MAX_BRIDGE_DETAIL_CHARS)); reply(true) }
+                        else -> reply(false)
+                    }
+                } catch (_: Exception) {
+                    reply(false)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            reply(false)
+        }
+    }
+
+
     @JavascriptInterface
     fun onInternalVideoPlayRequested(url: String?): Boolean {
         val target = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return false
@@ -376,6 +461,19 @@ class PlexohJavascriptBridge internal constructor(
         const val MAX_TOTAL_PENDING_BLOB_CHARS = 32_000_000L
         const val MAX_PENDING_BLOB_TRANSFERS = 2
         const val MAX_BLOB_TRANSFER_ID_LENGTH = 128
+        const val MAX_BRIDGE_MESSAGE_CHARS = 160_000
+        const val MAX_BRIDGE_STRING_CHARS = 8_192
+        const val MAX_BRIDGE_URL_CHARS = 8_192
+        const val MAX_BRIDGE_DETAIL_CHARS = 2_048
+        const val MAX_BRIDGE_PAYLOAD_CHARS = 150_000
+        const val MAX_BLOB_CHUNK_CHARS = 120_000
+        private val MAIN_HANDLER = Handler(Looper.getMainLooper())
+        private val BRIDGE_EXECUTOR = java.util.concurrent.ThreadPoolExecutor(
+            1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+            java.util.concurrent.ArrayBlockingQueue(64),
+            { runnable -> Thread(runnable, "plexoh-web-bridge").apply { isDaemon = true } },
+            java.util.concurrent.ThreadPoolExecutor.AbortPolicy()
+        )
     }
 
     private fun recordSocialPost(url: String, title: String, author: String?, platform: String) {
@@ -433,7 +531,7 @@ class PlexohWebViewController {
         webView = null
         runCatching { wv.onPause() }
         runCatching { wv.stopLoading() }
-        runCatching { wv.removeJavascriptInterface("PlexohShieldBridge") }
+        removePlexohMessageListener(wv)
         runCatching { (wv.parent as? ViewGroup)?.removeView(wv) }
         runCatching { wv.destroy() }
         canGoBack = false
@@ -622,7 +720,7 @@ fun PlexohWebView(
                     if (!bundle.isEmpty) {
                         onSaveState(bundle)
                     }
-                    runCatching { wv.removeJavascriptInterface("PlexohShieldBridge") }
+                    removePlexohMessageListener(wv)
                     runCatching { wv.onPause() }
                 } else {
                     wv.clearHistory()
@@ -750,8 +848,21 @@ fun PlexohWebView(
                         )
                     }
 
-                    @SuppressLint("JavascriptInterface")
-                    addJavascriptInterface(jsBridge, "PlexohShieldBridge")
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                        runCatching {
+                            removePlexohMessageListener(this)
+                            WebViewCompat.addWebMessageListener(this, "PlexohNativeBridge", setOf("*")) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                                jsBridge.dispatchMessage(message.data.orEmpty(), sourceOrigin, isMainFrame, replyProxy)
+                            }
+                        }.onFailure {
+                            DiagnosticLogger.record("WebViewBridge", "No se pudo registrar el canal seguro de mensajería")
+                        }
+                    } else {
+                        DiagnosticLogger.record(
+                            "WebViewBridge",
+                            "El WebView instalado no admite mensajería con origen verificable; funciones privilegiadas desactivadas"
+                        )
+                    }
                     documentStartHandler.value = registerDocumentStartShieldScripts(
                         webView = this,
                         previousHandler = documentStartHandler.value,
@@ -889,6 +1000,7 @@ fun PlexohWebView(
                             } else {
                                 emptyList()
                             }
+                            view?.evaluateJavascript(buildBridgeShimScript(), null)
                             view?.evaluateJavascript(
                                 buildAntiAdBlockScriptlet(effectiveAntiAdblock),
                                 null
@@ -977,7 +1089,7 @@ fun PlexohWebView(
                             documentStartHandler.value = null
                             runCatching {
                                 view?.stopLoading()
-                                view?.removeJavascriptInterface("PlexohShieldBridge")
+                                view?.let(::removePlexohMessageListener)
                                 (view?.parent as? ViewGroup)?.removeView(view)
                                 view?.destroy()
                             }
@@ -1746,6 +1858,103 @@ private fun registerDocumentStartShieldScripts(
     return null
 }
 
+internal fun isTrustedWebViewBridgeCaller(
+    pageUrl: String?,
+    sourceOrigin: String?,
+    isMainFrame: Boolean,
+    method: String
+): Boolean {
+    val pageOrigin = normalizedWebViewOrigin(pageUrl) ?: return false
+    val callerOrigin = normalizedWebViewOrigin(sourceOrigin) ?: return false
+    if (pageOrigin != callerOrigin) return false
+    if (isMainFrame) return true
+    return method in setOf(
+        "onPopupBlocked", "onBackgroundTabBlocked", "onVideoAdBlocked",
+        "onStrictNetworkBlocked", "onTrackerBlocked", "onDomMediaDetected", "onJsMediaDetected"
+    )
+}
+
+private fun normalizedWebViewOrigin(rawUrl: String?): String? {
+    val uri = rawUrl?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return null
+    val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+    if (scheme != "http" && scheme != "https") return null
+    if (uri.rawUserInfo != null) return null
+    val host = uri.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: return null
+    val port = when {
+        uri.port >= 0 -> uri.port
+        scheme == "https" -> 443
+        else -> 80
+    }
+    if (port !in 1..65_535) return null
+    return "$scheme://$host:$port"
+}
+
+private fun removePlexohMessageListener(webView: WebView?) {
+    if (webView == null || !WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+    runCatching { WebViewCompat.removeWebMessageListener(webView, "PlexohNativeBridge") }
+}
+
+private fun buildBridgeShimScript(): String = """
+    (function() {
+        if (window.__plexohBridgeFacadeInstalled) return;
+        var nativeBridge = window.PlexohNativeBridge;
+        if (!nativeBridge || typeof nativeBridge.postMessage !== 'function') return;
+        var pending = Object.create(null);
+        var sequence = 0;
+        window.addEventListener('message', function(event) {
+            var reply = event.data;
+            if (typeof reply === 'string') {
+                try { reply = JSON.parse(reply); } catch (ignored) { return; }
+            }
+            if (!reply || reply.__plexohNativeReply !== true || !reply.id) return;
+            var entry = pending[reply.id];
+            if (!entry) return;
+            delete pending[reply.id];
+            window.clearTimeout(entry.timer);
+            entry.resolve(reply);
+        });
+        function send(method, args) {
+            if (Object.keys(pending).length >= 128) return Promise.resolve({ ok: false });
+            var id = 'p' + Date.now().toString(36) + '_' + (++sequence).toString(36) + '_' + Math.random().toString(36).slice(2);
+            return new Promise(function(resolve) {
+                var timer = window.setTimeout(function() {
+                    var entry = pending[id];
+                    if (!entry) return;
+                    delete pending[id];
+                    entry.resolve({ ok: false });
+                }, 15000);
+                pending[id] = { resolve: resolve, timer: timer };
+                try { nativeBridge.postMessage(JSON.stringify({ id: id, method: method, args: args })); }
+                catch (ignored) {
+                    window.clearTimeout(timer);
+                    delete pending[id];
+                    resolve({ ok: false });
+                }
+            });
+        }
+        var facade = {};
+        [
+            'onPopupBlocked', 'onBackgroundTabBlocked', 'onVideoAdBlocked', 'onStrictNetworkBlocked',
+            'onTrackerBlocked', 'onSpaUrlChanged', 'onSocialPostViewed', 'onPageMetadataDetected',
+            'onDomMediaDetected', 'onJsMediaDetected', 'onBlobDataDownloaded', 'onBlobChunkStarted',
+            'onBlobChunkPart', 'onBlobChunkCompleted', 'onBlobChunkAborted', 'onBlobDownloadFailed'
+        ].forEach(function(method) {
+            facade[method] = function() { return send(method, Array.prototype.slice.call(arguments)); };
+        });
+        facade.onInternalVideoPlayRequested = function(url) {
+            return send('onInternalVideoPlayRequested', [url]).then(function(reply) {
+                return !!(reply && reply.ok && reply.result);
+            });
+        };
+        try {
+            Object.defineProperty(window, 'PlexohShieldBridge', {
+                configurable: false, enumerable: false, writable: false, value: facade
+            });
+            window.__plexohBridgeFacadeInstalled = true;
+        } catch (ignored) {}
+    })();
+""".trimIndent()
+
 internal fun buildDocumentStartShieldScript(
     blockAds: Boolean,
     blockPopups: Boolean,
@@ -1757,6 +1966,7 @@ internal fun buildDocumentStartShieldScript(
     cosmeticSelectors: List<String> = emptyList(),
     enableAntiAdblock: Boolean = true
 ): String = buildString {
+    appendLine(buildBridgeShimScript())
     appendLine(
         buildFlagSyncScript(
             blockAds = blockAds,
@@ -2629,18 +2839,29 @@ private fun buildBlobFetchScript(
                             return;
                         }
                         var transferId = 'blob_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
-                        try {
-                            bridge.onBlobChunkStarted(transferId, resolvedName, resolvedMime);
-                            var chunkSize = 120000;
-                            for (var offset = 0; offset < payload.length; offset += chunkSize) {
-                                bridge.onBlobChunkPart(transferId, payload.substring(offset, offset + chunkSize));
-                            }
-                            bridge.onBlobChunkCompleted(transferId);
-                        } catch (chunkErr) {
+                        var chunkSize = 120000;
+                        function abortTransfer(chunkErr) {
                             if (bridge.onBlobChunkAborted) {
                                 bridge.onBlobChunkAborted(transferId, (chunkErr && chunkErr.message) ? String(chunkErr.message) : 'Error transfiriendo blob');
                             }
                         }
+                        function sendChunk(offset) {
+                            if (offset >= payload.length) {
+                                return bridge.onBlobChunkCompleted(transferId).then(function(result) {
+                                    if (!result || !result.ok) throw new Error('No se pudo finalizar la transferencia blob.');
+                                });
+                            }
+                            return bridge.onBlobChunkPart(transferId, payload.substring(offset, offset + chunkSize)).then(function(result) {
+                                if (!result || !result.ok) throw new Error('No se pudo transferir un fragmento blob.');
+                                return sendChunk(offset + chunkSize);
+                            });
+                        }
+                        bridge.onBlobChunkStarted(transferId, resolvedName, resolvedMime)
+                            .then(function(result) {
+                                if (!result || !result.ok) throw new Error('No se pudo iniciar la transferencia blob.');
+                                return sendChunk(0);
+                            })
+                            .catch(abortTransfer);
                     };
                     reader.onerror = function() {
                         if (window.PlexohShieldBridge && window.PlexohShieldBridge.onBlobDownloadFailed) {
@@ -3496,15 +3717,16 @@ private fun buildInternalVideoPlayerScript(enabled: Boolean): String = """
                 var mediaUrl = video.currentSrc || video.src || '';
                 if (!/^https?:\\/\\//i.test(mediaUrl)) return;
                 video.__plexohInternalPlayerLastRequest = now;
-                var handled = false;
                 try {
-                    if (window.PlexohShieldBridge && window.PlexohShieldBridge.onInternalVideoPlayRequested) {
-                        handled = !!window.PlexohShieldBridge.onInternalVideoPlayRequested(mediaUrl);
+                    var bridge = window.PlexohShieldBridge;
+                    if (bridge && typeof bridge.onInternalVideoPlayRequested === 'function') {
+                        Promise.resolve(bridge.onInternalVideoPlayRequested(mediaUrl)).then(function(handled) {
+                            if (handled) {
+                                try { video.pause(); } catch (ignored) {}
+                            }
+                        });
                     }
                 } catch (ignored) {}
-                if (handled) {
-                    try { video.pause(); } catch (ignored) {}
-                }
             }, true);
         }
 
