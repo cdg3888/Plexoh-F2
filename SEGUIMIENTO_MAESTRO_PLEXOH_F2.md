@@ -3,11 +3,11 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD de código reconciliado:** `d42241b76e5f3940c860c2dcf167bd1e4c286bc9` (`docs: reconcile audit after CI 422`).
-- **Última CI de código revisada:** [CI #423 — run 51678357465](https://github.com/cdg3888/Plexoh-F2/actions/runs/51678357465), sobre el HEAD indicado: **success**.
-- **Trabajos revisados en #423:** pruebas JVM Mobile/TV, APK Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric Mobile/TV = **success**. APK Release = **skipped**.
-- **Alcance de la validación:** pruebas automatizadas y compilación Debug. No equivale a APK Release, pruebas físicas ni compatibilidad comprobada con proveedores reales.
-- **Este documento se está consolidando después de #423.** Su commit documental iniciará una nueva CI; no enviar otro commit hasta que esa ejecución termine.
+- **HEAD revisado antes de este lote:** `709d9755621942a96ee3cc3ec648c67d1157e58a` (`docs: consolidate master status and remove duplicate audit backlog`).
+- **Última CI revisada antes de este lote:** [CI #424 — run 51681519368](https://github.com/cdg3888/Plexoh-F2/actions/runs/51681519368), sobre ese HEAD: **success**.
+- **Trabajos revisados en #424:** pruebas JVM Mobile/TV, APK Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric Mobile/TV = **success**. APK Release = **skipped**.
+- **Cambio funcional de este lote:** rótulo visible del acordeón de Inicio cambiado de “Herramientas de Sistema” a “Herramientas”; se conserva el mismo acordeón y sus acciones. Pendiente validar la nueva CI de este commit.
+- **Alcance de CI:** pruebas automatizadas y compilación Debug. No equivale a APK Release, pruebas físicas ni compatibilidad comprobada con proveedores reales.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
 
 ## 1. Reglas para evitar tareas repetidas
@@ -66,6 +66,14 @@ Cobertura automatizada ya registrada y validada en distintas CI (incluidas #372,
 - **Pendiente residual:** recuperación de descargas parciales/reanudables, validación de Content-Range y longitud, no promover archivos vacíos/incompletos, cola/progreso al cerrar interfaz y cleanup bajo cancelación real donde no haya cobertura.
 - La revisión de fin de paginación/cursor repetido en Shorts sigue pendiente; no repetir la deduplicación ya validada.
 
+### 2.6 Inicio y Ajustes — inventario de código (24 dic 2026)
+- `HomeScreen.kt`: el acordeón de herramientas existe y conserva las acciones actuales; en este lote solo se cambia su rótulo visible a “Herramientas”. No se elimina ni reordena ninguna acción.
+- `SettingsScreen.kt`: la pantalla “Ajustes y Librerías” ya tiene secciones de Librerías Independientes, Cookies y Sesiones Web, Transmitir a TV, Navegador Web, Media Sniffer y Descargas, Motor de Recorte (Audio y Video), Personalización de Inicio, Turbo/Captura, Seguridad/Respaldo y Diagnóstico. No crear una pantalla de ajustes duplicada.
+- `SettingsViewModel.kt`: ya existen setters para tema/acento, tarjeta de portapapeles, accesos directos, motores de recorte, descargas y otras preferencias; `HomeViewModel.kt` expone preferencias de Inicio, accesos directos y estado expandido de Herramientas. Ampliar sobre la arquitectura actual.
+- La personalización existente cubre acento de color, tarjeta de portapapeles y accesos directos a sitios. Ordenamiento de tarjetas, búsqueda en Ajustes y categorías plegables siguen siendo propuestas pendientes.
+- No se encontraron archivos de pruebas Kotlin con nombres específicos para `HomeScreen` o `SettingsScreen`. Las suites JVM/Robolectric verdes no reemplazan pruebas físicas de interfaz móvil/TV.
+- Causas históricas comprobadas en logs: #408 falló en el test de Cookie; #419 por referencia/import de `DiagnosticRedactor`; correcciones posteriores #409 y #420 quedaron verdes. #51587326656 falló por sintaxis en `LocalStreamHeaderProxy.kt`; #51601687936 tuvo aserciones en `CastAndProxyTest.kt:619`; #51665926400 volvió a mostrar `DiagnosticRedactor` sin resolver en `GoogleDlnaScreencastProvider.kt`. La CI #424 verde valida el commit documental `709d9755`, no demuestra por sí sola que esos defectos se hayan corregido en HEAD si sus archivos no cambiaron. Revisar el historial de código asociado antes de cerrar cada incidencia.
+
 ## 3. Backlog operativo único — solo trabajo realmente abierto
 
 Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. Antes de editar, dividir cada ítem en subcasos concretos y marcar por separado los que ya tengan evidencia.
@@ -99,7 +107,7 @@ Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. A
 Estas son propuestas que requieren inventario previo; no bloquearlas hasta terminar todas las pruebas físicas.
 
 **Inicio y Herramientas**
-- [ ] Cambiar el rótulo visible “Herramientas de Sistema” a “Herramientas” sin quitar opciones.
+- [x] Cambiar el rótulo visible “Herramientas de Sistema” a “Herramientas” sin quitar opciones. Implementado en `app/src/main/java/com/cdgapp/plexoh/ui/screens/home/HomeScreen.kt`; pendiente confirmar CI del commit funcional.
 - [ ] Unificar visualmente acceso a Ajustes con “Ajustes y Librerías”, manteniendo una sola pantalla y todas las opciones.
 - [ ] Mejorar descubribilidad de acciones frecuentes y navegación móvil/Android TV con D-pad.
 - [ ] Personalizar Inicio: ordenar tarjetas, favoritos, ocultar tarjetas solo en Inicio, persistencia local y restauración confirmada.
@@ -148,11 +156,10 @@ Estas son propuestas que requieren inventario previo; no bloquearlas hasta termi
 
 ## 5. Próximos pasos en orden
 
-1. Confirmar que la CI documental posterior a #423 terminó y revisar todos sus jobs.
-2. Hacer inventario real de UI Inicio/Ajustes para integrar el primer lote de funciones de bajo riesgo; no modificar comportamiento existente por un cambio de rótulo.
-3. Actualizar este mismo archivo en el commit funcional, sin crear reportes paralelos.
-4. Esperar y revisar CI antes del siguiente commit.
-5. Retomar P0 con subcasos concretos solo cuando no estén cubiertos; continuar las auditorías restantes por separado de la integración de funciones nuevas.
+1. CI #424 terminó en success; el inventario de Inicio/Ajustes está registrado en la sección 2.6.
+2. Este lote cambia solo el rótulo a “Herramientas” y actualiza este maestro; revisar todos los jobs de la CI nueva antes del siguiente commit.
+3. Completar inventario por controles de Ajustes y diseñar búsqueda/categorías plegables sin duplicar preferencias.
+4. Retomar P0 con subcasos concretos solo cuando no estén cubiertos; continuar auditorías separadas de las funciones nuevas.
 
 ## 6. Historial resumido de CI y correcciones relevantes
 
@@ -170,5 +177,7 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **#419:** fallo de compilación por import faltante corregido y validado en #420.
 - **#421 / #422:** pruebas y corrección de URL LAN con host válido; #422 verde.
 - **#423:** test/comentario LAN reconciliado y CI completa en success. JVM, Debug, Lint/detekt/ktlint/Kover y Robolectric verdes; Release omitido.
+- **#424:** consolidación del maestro en `709d9755`; CI completa en success (JVM, Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric); Release omitido.
+- **Siguiente commit funcional:** cambio del rótulo de Inicio a “Herramientas” y actualización de este maestro; esperar la nueva CI antes de apilar más cambios.
 - Las ejecuciones fallidas/canceladas se conservan como antecedentes, no como tareas actuales si su causa fue corregida y una CI posterior pasó.
 - `main` queda fuera del alcance. No build local, merge ni Release.

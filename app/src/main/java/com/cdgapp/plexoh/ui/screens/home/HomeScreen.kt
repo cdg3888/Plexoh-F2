@@ -403,7 +403,7 @@ fun HomeScreen(
                         )
                     }
 
-                    // 5. Pestaña Desplegable "Herramientas de Sistema"
+                    // 5. Pestaña Desplegable "Herramientas"
                     ToolsAccordion(
                         expanded = uiState.toolsExpanded,
                         onToggle = { viewModel.setToolsExpanded(!uiState.toolsExpanded) },
@@ -1307,7 +1307,7 @@ private fun ToolsAccordion(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Rounded.Build, null, tint = PlexohColors.ElectricCyan, modifier = Modifier.size(20.dp))
-                    Text("Herramientas de Sistema", style = MaterialTheme.typography.titleMedium)
+                    Text("Herramientas", style = MaterialTheme.typography.titleMedium)
                 }
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = PlexohColors.TextSecondary, modifier = Modifier.rotate(rotation))
             }
