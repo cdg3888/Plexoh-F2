@@ -277,6 +277,43 @@ class CastAndProxyTest {
     }
 
     @Test
+    fun localProxyForwardsRangeRequestsForSeek() {
+        val upstream = MockWebServer()
+        upstream.enqueue(
+            MockResponse()
+                .setResponseCode(206)
+                .setHeader("Content-Type", "video/mp4")
+                .setHeader("Content-Range", "bytes 2-5/10")
+                .setHeader("Content-Length", "4")
+                .setHeader("Accept-Ranges", "bytes")
+                .setBody("2345")
+        )
+        upstream.start()
+        val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
+        val client = OkHttpClient()
+
+        try {
+            val proxiedUrl = proxy.registerUrl(upstream.url("/media.mp4").toString())
+            val request = Request.Builder()
+                .url(proxiedUrl)
+                .header("Range", "bytes=2-5")
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                assertEquals(206, response.code)
+                assertEquals("bytes 2-5/10", response.header("Content-Range"))
+                assertEquals("4", response.header("Content-Length"))
+                assertEquals("2345", response.body?.string())
+            }
+            assertEquals("bytes=2-5", upstream.takeRequest().getHeader("Range"))
+        } finally {
+            proxy.close()
+            upstream.shutdown()
+        }
+    }
+
+    @Test
     fun tokenizedProxyDoesNotForwardPerUrlCredentialsAcrossOrigins() {
         val trustedServer = MockWebServer()
         val otherServer = MockWebServer()
