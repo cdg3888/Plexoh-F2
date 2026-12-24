@@ -42,6 +42,8 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 
 **Regla de actualización:** consultar el HEAD y la ejecución asociada antes de cada nuevo cambio; no marcar como verde por inferencia y no declarar validación física sin dispositivo real.
 
+- [x] El CI #371 detectó que el test LAN generaba CRLF literal doblemente escapado y expiraba por timeout; corregido en este commit junto con el rechazo de rangos explícitos malformados/invertidos. #371 también falló en varias pruebas de Karaoke por `MavenArtifactFetcher.java:129`; queda pendiente determinar si es fallo de descarga de artefactos/entorno o regresión, sin atribuirlo aún al cambio LAN.
+
 ## 3. Correcciones recientes ya incorporadas al código — reconciliar y validar
 
 Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Cambios`. No repetirlas sin encontrar una regresión concreta.

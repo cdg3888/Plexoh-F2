@@ -442,10 +442,10 @@ class CastAndProxyTest {
             try {
                 socket.soTimeout = 3_000
                 val request = buildString {
-                    append("$method $path HTTP/1.1\\r\\n")
-                    append("Host: localhost\\r\\n")
-                    if (range != null) append("Range: $range\\r\\n")
-                    append("Connection: close\\r\\n\\r\\n")
+                    append("$method $path HTTP/1.1\r\n")
+                    append("Host: localhost\r\n")
+                    if (range != null) append("Range: $range\r\n")
+                    append("Connection: close\r\n\r\n")
                 }
                 socket.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
                 return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
@@ -457,20 +457,26 @@ class CastAndProxyTest {
         try {
             val partial = request(server.requestPath, range = "bytes=2-5")
             assertTrue("Expected 206 response: $partial", partial.startsWith("HTTP/1.1 206"))
-            assertTrue(partial.contains("Content-Range: bytes 2-5/10\\r\\n"))
+            assertTrue(partial.contains("Content-Range: bytes 2-5/10\r\n"))
             assertTrue(partial.endsWith("2345"))
 
             val invalid = request(server.requestPath, range = "bytes=10-")
             assertTrue("Expected 416 response: $invalid", invalid.startsWith("HTTP/1.1 416"))
             assertTrue(invalid.contains("Content-Range: bytes */10"))
 
+            val reversed = request(server.requestPath, range = "bytes=5-3")
+            assertTrue("Reversed byte range must be rejected: $reversed", reversed.startsWith("HTTP/1.1 416"))
+
+            val malformed = request(server.requestPath, range = "bytes=1-not-a-number")
+            assertTrue("Malformed byte range must be rejected: $malformed", malformed.startsWith("HTTP/1.1 416"))
+
             val unknownToken = request("/not-the-server-token")
             assertTrue("Unknown token must not expose the media: $unknownToken", unknownToken.startsWith("HTTP/1.1 404"))
 
             val head = request(server.requestPath, method = "HEAD")
             assertTrue("Expected HEAD response: $head", head.startsWith("HTTP/1.1 200"))
-            assertTrue(head.contains("Content-Length: 10\\r\\n"))
-            assertTrue(head.endsWith("\\r\\n\\r\\n"))
+            assertTrue(head.contains("Content-Length: 10\r\n"))
+            assertTrue(head.endsWith("\r\n\r\n"))
         } finally {
             server.close()
             source.delete()

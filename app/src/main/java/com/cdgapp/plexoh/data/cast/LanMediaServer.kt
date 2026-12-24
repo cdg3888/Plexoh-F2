@@ -232,7 +232,11 @@ internal class LanMediaServer private constructor(
             last = totalSize - 1L
         } else {
             first = parts[0].toLongOrNull()?.takeIf { it >= 0L } ?: return null
-            last = parts[1].toLongOrNull()?.takeIf { it >= first } ?: (totalSize - 1L)
+            last = if (parts[1].isBlank()) {
+                totalSize - 1L
+            } else {
+                parts[1].toLongOrNull()?.takeIf { it >= first } ?: return null
+            }
         }
         if (first >= totalSize) return null
         return ByteRange(first, last.coerceAtMost(totalSize - 1L))
