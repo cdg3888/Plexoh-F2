@@ -213,11 +213,7 @@ class LocalStreamHeaderProxy(
                 // De lo contrario, perUrlHeaders podría volver a introducirlas tras filtrar baseHeaders.
                 if (!sameTrustedOrigin) {
                     mergedHeaders.keys
-                        .filter {
-                            it.equals("Cookie", true) ||
-                                it.equals("Authorization", true) ||
-                                it.equals("Proxy-Authorization", true)
-                        }
+                        .filter { isSensitiveCredentialHeader(it) }
                         .toList()
                         .forEach(mergedHeaders::remove)
                 }
@@ -347,9 +343,9 @@ class LocalStreamHeaderProxy(
             if (nextOrigin == null || nextOrigin != currentOrigin) {
                 // Credentials are scoped to the current origin, even when the local proxy
                 // does not require an access token (normal in-app playback).
-                nextBuilder.removeHeader("Cookie")
-                nextBuilder.removeHeader("Authorization")
-                nextBuilder.removeHeader("Proxy-Authorization")
+                request.headers.names()
+                    .filter(::isSensitiveCredentialHeader)
+                    .forEach(nextBuilder::removeHeader)
             }
             response.close()
             activeCalls.remove(call)
@@ -425,6 +421,27 @@ class LocalStreamHeaderProxy(
         return targetUrl.takeIf {
             it.startsWith("http://", true) || it.startsWith("https://", true)
         }
+    }
+
+    /**
+     * Credential-bearing headers must never cross an origin boundary.
+     * Include common API-key and token aliases, not only HTTP auth headers.
+     */
+    private fun isSensitiveCredentialHeader(name: String): Boolean {
+        val normalized = name.trim().lowercase()
+        return normalized in setOf(
+            "cookie",
+            "authorization",
+            "proxy-authorization",
+            "api-key",
+            "x-api-key",
+            "x-auth-token",
+            "x-access-token",
+            "x-refresh-token",
+            "x-amz-security-token"
+        ) || normalized.contains("token") ||
+            normalized.contains("client-secret") ||
+            normalized.endsWith("-api-key")
     }
 
     private fun originOf(rawUrl: String): String? {

@@ -392,3 +392,12 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - CI #408 se conserva como antecedente fallido; no se borra del historial. La prueba corregida y los controles estáticos pasan en #409.
 - Próximo trabajo, sin repetir estas pruebas: barrido sistemático de `DiagnosticLogger.record` y logs directos; luego política de cabeceras HLS/DASH entre orígenes y evaluación CORS/token de `LanMediaServer` sin romper Cast/DLNA. P0-02 sigue abierta. Validación física, proveedores reales y APK Release siguen pendientes.
 - `main` no fue modificado, no hubo merge ni publicación.
+
+
+## 19. Auditoría de cabeceras de credenciales entre orígenes — corrección pendiente de CI (2026-12-24)
+
+- Hallazgo confirmado al revisar `LocalStreamHeaderProxy.kt`: el filtrado cross-origin eliminaba solo `Cookie`, `Authorization` y `Proxy-Authorization`. Cabeceras de autenticación alternativas, como `X-Api-Key`, `X-Auth-Token` y `X-Playback-Token`, podían cruzar el límite de origen cuando estaban en `baseHeaders` o `perUrlHeaders`.
+- Corrección localizada: centralizar la clasificación de cabeceras sensibles y aplicarla tanto al combinar cabeceras en una solicitud cross-origin como al seguir redirecciones. Se conservan cabeceras no credenciales como `Referer` para no romper proveedores que las requieren.
+- Prueba de regresión añadida en `CastAndProxyTest.kt`: registra primero un origen confiable, solicita un recurso desde otro origen e inspecciona las cabeceras que realmente recibe el segundo servidor.
+- Estado: **implementado en la rama, pendiente de CI**. No cerrar P0-02 ni declarar la corrección validada hasta revisar todos los trabajos de la ejecución asociada.
+- No se modificó `main`, no hubo merge ni publicación. La validación física, el APK Release y la compatibilidad con proveedores reales siguen pendientes.

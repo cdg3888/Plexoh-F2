@@ -279,6 +279,49 @@ class CastAndProxyTest {
     }
 
     @Test
+    fun localProxyDoesNotForwardCredentialLikeHeadersToAnotherOrigin() {
+        val trustedOrigin = MockWebServer()
+        val untrustedOrigin = MockWebServer()
+        trustedOrigin.enqueue(MockResponse().setResponseCode(200).setBody("root"))
+        untrustedOrigin.enqueue(MockResponse().setResponseCode(200).setBody("target"))
+        trustedOrigin.start()
+        untrustedOrigin.start()
+
+        val proxy = LocalStreamHeaderProxy(
+            baseHeaders = mapOf(
+                "X-Api-Key" to "base-api-secret",
+                "X-Playback-Token" to "base-playback-secret",
+                "Referer" to trustedOrigin.url("/watch").toString()
+            )
+        )
+        try {
+            // The first registered URL establishes the trusted origin.
+            proxy.registerUrl(trustedOrigin.url("/root.mp4").toString())
+            val target = proxy.registerUrl(
+                untrustedOrigin.url("/segment.ts").toString(),
+                extraHeaders = mapOf("X-Auth-Token" to "per-url-auth-secret")
+            )
+
+            OkHttpClient().newCall(Request.Builder().url(target).get().build()).execute().use {
+                assertEquals(200, it.code)
+                assertEquals("target", it.body?.string())
+            }
+
+            val received = untrustedOrigin.takeRequest(3, TimeUnit.SECONDS)
+            assertNotNull("Expected request to the untrusted origin", received)
+            assertNull(received?.getHeader("X-Api-Key"))
+            assertNull(received?.getHeader("X-Playback-Token"))
+            assertNull(received?.getHeader("X-Auth-Token"))
+            // Non-credential headers remain available for provider compatibility.
+            assertEquals(trustedOrigin.url("/watch").toString(), received?.getHeader("Referer"))
+        } finally {
+            proxy.close()
+            trustedOrigin.shutdown()
+            untrustedOrigin.shutdown()
+        }
+    }
+
+    @Test
     fun localProxyForwardsRangeRequestsForSeek() {
         val upstream = MockWebServer()
         upstream.enqueue(
