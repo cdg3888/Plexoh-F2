@@ -107,6 +107,11 @@ class GoogleDlnaScreencastProvider @Inject constructor(
         }
 
         override fun onSessionStartFailed(session: CastSession, error: Int) {
+            pendingCast = null
+            castLocalServer?.close()
+            castLocalServer = null
+            castHeaderProxy?.close()
+            castHeaderProxy = null
             _castState.value = ScreencastState.Error("No se pudo iniciar la sesión Chromecast (código $error)")
         }
 
@@ -132,6 +137,11 @@ class GoogleDlnaScreencastProvider @Inject constructor(
         }
 
         override fun onSessionResumeFailed(session: CastSession, error: Int) {
+            pendingCast = null
+            castLocalServer?.close()
+            castLocalServer = null
+            castHeaderProxy?.close()
+            castHeaderProxy = null
             _castState.value = ScreencastState.Error("No se pudo reanudar Chromecast (código $error)")
         }
 
