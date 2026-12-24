@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `ae7a2ab1d0b80c11ee8bdd73bb8859bd8fcf219f`; nuevo lote de proxy en validación)  
-**Último CI completado:** #397 (`51604042994`) **success** sobre `ae7a2ab1d0b80c11ee8bdd73bb8859bd8fcf219f`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `66ed0f1f2adad1eb4894648830fe55dda39504f6`)  
+**Último CI completado:** #398 (`51605792487`) **success** sobre `66ed0f1f2adad1eb4894648830fe55dda39504f6`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -302,5 +302,15 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 
 - [x] Revisada la implementación actual de `LocalStreamHeaderProxy.kt`: el modo con token ya comparaba el origen objetivo con el primer origen registrado, pero el modo sin token consideraba confiables todos los orígenes registrados. En HLS, referencias de segmentos/claves se registran sin cabeceras por URL, pero las cabeceras base podían incluir Cookie/Authorization y alcanzar otro origen.
 - [x] Corrección localizada preparada en este lote: fijar el origen inicial para ambos modos y retirar Cookie/Authorization cuando la URL objetivo registrada no coincide con ese origen; se conservan cabeceras no secretas permitidas como User-Agent. Añadida regresión para el modo sin token y cabeceras por URL.
-- [ ] Validar esta corrección en CI y revisar si hay flujos legítimos multi-origen que requieran un diseño explícito de autorización por origen; no reintroducir el reenvío global de credenciales como solución rápida.
+- [x] CI #398 validó el cambio: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido. Esto valida la regresión automatizada añadida, no el comportamiento en todos los proveedores reales.
+- [ ] Revisar flujos legítimos multi-origen que requieran un diseño explícito de autorización por origen; no reintroducir el reenvío global de credenciales como solución rápida.
 - [ ] HLS/DASH real, pruebas físicas y APK Release siguen pendientes.
+
+
+## 11. Actualización tras CI #398 (2026-12-24)
+
+- HEAD de `Remejoras-Cambios`: `66ed0f1f2adad1eb4894648830fe55dda39504f6`.
+- CI #398: éxito en Debug, JVM, Robolectric y Lint/Análisis Estático; Release omitido. URL: https://github.com/cdg3888/Plexoh-F2/actions/runs/51605792487
+- `main` verificada sin cambios: `4082132a54d7e5ecaa54790fc7eacd72671b42f6`.
+- Siguiente tarea técnica: auditar cómo se registran las URLs HLS/DASH multi-origen y definir una política explícita de credenciales por origen; añadir regresiones para URL firmada y redacción de secretos en logs solo donde falte cobertura. No declarar P0-02 cerrado hasta completar la revisión de flujos legítimos y pruebas específicas.
+- No se hizo prueba física, APK Release ni validación integral con proveedores HLS/DASH reales.
