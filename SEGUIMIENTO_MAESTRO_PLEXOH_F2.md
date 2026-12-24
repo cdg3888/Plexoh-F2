@@ -330,3 +330,12 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - **P0-02 continúa abierta.** No repetir pruebas ya verdes para Range/206, cancelación upstream, redirecciones cross-origin y filtrado de las tres cabeceras sin una regresión nueva. Pendiente inspeccionar preservación de query strings firmadas durante reescritura HLS, redacción de URLs/secretos en logs y política de cabeceras para segmentos/claves multi-origen.
 - Después de esta actualización documental, esperar a que termine su CI automática antes de cualquier otro commit, porque el workflow usa `cancel-in-progress: true`.
 - Sin prueba física en teléfono/Android TV, sin validación de proveedores HLS/DASH reales y sin APK Release validada.
+
+
+## 13. Revisión posterior del código HLS — corrección del estado pendiente (2026-12-24)
+
+- Al inspeccionar el HEAD `68d3671bd85ca9a1de1878a03d7e961d2f806c3e`, se confirmó que `CastAndProxyTest.kt` **ya contiene** `localProxyPreservesSignedQueryParametersWhenRewritingHlsReferences`. Verifica referencias relativas y absolutas, parámetros de firma/expiración y preservación de escapes porcentuales después de reescribir la playlist.
+- La prueba forma parte del código presente en el HEAD validado por CI #402; por tanto, la preservación de query strings firmadas en esa ruta está **cubierta por prueba automatizada en CI #402** y no debe volver a listarse como prueba faltante salvo que aparezca una regresión. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51613296826.
+- Revisión estática de `LocalStreamHeaderProxy.kt`: la reescritura HLS resuelve referencias con `URI.resolve` y registra únicamente referencias HTTP(S); no se encontraron llamadas de logging en este archivo. Esto **no** sustituye la auditoría global de logs en otros módulos.
+- Pendientes reales de P0-02: (1) auditoría global de logs y diagnósticos para asegurar que no impriman URLs firmadas/secretos; (2) determinar y probar la política de cabeceras para segmentos y claves HLS/DASH multi-origen sin filtrar credenciales a orígenes no confiables; (3) validación con proveedores reales y dispositivo físico.
+- No se modificó código funcional en esta revisión; solo se corrigió el registro documental para evitar repetir una prueba que ya existe.
