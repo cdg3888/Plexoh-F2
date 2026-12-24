@@ -95,7 +95,8 @@ class PlexohJavascriptBridge internal constructor(
     private val pageState: WebPageState,
     private val onShieldBlockedNotice: (BlockReason, String) -> Unit,
     private val onUrlChanged: (String) -> Unit,
-    private val onBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?, onFinished: () -> Unit) -> Unit,
+    private val onBlobDownloaded:
+        (base64OrDataUrl: String, fileName: String, mimeType: String?, onFinished: () -> Unit) -> Unit,
     private val onBlobDownloadFailedCallback: (String) -> Unit,
     private val onInternalVideoPlayRequestedCallback: (String) -> Boolean
 ) {
@@ -571,8 +572,10 @@ fun PlexohWebView(
     onProgressChanged: (Int) -> Unit,
     onShieldBlockedNotice: (BlockReason, String) -> Unit,
     onHttpErrorReceived: (Int, String) -> Unit = { _, _ -> },
-    onBrowserDownloadRequested: (url: String, fileName: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) -> Unit = { _, _, _, _, _, _ -> },
-    onBrowserBlobDownloaded: (base64OrDataUrl: String, fileName: String, mimeType: String?, onFinished: () -> Unit) -> Unit = { _, _, _, finished -> finished() },
+    onBrowserDownloadRequested:
+        (url: String, fileName: String, userAgent: String?, mimeType: String?, cookie: String?, referer: String?) -> Unit = { _, _, _, _, _, _ -> },
+    onBrowserBlobDownloaded:
+        (base64OrDataUrl: String, fileName: String, mimeType: String?, onFinished: () -> Unit) -> Unit = { _, _, _, finished -> finished() },
     onBrowserDataUrlRequested: (dataUrl: String, fileName: String, mimeType: String?) -> Unit = { _, _, _ -> },
     onOpenUrlInNewTab: (String) -> Unit = {},
     onBrowserDownloadStarted: (String) -> Unit = {},
