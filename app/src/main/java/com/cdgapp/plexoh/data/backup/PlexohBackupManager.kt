@@ -119,10 +119,12 @@ class PlexohBackupManager @Inject constructor(
 
     suspend fun importBackupJson(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                it.readText()
+            val raw = context.contentResolver.openInputStream(uri)?.use {
+                PlexohBackupImportValidator.readBoundedUtf8(it)
             } ?: error("No se pudo leer el archivo de respaldo")
             val root = JSONObject(raw)
+            // Validate size, version and top-level structure before changing preferences or databases.
+            PlexohBackupImportValidator.validate(root)
 
             root.optJSONObject("settings")?.let(preferences::importSettingsJson)
 
@@ -217,3 +219,81 @@ class PlexohBackupManager @Inject constructor(
         }
     }
 }
+
+/**
+ * Defensive validation for user-selected backup files. This is deliberately performed before
+ * importing any settings or database rows to avoid unbounded reads and obvious partial restores.
+ */
+internal object PlexohBackupImportValidator {
+    const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
+
+    private val objectArrays = setOf("favorites", "watchLater", "capturedLinks")
+    private val stringArrays = setOf("musicSearchHistory", "shieldAllowlist")
+    private val objectFields = setOf("settings", "shield")
+    private val recognizedDataFields = objectArrays + stringArrays + objectFields
+
+    fun readBoundedUtf8(input: java.io.InputStream): String {
+        val output = java.io.ByteArrayOutputStream(8 * 1024)
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count == 0) continue
+            if (count > MAX_BACKUP_BYTES - total) {
+                throw IllegalArgumentException("El archivo de respaldo supera el límite de 10 MiB.")
+            }
+            output.write(buffer, 0, count)
+            total += count
+        }
+        if (total == 0) throw IllegalArgumentException("El archivo de respaldo está vacío.")
+        return output.toString(Charsets.UTF_8.name())
+    }
+
+    fun validate(root: JSONObject) {
+        if (root.has("version")) {
+            val rawVersion = root.opt("version") as? Number
+                ?: throw IllegalArgumentException("La versión del respaldo no es válida.")
+            val version = rawVersion.toInt()
+            if (rawVersion.toDouble() != version.toDouble() || version !in 1..2) {
+                throw IllegalArgumentException("Versión de respaldo no compatible.")
+            }
+        }
+        if (recognizedDataFields.none(root::has)) {
+            throw IllegalArgumentException("El archivo no contiene datos de respaldo reconocidos.")
+        }
+
+        objectFields.forEach { key ->
+            if (root.has(key) && root.opt(key) !is JSONObject) {
+                throw IllegalArgumentException("La sección '$key' del respaldo no es válida.")
+            }
+        }
+        objectArrays.forEach { key ->
+            val value = root.opt(key)
+            if (value != null && value !== JSONObject.NULL && value !is JSONArray) {
+                throw IllegalArgumentException("La lista '$key' del respaldo no es válida.")
+            }
+            if (value is JSONArray) {
+                for (index in 0 until value.length()) {
+                    if (value.optJSONObject(index) == null) {
+                        throw IllegalArgumentException("La entrada $index de '$key' no es válida.")
+                    }
+                }
+            }
+        }
+        stringArrays.forEach { key ->
+            val value = root.opt(key)
+            if (value != null && value !== JSONObject.NULL && value !is JSONArray) {
+                throw IllegalArgumentException("La lista '$key' del respaldo no es válida.")
+            }
+            if (value is JSONArray) {
+                for (index in 0 until value.length()) {
+                    if (value.opt(index) !is String) {
+                        throw IllegalArgumentException("La entrada $index de '$key' no es válida.")
+                    }
+                }
+            }
+        }
+    }
+}
+
