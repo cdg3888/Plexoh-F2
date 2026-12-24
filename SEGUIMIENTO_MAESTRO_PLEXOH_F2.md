@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `66ed0f1f2adad1eb4894648830fe55dda39504f6`)  
-**Último CI completado:** #398 (`51605792487`) **success** sobre `66ed0f1f2adad1eb4894648830fe55dda39504f6`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `68d3671bd85ca9a1de1878a03d7e961d2f806c3e`)  
+**Último CI completado:** #402 (`51613296826`) **success** sobre `68d3671bd85ca9a1de1878a03d7e961d2f806c3e`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -314,3 +314,19 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - `main` verificada sin cambios: `4082132a54d7e5ecaa54790fc7eacd72671b42f6`.
 - Siguiente tarea técnica: auditar cómo se registran las URLs HLS/DASH multi-origen y definir una política explícita de credenciales por origen; añadir regresiones para URL firmada y redacción de secretos en logs solo donde falte cobertura. No declarar P0-02 cerrado hasta completar la revisión de flujos legítimos y pruebas específicas.
 - No se hizo prueba física, APK Release ni validación integral con proveedores HLS/DASH reales.
+
+
+## 12. Estado reconciliado — CI #400 a #402 y credenciales cross-origin (2026-12-24)
+
+- HEAD verificado de `Remejoras-Cambios`: `68d3671bd85ca9a1de1878a03d7e961d2f806c3e` (`test: cover cross-origin proxy credentials`). La comparación de la rama con este SHA dio `identical`.
+- `main` sigue fuera del alcance; SHA de referencia conocido: `4082132a54d7e5ecaa54790fc7eacd72671b42f6`. No se hizo merge, release ni build local.
+- CI #400 (`51609694008`) sobre `6622a4dc30ba5cd1f7f5e5c74b313661281a2d6f`: success. Se añadió rechazo de URLs del stream que contienen credenciales incrustadas (`userinfo`).
+  Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51609694008
+- CI #401 (`51611620887`) sobre `edd358e2d6cc5708a9f39eaadbff005f84c12e0d`: success. El filtrado cross-origin ahora elimina también `Proxy-Authorization`, además de `Cookie` y `Authorization`.
+  Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51611620887
+- CI #402 (`51613296826`) sobre el HEAD actual: **success**. Jobs verificados: Compilar APK Debug, Pruebas Unitarias (JVM), Pruebas Robolectric y Lint/Análisis Estático = success; Compilar APK Release = skipped.
+  Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51613296826
+- Regresiones añadidas en `CastAndProxyTest.kt`: el proxy regular no reenvía `Proxy-Authorization` a una URL registrada de otro origen; `registerUrl` rechaza una URL con usuario/contraseña incrustados y devuelve un mensaje que identifica el problema. Estas pruebas quedaron incluidas en CI #402 verde.
+- **P0-02 continúa abierta.** No repetir pruebas ya verdes para Range/206, cancelación upstream, redirecciones cross-origin y filtrado de las tres cabeceras sin una regresión nueva. Pendiente inspeccionar preservación de query strings firmadas durante reescritura HLS, redacción de URLs/secretos en logs y política de cabeceras para segmentos/claves multi-origen.
+- Después de esta actualización documental, esperar a que termine su CI automática antes de cualquier otro commit, porque el workflow usa `cancel-in-progress: true`.
+- Sin prueba física en teléfono/Android TV, sin validación de proveedores HLS/DASH reales y sin APK Release validada.
