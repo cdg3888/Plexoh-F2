@@ -397,6 +397,7 @@ class CastAndProxyTest {
             val received = otherServer.takeRequest()
             assertNull(received.getHeader("Cookie"))
             assertNull(received.getHeader("Authorization"))
+            assertNull(received.getHeader("Proxy-Authorization"))
             assertEquals("Plexoh-Test", received.getHeader("User-Agent"))
         } finally {
             proxy.close()
@@ -467,6 +468,7 @@ class CastAndProxyTest {
             baseHeaders = mapOf(
                 "Cookie" to "base-session=secret",
                 "Authorization" to "Bearer base-secret",
+                "Proxy-Authorization" to "Proxy base-secret",
                 "Referer" to trustedServer.url("/").toString(),
                 "User-Agent" to "Plexoh-Test"
             ),
@@ -483,7 +485,8 @@ class CastAndProxyTest {
                 otherServer.url("/external.mp4").toString(),
                 extraHeaders = mapOf(
                     "Cookie" to "per-url-session=secret",
-                    "Authorization" to "Bearer per-url-secret"
+                    "Authorization" to "Bearer per-url-secret",
+                    "Proxy-Authorization" to "Proxy per-url-secret"
                 )
             )
 
@@ -500,6 +503,23 @@ class CastAndProxyTest {
             proxy.close()
             trustedServer.shutdown()
             otherServer.shutdown()
+        }
+    }
+
+    @Test
+    fun registerUrlRejectsEmbeddedCredentials() {
+        val proxy = LocalStreamHeaderProxy(baseHeaders = emptyMap())
+        try {
+            val error = runCatching {
+                proxy.registerUrl("http://user:secret@127.0.0.1:1234/media.mp4")
+            }.exceptionOrNull()
+            assertNotNull("URL userinfo must be rejected", error)
+            assertTrue(
+                "Error should explain embedded credentials are not allowed",
+                error?.message.orEmpty().contains("credenciales", ignoreCase = true)
+            )
+        } finally {
+            proxy.close()
         }
     }
 
