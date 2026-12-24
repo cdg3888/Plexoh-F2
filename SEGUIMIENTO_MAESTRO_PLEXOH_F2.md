@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `f6073fd6614500d8170f73bff62a4a7f0c40465a`)  
-**Último CI completado:** #386 (`51517837556`) **success** sobre `f6073fd6614500d8170f73bff62a4a7f0c40465a`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `629ad452e0b8ee6cfc74098d212c1921f4677e0a`)  
+**Último CI completado:** #388 (`51522260712`) **success** sobre `629ad452e0b8ee6cfc74098d212c1921f4677e0a`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,7 +31,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado: `f6073fd6614500d8170f73bff62a4a7f0c40465a`. CI #384 validó las correcciones de código en `e6fde3d029e33e71ca26234e4d870928d90b9ff7`; CI #385 validó la actualización documental previa; CI #386 validó este HEAD. Los tres tuvieron **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; Release fue omitido.
+- HEAD verificado: `629ad452e0b8ee6cfc74098d212c1921f4677e0a`. CI #384 validó las correcciones de código; CI #385–#387 validaron reconciliaciones documentales; CI #388 validó la nueva prueba de reenvío Range del proxy. #384 y #388 tuvieron **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; Release fue omitido.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
@@ -246,3 +246,12 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - CI #385 (`51516206277`) sobre el commit documental `784dd47da8f4fc9aebf7a309bd552f1f1712c295`: **success**. Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51516206277.
 - Estado de rama antes de esta actualización: `784dd47da8f4fc9aebf7a309bd552f1f1712c295`; `main` sigue intacta en `4082132a54d7e5ecaa54790fc7eacd72671b42f6`.
 - Se corrige la prioridad documental: el próximo análisis de código será P0-02, proxy multimedia. P0-01 cuenta con CI automatizada verde, pero no se cierra la validación en WebView real ni las pruebas físicas.
+
+
+## 11. Estado actual — CI #388 y prueba Range del proxy (2026-12-24)
+
+- HEAD de `Remejoras-Cambios`: `629ad452e0b8ee6cfc74098d212c1921f4677e0a`. `main` continúa intacta en `4082132a54d7e5ecaa54790fc7eacd72671b42f6`.
+- Añadida prueba `localProxyForwardsRangeRequestsForSeek` en `app/src/test/java/com/cdgapp/plexoh/data/cast/CastAndProxyTest.kt`: verifica que el proxy reenvía `Range: bytes=2-5`, mantiene HTTP 206 y conserva Content-Range, Content-Length y cuerpo parcial.
+- CI #388 (`51522260712`) sobre el commit anterior terminó **success**: JVM, Robolectric, Debug y Lint/Análisis Estático pasaron; Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51522260712. Esta prueba queda validada en CI; no demuestra reproducción física ni completa toda la auditoría P0-02.
+- P0-02 sigue pendiente para revisar cancelación, URLs firmadas, credenciales/cabeceras, redirecciones y comportamiento de error; evitar repetir la prueba Range recién validada sin una regresión concreta.
+- Siguiente paso: continuar la revisión del ciclo de vida/cancelación del proxy y cubrir únicamente los casos sin pruebas existentes. Mantener la regla de no apilar commits mientras haya una CI activa.
