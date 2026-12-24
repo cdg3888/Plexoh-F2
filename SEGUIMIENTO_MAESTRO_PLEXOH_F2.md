@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (reconciliado hasta CI #412; HEAD `1013f9ec4c73b3b7ee3c5cc1d5359b030f40826f` antes del siguiente lote)  
-**Último CI completado:** #412 (`51632618055`) **success** sobre `1013f9ec4c73b3b7ee3c5cc1d5359b030f40826f`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (reconciliado hasta CI #413; HEAD `9f3884d0a607300747715a35a578400c08296428` antes de este registro)  
+**Último CI completado:** #413 (`51641048032`) **success** sobre `9f3884d0a607300747715a35a578400c08296428`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -422,3 +422,14 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Corrección localizada en este lote: redactar `error.javaClass.name` antes de construir `DiagnosticIssueReport`. Se conserva la sanitización de exportación como segunda barrera. Requiere una nueva ejecución de CI antes de marcarla validada.
 - Pendientes principales: barrido sistemático de todos los llamadores de diagnóstico y logs directos; política de cabeceras HLS/DASH multi-origen; CORS/token de `LanMediaServer` y compatibilidad Cast/DLNA. P0-02 sigue abierta. APK Release, proveedores reales y pruebas en teléfono/Android TV siguen pendientes.
 - No se modificó `main`, no hubo merge ni publicación. No realizar otro commit hasta que la ejecución de CI de este lote termine.
+
+
+## 22. CI #413 verde y auditoría inicial de servidor LAN/Cast (2026-12-24)
+
+- CI #413 (run ID `51641048032`) sobre `9f3884d0a607300747715a35a578400c08296428`: **success**. JVM, Robolectric, Lint/Análisis Estático y APK Debug pasaron; APK Release quedó `skipped`. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51641048032.
+- Queda validada por CI la corrección en `DiagnosticLogger.kt`: el nombre de clase de la excepción se redacta antes de construir el informe pendiente y guardarlo, manteniendo la redacción de exportación como defensa adicional.
+- Auditoría inicial de `LanMediaServer.kt`: la ruta de recurso requiere el token aleatorio de 24 bytes codificado en Base64 URL-safe; métodos admitidos para contenido son GET/HEAD y OPTIONS valida también la ruta; se limitan tamaño y cantidad de cabeceras, se valida MIME para evitar inyección CR/LF y se limita la transmisión de archivos a ubicaciones administradas por Plexoh o URI de contenido con tamaño comprobable. No se confirma en esta pasada un defecto que justifique cambiar código a ciegas.
+- Riesgo/decisión pendiente: CORS usa `Access-Control-Allow-Origin: *` deliberadamente para compatibilidad de receptores locales. El token de la URL actúa como credencial bearer; debe mantenerse aleatorio, no registrarse en logs ni compartirse fuera del flujo de casting, y el servidor debe cerrarse al terminar el envío. Verificar esos ciclos de vida en los llamadores y pruebas.
+- `LocalStreamHeaderProxy.kt` tiene token de acceso opcional configurable (`requireAccessToken`, por defecto true), limita métodos/headers y elimina cabeceras sensibles al cruzar orígenes. Falta terminar auditoría de redirecciones y reescritura HLS/DASH con credenciales.
+- Siguiente: rastrear los puntos de inicio/cierre de `LanMediaServer`, los sitios donde se comparte su URL y logs directos de diagnóstico; después completar redirecciones/HLS/DASH. P0-02 sigue abierta. APK Release y pruebas reales en teléfono/Android TV siguen pendientes.
+- No se modificó `main`, no hubo merge ni publicación.
