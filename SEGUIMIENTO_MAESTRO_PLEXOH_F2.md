@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (base auditada `7a41097c86c66bd975be7ce4aeed936cb6703520`; lote de correcciones localizado en curso)  
-**Último CI:** #376 (`51499604073`) está **queued** para validar el lote de redacción de URLs firmadas y deduplicación entre páginas. El CI #375 terminó failure durante cobertura por `MavenArtifactFetcher.java:129` / `java.io.IOException`; no se atribuye al código sin evidencia.  
+**Corte documental:** 2026-12-24 (base auditada antes del lote: `0f25b63cad9d578d5735bf5bc7e6cbff932143e9`; lote actual: puente WebView y política de cookies same-site)  
+**Último CI completado:** #377 (`51499664142`) **success** sobre la base anterior: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido. Esa ejecución no valida el puente WebView integrado en este lote.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -35,6 +35,8 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
+- Run `51499604073` (#376), commit `7a41097c86c66bd975be7ce4aeed936cb6703520`: **cancelled** automáticamente al avanzar la rama; no fue una cancelación manual ni una validación de código. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51499604073.
+- Run `51499664142` (#377), commit `0f25b63cad9d578d5735bf5bc7e6cbff932143e9`: **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; APK Release omitido. Validó redacción de firmas y deduplicación de Shorts, no el puente nuevo. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51499664142.
 - Run `51492979699` (#373), commit documental `dc5e0b178a14eaa3f042cdd206d7cf699333aec2`: **success**. Lint/análisis estático, APK Debug, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51492979699.
 - Run `51490612235` (#372), commit `98fc892f3a837e5d65d4066529b874ec833dcd01`: **success**. APK Debug, Lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51490612235.
 - Run `51488350164` (#371), commit anterior `6eafa41ddb65b6c592a9cfbd70d91372b8af689a`: **failure**. No representa el HEAD actual; #372 revalidó los tests y el código del HEAD.
@@ -58,15 +60,14 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Limpiar transferencias pendientes al destruir WebView sin liberar indebidamente la cuota de guardados que continúan activos.
 - [x] Validar URL de medios con HTTP(S) estricto.
 - [x] Exigir mismo origen para solicitudes de reproducción interna automática.
-- [ ] **Riesgo abierto:** `addJavascriptInterface` no autentica de forma fiable el frame/origen llamador. La validación de la URL proporcionada por JavaScript no acredita la identidad del llamador. Auditar todos los métodos expuestos y diseñar una migración a un canal con origen/frame verificable, compatible con los Android admitidos, o retirar operaciones nativas sensibles de la interfaz global. No integrar el cambio de puente sin verificar los contratos de todos los métodos y los flujos Blob/reproducción.
-- [ ] Añadir pruebas específicas para invocaciones desde iframe, navegación entre orígenes, redirecciones y llamadas a cada método sensible.
-- [x] Inventario confirmado en `PlexohWebView.kt` (HEAD `efb87aca723c2aa0ffeed4e600e3afa831d37667`): 17 métodos `@JavascriptInterface`, registrados globalmente como `PlexohShieldBridge`; el grupo Blob consta de 6 métodos, además del método de reproducción interna y el cambio de URL SPA.
+- [x] Auditoría e implementación integradas: reemplazo de la interfaz global por `WebMessageListener`, validación de origen HTTP(S), rechazo de acciones privilegiadas desde iframes, mensajes JSON acotados y cola nativa limitada. CI del lote actual pendiente.
+- [x] Añadidas pruebas unitarias para origen, esquema, host, puerto, iframes y política same-site.
+- [ ] Pruebas de integración en WebView real para navegación, redirecciones, Blob, ciclo de vida y fallback cuando no se admite `WEB_MESSAGE_LISTENER`.
+- [x] Inventario previo: 17 métodos `@JavascriptInterface`; en el lote actual ya no se registran mediante `addJavascriptInterface`.
 - [x] Efectos identificados: eventos Shield; cambio de URL/título/miniatura; guardado de publicaciones sociales; registro e inspección de medios; lectura de cookies para cabeceras; transferencia Blob hacia descarga.
-- [x] Riesgo confirmado: `addJavascriptInterface` no autentica de forma fiable el frame/origen llamador. Validar URL o comparar con `pageState.currentUrl` no identifica quién llamó.
 - [ ] Riesgo adicional que requiere diseño y pruebas: las notificaciones de medios construyen cabeceras con `CookieManager.getCookie(targetUrl)` y las entregan al sniffer. Antes de migrar el puente, verificar que el flujo de inspección/proxy no reenvíe cookies o credenciales a otro origen ni permita que una página/iframe no confiable fuerce la selección de URL objetivo.
-- [ ] Migración segura: evaluar `WebViewCompat.addWebMessageListener` con reglas de origen explícitas, exigir `isMainFrame` y validar `sourceOrigin`; definir un despacho JSON tipado para los métodos sin retorno. No usar regla `*` como control de acceso.
-- [ ] Compatibilidad crítica antes de retirar el puente antiguo: `buildInternalVideoPlayerScript` espera un retorno booleano síncrono para decidir si pausa el vídeo; Blob usa llamadas por fragmentos de gran tamaño. Diseñar respuestas asíncronas para reproducción y transporte Blob con límites antes de cambiar la interfaz.
-- [ ] Añadir pruebas para origen/puerto/esquema, iframe, navegación/redirección y validación de cada tipo de mensaje; comprobar fallback cuando `WEB_MESSAGE_LISTENER` no esté soportado en el WebView instalado.
+- [x] Migración inicial integrada: despacho JSON tipado; `setOf("*")` solo permite navegar por cualquier sitio y no funciona como autorización.
+- [x] Compatibilidad inicial integrada: el reproductor espera una respuesta asíncrona y Blob confirma cada fragmento con backpressure; límites de tamaño/transferencias se mantienen.
 
 ### 3.2 Descargas HTTP
 - [x] Añadir rechazo de respuesta vacía en descarga secuencial con longitud desconocida y prueba con respuesta chunked vacía.
@@ -80,7 +81,7 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Endurecer lectura de línea de solicitud, ruta, métodos, cantidad y tamaño total de cabeceras.
 - [x] Manejar solicitudes Range y respuestas 416 para rangos inválidos en el servidor LAN.
 - [x] CI #372 valida los cambios recientes de rangos LAN y el encuadre HTTP de la prueba.
-- [ ] Auditar CORS, token de transmisión, acceso desde otras aplicaciones/red local, redirecciones, credenciales, Range/seek y cancelación.
+  La auditoría restante de CORS/token/credenciales/HLS real queda consolidada en P0-02 y P0-03 abajo; no repetir las pruebas de rangos ya validadas en CI #372.
 - [x] Prueba de regresión LAN: Range válido (206), rangos inválidos (416), ruta/token desconocido (404) y HEAD sin cuerpo; validada en CI #372.
 - [ ] Probar HLS/DASH real con segmentos, playlists anidadas, claves, redirecciones y cabeceras requeridas.
 
@@ -94,34 +95,27 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Añadir cobertura del fallback del actualizador ante HTTP 403/429 para no tratar una página HTML como APK.
 - [x] Retirar `continue-on-error` y `|| true` que ocultaban fallos en workflows de lint/análisis.
 - [x] Pruebas directas de `AppUpdateCheckWorker.doWork()` en `ConcurrencyAndUpdaterTest.kt`: HTTP 500 transitorio devuelve retry sin registrar comprobación exitosa; ausencia legítima de nueva versión devuelve success y registra la fecha.
-- [ ] Revisar artefactos y ABI para las variantes Mobile/TV; comprobar que el APK provenga del SHA y workflow esperados.
+  La validación de ABI y variantes Mobile/TV se mantiene como criterio de compatibilidad en P2.
 
 ### 3.6 YouTube Hub / Shorts
 - [x] Deduplicar elementos repetidos dentro de cada página de Shorts.
 - [x] Preservar el cursor de paginación cuando la petición upstream falla.
 - [x] Corregir import de `ShortsPaginationPolicy` en `ShortsViewModel.kt`.
 - [x] CI del HEAD actual confirmado en run #372.
-- [x] Corregir deduplicación entre páginas consecutivas por identidad canónica del vídeo, conservando el elemento existente primero; añadir regresión en `ShortsPaginationPolicyTest`. CI pendiente.
+- [x] Corregida deduplicación entre páginas consecutivas por identidad canónica, conservando el elemento existente primero; CI #377 success.
 - [ ] Revisar fin real de paginación y comportamiento ante cursor repetido.
-
-### 3.7 Otros cambios registrados en commits anteriores
-- [x] Se añadió comparación exacta de versión normalizada para yt-dlp y pruebas.
-- [x] Se corrigió el fallback del actualizador para no ofrecer una URL de página Release como instalador APK.
-- [x] Se endurecieron límites de lectura HTTP y HLS en proxy/LAN.
-- [ ] Verificar cada elemento anterior contra el HEAD y el run final antes de cambiar su estado a **VALIDADO EN CI**.
 
 ## 4. Auditorías pendientes, ordenadas por prioridad
 
 ### P0 — Seguridad y privacidad
-- [ ] Cerrar el diseño del puente JavaScript WebView: inventariar todos los métodos `@JavascriptInterface`, qué acciones nativas pueden ejecutar y qué datos reciben; no confiar en `pageUrl` enviado por el propio JavaScript.
-- [ ] Verificar que navegación externa, iframes, redirecciones y páginas no confiables no puedan solicitar descargas, transferencias Blob, cambios de URL, reproducción ni otras acciones privilegiadas.
-- [ ] Auditar credenciales y cabeceras en proxy de medios: no reenviar `Cookie`/`Authorization` a otro origen; revisar URLs firmadas y redirecciones.
-- [ ] Auditar servidor LAN: token, CORS, exposición en Wi-Fi, acceso desde otras aplicaciones, métodos HTTP, rutas y respuestas de error.
-- [ ] Auditar exportación/importación de respaldo: lectura acotada, versión y esquema, validación antes de escribir, comportamiento ante JSON corrupto y restauración parcial. Los headers guardados pueden contener credenciales: documentar el riesgo sin borrar silenciosamente datos que la función necesita.
-- [x] Ampliar `DiagnosticRedactor` para firmas comunes de CDN/AWS/Google (`sig`, `signature`, `X-Amz-*`, `X-Goog-*`, `hdnea`, `hdnts`, `auth_key`, `jwt`) y añadir regresión; CI pendiente.
-- [ ] Confirmar que tokens de GitHub, cookies, parámetros de URL, rutas privadas y datos personales no se exporten ni se escriban en logs.
-- [ ] Revisar intents/enlaces externos, FileProvider, permisos y entradas de archivos; comprobar el comportamiento de release y Android TV.
-- [x] Fijar y verificar SHA-256 de los modelos FAST y HIGH_QUALITY tanto al descargar como al reutilizar caché. Los valores se contrastaron con los metadatos Xet publicados por Hugging Face: https://huggingface.co/Politrees/UVR_resources/blob/main/models/MDXNet/UVR_MDXNET_9482.onnx y https://huggingface.co/seanghay/uvr_models/blob/main/UVR-MDX-NET-Inst_HQ_3.onnx. Pendiente CI del lote; la verificación de hash no sustituye la auditoría separada de licencia, origen y compatibilidad.
+- [ ] **P0-01 WebView:** validar en la CI de este lote y probar navegación, redirecciones, iframes, Blob, reproducción y fallback en WebView real; no reintroducir `addJavascriptInterface`. Los iframes del mismo origen solo pueden enviar eventos pasivos de bloqueo/detección.
+- [ ] **P0-02 Proxy multimedia:** auditar autenticación local, cabeceras y credenciales cross-origin, URLs firmadas, redirecciones, Range/seek y cancelación.
+- [ ] **P0-03 Servidor LAN/Cast:** revisar token, CORS, exposición en Wi-Fi, rutas/métodos HTTP, expiración y HLS/DASH real.
+- [ ] **P0-04 Respaldo:** mantener lectura acotada y validación previa; revisar restauración parcial y advertir que `headersJson` puede incluir cookies/credenciales.
+- [x] Redacción de firmas CDN/AWS/Google integrada con prueba de regresión; CI #377 success.
+- [ ] **P0-05 Logs y exportaciones:** revisar todos los callsites para tokens, cookies, parámetros/path firmados, rutas privadas y datos personales; la prueba del redactor no sustituye esta auditoría.
+- [ ] **P0-06 Intents y archivos:** validar entradas ACTION_SEND/PROCESS_TEXT, rechazar URLs con credenciales y destinos loopback/locales en flujos externos, revisar FileProvider/permisos y comprobar Release/Android TV.
+- [x] SHA-256 de modelos FAST/HIGH_QUALITY verificado en código y pruebas; CI #373/#374 terminó success. La auditoría separada de licencia, origen y compatibilidad sigue pendiente.
 
 ### P1 — Fiabilidad, pérdida de datos y trabajos de fondo
 - [ ] Revisar el ciclo de vida de Karaoke Studio: trabajos duplicados, recuperación al volver a la pantalla, estados de WorkManager, errores terminales/retry y cancelación profunda de ONNX/FFmpeg.
@@ -188,28 +182,28 @@ Estas son **propuestas/requisitos**, no declaraciones de que estén ausentes del
 - [ ] Añadir módulos opcionales/catálogo con requisitos, tamaño, licencia, almacenamiento y descarga bajo demanda.
 - [ ] No reemplazar ni refactorizar destructivamente Sniffer, NewPipeExtractor, yt-dlp/YTDL, FFmpeg, Media3, LibVLC o Cast/DLNA para introducir estas funciones.
 
-## 6. Requisitos técnicos de Karaoke que requieren decisión basada en evidencia
+## 6. Criterios de aceptación de Karaoke (vinculados a P1, no son tareas duplicadas)
 
 Los antiguos TXT contienen parámetros contradictorios: por ejemplo, valores diferentes para `stereotools=mlev`, tamaños mínimos del modelo de 20 MB frente a 50 MB y distintas propuestas de FFT. No copiar ninguno automáticamente.
 
-- [ ] Leer la implementación real de `OnnxStemSeparatorEngine.kt`, `MdxNetAudioProcessor.kt`, `KaraokeStudioWorker.kt` y sus pruebas.
-- [ ] Confirmar modelo, tensor shape, tasa de muestreo, número exacto de bins y contrato esperado antes de cambiar FFT o buffers.
-- [ ] Verificar descarga con redirecciones, tamaño esperado, archivo temporal, checksum cuando esté disponible y promoción atómica.
-- [ ] Distinguir fallo de red, modelo inválido, incompatibilidad nativa, falta de memoria, cancelación y error FFmpeg.
-- [ ] El fallback debe indicar el motor real utilizado y el motivo sanitizado, sin filtrar tokens ni rutas privadas.
-- [ ] Medir calidad y rendimiento en dispositivo real antes de cambiar parámetros de separación.
+- Leer la implementación real de `OnnxStemSeparatorEngine.kt`, `MdxNetAudioProcessor.kt`, `KaraokeStudioWorker.kt` y sus pruebas.
+- Confirmar modelo, tensor shape, tasa de muestreo, número exacto de bins y contrato esperado antes de cambiar FFT o buffers.
+- Verificar descarga con redirecciones, tamaño esperado, archivo temporal, checksum cuando esté disponible y promoción atómica.
+- Distinguir fallo de red, modelo inválido, incompatibilidad nativa, falta de memoria, cancelación y error FFmpeg.
+- El fallback debe indicar el motor real utilizado y el motivo sanitizado, sin filtrar tokens ni rutas privadas.
+- Medir calidad y rendimiento en dispositivo real antes de cambiar parámetros de separación.
 
-## 7. Matriz mínima de validación para cerrar tareas
+## 7. Matriz de validación (criterios, no tareas duplicadas)
 
 Por cada corrección, registrar: requisito, archivo/método, cambio, test de regresión, run de CI y resultado, riesgo residual y prueba física si corresponde.
 
 - [x] CI del HEAD `98fc892` revisado: JVM, Robolectric, Lint/Detekt/Ktlint/Kover y APK Debug en success; APK Release omitido por condición del workflow.
-- [ ] Pruebas JVM, Robolectric, lint, Detekt/Ktlint y builds Mobile/TV según los workflows reales.
-- [ ] Pruebas de actualización y descarga: 403/429, error transitorio, respuesta vacía, respuesta parcial, reanudación y archivo final.
-- [ ] Pruebas de proxy/LAN: EOF, límites de cabeceras, playlist grande, URI no HTTP, redirección y credenciales cross-origin.
-- [ ] Pruebas de WebView: iframe/origen, navegación, acciones sensibles, blobs, ciclo de vida y vuelta desde Sniffer.
-- [ ] Pruebas de persistencia: importación inválida, versión no soportada, restauración y migración Room.
-- [ ] Pruebas físicas: Browser → Sniffer → Browser; vídeos verticales/horizontales; reproducción en segundo plano; Cast/DLNA; Karaoke con archivo real; Android TV y mando.
+- Pruebas JVM, Robolectric, lint, Detekt/Ktlint y builds Mobile/TV según los workflows reales.
+- Pruebas de actualización y descarga: 403/429, error transitorio, respuesta vacía, respuesta parcial, reanudación y archivo final.
+- Pruebas de proxy/LAN: EOF, límites de cabeceras, playlist grande, URI no HTTP, redirección y credenciales cross-origin.
+- Pruebas de WebView: iframe/origen, navegación, acciones sensibles, blobs, ciclo de vida y vuelta desde Sniffer.
+- Pruebas de persistencia: importación inválida, versión no soportada, restauración y migración Room.
+- Pruebas físicas: Browser → Sniffer → Browser; vídeos verticales/horizontales; reproducción en segundo plano; Cast/DLNA; Karaoke con archivo real; Android TV y mando.
 
 ## 8. Procedimiento de trabajo para cada siguiente tarea
 
@@ -228,4 +222,4 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Siguiente tarea P0:** completar la migración del puente JavaScript de WebView a mensajería con origen/frame verificable, respuestas asíncronas y Blob con confirmación por fragmentos. El lote de redacción de URLs firmadas y deduplicación de Shorts está integrado; CI #376 y validación física siguen pendientes. APK Release también sigue pendiente.
+**Siguiente tarea P0:** validar en CI el puente WebView y las protecciones de cookies same-site integradas en este lote; corregir cualquier fallo real antes de abordar el proxy multimedia. La redacción de firmas y deduplicación de Shorts ya pasaron CI #377. APK Release y pruebas físicas siguen pendientes.
