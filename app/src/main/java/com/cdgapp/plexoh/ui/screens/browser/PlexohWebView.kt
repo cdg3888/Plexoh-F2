@@ -172,17 +172,15 @@ class PlexohJavascriptBridge internal constructor(
                             reply(true)
                         }
                         "onBlobChunkStarted" -> {
-                            onBlobChunkStarted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, 180), stringArg(2, 127))
-                            reply(true)
+                            reply(onBlobChunkStarted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, 180), stringArg(2, 127)))
                         }
                         "onBlobChunkPart" -> {
                             val chunk = stringArg(1, MAX_BLOB_CHUNK_CHARS)
-                            if (chunk == null) reply(false) else {
-                                onBlobChunkPart(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), chunk)
-                                reply(true)
-                            }
+                            reply(chunk != null && onBlobChunkPart(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), chunk))
                         }
-                        "onBlobChunkCompleted" -> { onBlobChunkCompleted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH)); reply(true) }
+                        "onBlobChunkCompleted" -> {
+                            reply(onBlobChunkCompleted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH)))
+                        }
                         "onBlobChunkAborted" -> {
                             onBlobChunkAborted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, MAX_BRIDGE_DETAIL_CHARS))
                             reply(true)
@@ -369,61 +367,67 @@ class PlexohJavascriptBridge internal constructor(
 
     @JavascriptInterface
     @Synchronized
-    fun onBlobChunkStarted(transferId: String?, fileName: String?, mimeType: String?) {
+    fun onBlobChunkStarted(transferId: String?, fileName: String?, mimeType: String?): Boolean {
         val id = transferId?.takeIf {
             it.isNotBlank() && it.length <= MAX_BLOB_TRANSFER_ID_LENGTH
-        } ?: return
-        if (!pendingBlobTransfers.containsKey(id) &&
+        } ?: return false
+        if (pendingBlobTransfers.containsKey(id) ||
             pendingBlobTransfers.size >= MAX_PENDING_BLOB_TRANSFERS
         ) {
-            onBlobDownloadFailedCallback("Ya hay demasiadas descargas blob en curso.")
-            return
+            onBlobDownloadFailedCallback("Ya hay demasiadas descargas blob en curso o el identificador ya existe.")
+            return false
         }
         val safeName = fileName?.trim()?.takeIf { it.isNotBlank() } ?: "descarga"
         pendingBlobTransfers[id] = PendingBlobTransfer(
             fileName = safeName,
             mimeType = mimeType?.takeIf { it.isNotBlank() }
         )
+        return true
     }
 
     @JavascriptInterface
     @Synchronized
-    fun onBlobChunkPart(transferId: String?, base64Chunk: String?) {
-        val id = transferId?.takeIf { it.isNotBlank() } ?: return
-        val chunk = base64Chunk ?: return
-        val transfer = pendingBlobTransfers[id] ?: return
+    fun onBlobChunkPart(transferId: String?, base64Chunk: String?): Boolean {
+        val id = transferId?.takeIf { it.isNotBlank() && it.length <= MAX_BLOB_TRANSFER_ID_LENGTH } ?: return false
+        val chunk = base64Chunk?.takeIf { it.isNotEmpty() && it.length <= MAX_BLOB_CHUNK_CHARS } ?: return false
+        val transfer = pendingBlobTransfers[id] ?: return false
         val pendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }
         if (pendingCharacters.toLong() + chunk.length + activeBlobCharacters > MAX_TOTAL_PENDING_BLOB_CHARS) {
             pendingBlobTransfers.remove(id)
             onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (24 MB).")
-            return
+            return false
         }
         transfer.buffer.append(chunk)
+        return true
     }
 
     @JavascriptInterface
     @Synchronized
-    fun onBlobChunkCompleted(transferId: String?) {
-        val id = transferId?.takeIf { it.isNotBlank() } ?: return
-        val transfer = pendingBlobTransfers.remove(id) ?: return
+    fun onBlobChunkCompleted(transferId: String?): Boolean {
+        val id = transferId?.takeIf { it.isNotBlank() && it.length <= MAX_BLOB_TRANSFER_ID_LENGTH } ?: return false
+        val transfer = pendingBlobTransfers.remove(id) ?: return false
         val payload = transfer.buffer.toString()
         if (payload.isBlank()) {
             onBlobDownloadFailedCallback("El archivo blob descargado está vacío.")
-            return
+            return false
+        }
+        if (payload.length > MAX_BLOB_BASE64_CHARS) {
+            onBlobDownloadFailedCallback("El archivo blob excede el límite de memoria permitido (24 MB).")
+            return false
         }
         val otherPendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }.toLong()
         if (payload.length.toLong() + otherPendingCharacters + activeBlobCharacters > MAX_TOTAL_PENDING_BLOB_CHARS) {
             onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (24 MB).")
-            return
+            return false
         }
-        reserveAndDispatchBlob(payload, transfer.fileName, transfer.mimeType)
+        return reserveAndDispatchBlob(payload, transfer.fileName, transfer.mimeType)
     }
 
     /**
      * Keep an accepted payload charged to the aggregate budget until its asynchronous save
      * completes. The release callback is idempotent to tolerate both finally and Job completion.
      */
-    private fun reserveAndDispatchBlob(payload: String, fileName: String?, mimeType: String?) {
+    private fun reserveAndDispatchBlob(payload: String, fileName: String?, mimeType: String?): Boolean {
         activeBlobCharacters += payload.length.toLong()
         val released = java.util.concurrent.atomic.AtomicBoolean(false)
         val onFinished = {
@@ -440,9 +444,11 @@ class PlexohJavascriptBridge internal constructor(
                 mimeType?.takeIf { it.isNotBlank() },
                 onFinished
             )
+            return true
         } catch (_: Throwable) {
             onFinished()
             onBlobDownloadFailedCallback("No se pudo procesar la descarga blob.")
+            return false
         }
     }
 
@@ -2861,25 +2867,27 @@ private fun buildBlobFetchScript(
                         }
                         var transferId = 'blob_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
                         var chunkSize = 120000;
+                        var transferStarted = false;
                         function abortTransfer(chunkErr) {
-                            if (bridge.onBlobChunkAborted) {
+                            if (transferStarted && bridge.onBlobChunkAborted) {
                                 bridge.onBlobChunkAborted(transferId, (chunkErr && chunkErr.message) ? String(chunkErr.message) : 'Error transfiriendo blob');
                             }
                         }
                         function sendChunk(offset) {
                             if (offset >= payload.length) {
                                 return bridge.onBlobChunkCompleted(transferId).then(function(result) {
-                                    if (!result || !result.ok) throw new Error('No se pudo finalizar la transferencia blob.');
+                                    if (!result || !result.ok || result.result !== true) throw new Error('No se pudo finalizar la transferencia blob.');
                                 });
                             }
                             return bridge.onBlobChunkPart(transferId, payload.substring(offset, offset + chunkSize)).then(function(result) {
-                                if (!result || !result.ok) throw new Error('No se pudo transferir un fragmento blob.');
+                                if (!result || !result.ok || result.result !== true) throw new Error('No se pudo transferir un fragmento blob.');
                                 return sendChunk(offset + chunkSize);
                             });
                         }
                         bridge.onBlobChunkStarted(transferId, resolvedName, resolvedMime)
                             .then(function(result) {
-                                if (!result || !result.ok) throw new Error('No se pudo iniciar la transferencia blob.');
+                                if (!result || !result.ok || result.result !== true) throw new Error('No se pudo iniciar la transferencia blob.');
+                                transferStarted = true;
                                 return sendChunk(0);
                             })
                             .catch(abortTransfer);
