@@ -498,6 +498,7 @@ class CastAndProxyTest {
             val received = otherServer.takeRequest()
             assertNull(received.getHeader("Cookie"))
             assertNull(received.getHeader("Authorization"))
+            assertNull(received.getHeader("Proxy-Authorization"))
             assertEquals("Plexoh-Test", received.getHeader("User-Agent"))
         } finally {
             proxy.close()
