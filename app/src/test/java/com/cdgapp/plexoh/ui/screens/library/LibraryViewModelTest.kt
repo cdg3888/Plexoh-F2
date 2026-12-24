@@ -198,8 +198,12 @@ class LibraryViewModelTest {
         assertEquals("shorts", coordinator.pendingRoute.value)
     }
 
-    private fun item(id: String, category: MediaCategory, path: String, codec: String)
-        = LibraryItem(
+    private fun item(
+        id: String,
+        category: MediaCategory,
+        path: String,
+        codec: String
+    ) = LibraryItem(
         id = id,
         title = "Item $id",
         category = category,
