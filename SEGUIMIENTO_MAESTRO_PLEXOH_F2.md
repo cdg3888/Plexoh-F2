@@ -31,16 +31,14 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD al iniciar este documento: `a6283edeecbfe462f3bcdd08bcc6f19ed5e5c85f`.
+- HEAD verificado al actualizar este seguimiento: `7810632e9691ab27c68d8851629915c5fc59cb4f`.
 - `main` debe permanecer intacta.
-- Run `51474728537` (Debug Test #367), commit `5b350334747664db3e6f9d6b8e7bebd85ac42fea`: **success**. Pruebas JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug `arm64-v8a` pasaron; APK Release fue omitido por las condiciones del workflow. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51474728537.
-- La corrección de importación de respaldo y su validación top-level están validadas en CI en ese commit; los nuevos controles de tipos anidados aún deben pasar CI.
-- Run `51458721829`, commit `16a89923049d53239f6fb447aa7451e5ffd1ae69`: terminó **success** para ese commit anterior; no valida los cambios posteriores.
-- Run `51454286139`, commit `bbbb41dfc7665301a648170b9d00acc4f8540182`: terminó **success** en una versión anterior de la rama.
-- Runs `51451261911` y `51448859678`: fallos históricos; no asumir que quedan resueltos hasta confirmar que el test corregido se ejecutó satisfactoriamente en un commit posterior.
-- Enlace de la CI más reciente conocida: https://github.com/cdg3888/Plexoh-F2/actions/runs/51463636983
+- Run `51479052371` (Debug Test #368), commit `7810632e9691ab27c68d8851629915c5fc59cb4f`: **success**. Los trabajos JVM, APK Debug, Lint/análisis estático y Robolectric terminaron correctamente. APK Release fue omitido por las condiciones del workflow; no se considera validado. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51479052371.
+- La validación de tipos anidados de favoritos, watchLater y capturedLinks está **validada en CI** en el commit anterior.
+- Run `51474728537` (#367) también terminó success, pero el run #368 es la validación más reciente conocida.
+- Los fallos/cancelaciones de runs anteriores son históricos; no describen el estado del HEAD actual.
 
-**Acción obligatoria:** consultar el estado final del run más reciente y revisar jobs/logs fallidos antes de iniciar otra ejecución. No marcar como verde por inferencia.
+**Regla de actualización:** consultar el HEAD y la ejecución asociada antes de cada nuevo cambio; no marcar como verde por inferencia y no declarar validación física sin dispositivo real.
 
 ## 3. Correcciones recientes ya incorporadas al código — reconciliar y validar
 
@@ -54,6 +52,12 @@ Las siguientes correcciones aparecen en el historial reciente de `Remejoras-Camb
 - [x] Exigir mismo origen para solicitudes de reproducción interna automática.
 - [ ] **Riesgo abierto:** `addJavascriptInterface` no autentica de forma fiable el frame/origen llamador. La validación de la URL proporcionada por JavaScript no acredita la identidad del llamador. Auditar todos los métodos expuestos y diseñar una migración a un canal con origen/frame verificable, compatible con los Android admitidos, o retirar operaciones nativas sensibles de la interfaz global. No integrar el cambio de puente sin verificar los contratos de todos los métodos y los flujos Blob/reproducción.
 - [ ] Añadir pruebas específicas para invocaciones desde iframe, navegación entre orígenes, redirecciones y llamadas a cada método sensible.
+- [x] Auditoría inicial del inventario del puente en `PlexohWebView.kt` (HEAD `7810632e9691ab27c68d8851629915c5fc59cb4f`): se encontraron 17 métodos públicos anotados `@JavascriptInterface` (incluidos 8 relacionados con Blob y 2 relacionados con navegación/reproducción); el objeto se registra globalmente como `PlexohShieldBridge`.
+- [x] Inventario de efectos: el puente registra eventos de Shield; modifica estado de URL/título/miniatura; guarda publicaciones sociales; registra/inspecciona medios pasivos y peticiones de red; lee cookies para construir cabeceras; y entrega payloads Blob al flujo de descarga. La validación HTTP(S) de parámetros no autentica al frame llamador.
+- [x] Riesgo confirmado en el diseño actual: `addJavascriptInterface` hace visible el objeto a los frames de la WebView y no proporciona identidad fiable del origen/frame. Comprobar `pageState.currentUrl` o un URL pasado por JS no demuestra quién invocó el método.
+- [ ] Migración segura: evaluar `WebViewCompat.addWebMessageListener` con reglas de origen explícitas, exigir `isMainFrame` y validar `sourceOrigin`; definir un despacho JSON tipado para los métodos sin retorno. No usar regla `*` como control de acceso.
+- [ ] Compatibilidad crítica antes de retirar el puente antiguo: `buildInternalVideoPlayerScript` espera un retorno booleano síncrono para decidir si pausa el vídeo; Blob usa llamadas por fragmentos de gran tamaño. Diseñar respuestas asíncronas para reproducción y transporte Blob con límites antes de cambiar la interfaz.
+- [ ] Añadir pruebas para origen/puerto/esquema, iframe, navegación/redirección y validación de cada tipo de mensaje; comprobar fallback cuando `WEB_MESSAGE_LISTENER` no esté soportado en el WebView instalado.
 
 ### 3.2 Descargas HTTP
 - [x] Añadir rechazo de respuesta vacía en descarga secuencial con longitud desconocida y prueba con respuesta chunked vacía.
