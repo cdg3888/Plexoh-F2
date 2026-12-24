@@ -401,3 +401,14 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - Prueba de regresión añadida en `CastAndProxyTest.kt`: registra primero un origen confiable, solicita un recurso desde otro origen e inspecciona las cabeceras que realmente recibe el segundo servidor.
 - Estado: **implementado en la rama, pendiente de CI**. No cerrar P0-02 ni declarar la corrección validada hasta revisar todos los trabajos de la ejecución asociada.
 - No se modificó `main`, no hubo merge ni publicación. La validación física, el APK Release y la compatibilidad con proveedores reales siguen pendientes.
+
+
+## 20. CI #411 verde y siguiente endurecimiento de diagnósticos (2026-12-24)
+
+- CI #411 (`51628796447`) sobre `22d1cc2efa1eecd590295e4c85235c213619be8e`: **success**. JVM, Robolectric, Lint/Análisis Estático y APK Debug pasaron; APK Release quedó `skipped`. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51628796447.
+- La corrección cross-origin de cabeceras sensibles en `LocalStreamHeaderProxy.kt` queda validada por CI #411. No demuestra compatibilidad con todos los proveedores ni reemplaza pruebas físicas.
+- Nueva auditoría del redactor encontró alias de credenciales no cubiertos explícitamente: `ticket`, `credential(s)`, `secret`, `session`, `session_token`, `sid` y `api_token`. Se amplía el patrón y se agregan pruebas para que estos valores se oculten y se conserven parámetros no sensibles como `quality=720` e `id=123`.
+- Se endurece el límite de exportación en `GitHubIssueReporter.kt`: `exceptionClass` pasa por `DiagnosticRedactor` antes de usarse en el título/cuerpo del issue. El cuerpo HTTP remoto continúa excluido de errores exportables.
+- Estado de esta corrección: **implementada, pendiente de CI**. No marcar como validada hasta revisar todos los jobs de la nueva ejecución.
+- Próximos pendientes sin repetir tareas verdes: barrido sistemático de llamadores de diagnóstico y logs directos; completar política de cabeceras HLS/DASH multi-origen; auditar CORS/token del servidor LAN y compatibilidad Cast/DLNA. P0-02 sigue abierta. APK Release, proveedores reales y pruebas físicas siguen pendientes.
+- Rama base de este lote: `22d1cc2efa1eecd590295e4c85235c213619be8e`. `main` no se modifica; sin merge ni publicación.

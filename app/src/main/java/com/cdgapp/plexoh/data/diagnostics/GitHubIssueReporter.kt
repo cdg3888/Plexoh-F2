@@ -31,14 +31,15 @@ class GitHubIssueReporter @Inject constructor(
             val safeMessage = DiagnosticRedactor.redact(report.message)
             val safeStackTrace = DiagnosticRedactor.redact(report.stackTrace)
             val safeDeviceSummary = DiagnosticRedactor.redact(report.deviceSummary)
-            val title = "[Bug][$safeSource] ${report.exceptionClass.substringAfterLast('.')} en $safeLocation"
+            val safeExceptionClass = DiagnosticRedactor.redact(report.exceptionClass).substringAfterLast('.')
+            val title = "[Bug][$safeSource] $safeExceptionClass en $safeLocation"
             val body = buildString {
                 appendLine("### Reporte Automático de Diagnóstico Plexoh")
                 appendLine()
                 appendLine("**Dispositivo:** $safeDeviceSummary")
                 appendLine("**Ubicación:** `$safeLocation`")
                 appendLine("**Módulo/Fuente:** `$safeSource`")
-                appendLine("**Excepción:** `${report.exceptionClass}`: $safeMessage")
+                appendLine("**Excepción:** `$safeExceptionClass`: $safeMessage")
                 appendLine()
                 appendLine("#### StackTrace")
                 appendLine("```text")

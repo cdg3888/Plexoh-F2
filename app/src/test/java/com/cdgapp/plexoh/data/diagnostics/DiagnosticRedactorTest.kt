@@ -74,4 +74,27 @@ class DiagnosticRedactorTest {
         assertTrue(output.contains("Cookie: [REDACTED]"))
         assertTrue(output.contains("next=visible"))
     }
+    @Test
+    fun redactsCredentialTicketSecretAndSessionAliasesButPreservesOrdinaryParameters() {
+        val input = "https://example.com/video?ticket=ticket-secret&credential=credential-secret&secret=bare-secret&session=session-secret&session_token=session-token-secret&sid=sid-secret&api_token=api-token-secret&quality=720&id=123"
+        val output = DiagnosticRedactor.redact(input)
+
+        assertFalse(output.contains("ticket-secret"))
+        assertFalse(output.contains("credential-secret"))
+        assertFalse(output.contains("bare-secret"))
+        assertFalse(output.contains("session-secret"))
+        assertFalse(output.contains("session-token-secret"))
+        assertFalse(output.contains("sid-secret"))
+        assertFalse(output.contains("api-token-secret"))
+        assertTrue(output.contains("ticket=[REDACTED]"))
+        assertTrue(output.contains("credential=[REDACTED]"))
+        assertTrue(output.contains("secret=[REDACTED]"))
+        assertTrue(output.contains("session=[REDACTED]"))
+        assertTrue(output.contains("session_token=[REDACTED]"))
+        assertTrue(output.contains("sid=[REDACTED]"))
+        assertTrue(output.contains("api_token=[REDACTED]"))
+        assertTrue(output.contains("quality=720"))
+        assertTrue(output.contains("id=123"))
+    }
+
 }
