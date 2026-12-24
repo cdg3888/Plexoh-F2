@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `e6fde3d029e33e71ca26234e4d870928d90b9ff7`)  
-**Último CI completado:** #384 (`51514185495`) **success** sobre `e6fde3d029e33e71ca26234e4d870928d90b9ff7`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `784dd47da8f4fc9aebf7a309bd552f1f1712c295`)  
+**Último CI completado:** #385 (`51516206277`) **success** sobre `784dd47da8f4fc9aebf7a309bd552f1f1712c295`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,7 +31,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado: `e6fde3d029e33e71ca26234e4d870928d90b9ff7`. Los cambios más recientes corrigen formato ktlint en `MediaTrimmerEngine.kt` y `PlexohWebView.kt`, y consumen explícitamente el cuerpo de respuesta en la prueba del límite de playlist HLS. CI #384 valida ese HEAD con **success** (Debug, JVM, Robolectric y Lint/Análisis Estático); Release fue omitido.
+- HEAD verificado: `784dd47da8f4fc9aebf7a309bd552f1f1712c295`. CI #384 validó las correcciones de código en `e6fde3d029e33e71ca26234e4d870928d90b9ff7`; CI #385 validó la actualización documental del seguimiento. Ambos tuvieron **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; Release fue omitido.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
@@ -226,7 +226,7 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Siguiente tarea P0:** validar en CI el puente WebView y las protecciones de cookies same-site integradas en este lote; corregir cualquier fallo real antes de abordar el proxy multimedia. La redacción de firmas y deduplicación de Shorts ya pasaron CI #377. APK Release y pruebas físicas siguen pendientes.
+**Siguiente tarea P0:** continuar con P0-02 (proxy multimedia): auditar autenticación, credenciales cross-origin, URLs firmadas, redirecciones, Range/seek y cancelación. La validación automatizada del puente WebView está verde en CI, pero la prueba de integración en WebView real sigue pendiente. La redacción de firmas y deduplicación de Shorts ya pasaron CI #377. APK Release y pruebas físicas siguen pendientes.
 
 
 ## 8. Actualización de ejecución y correcciones — CI #381 a #384 (2026-12-24)
@@ -239,3 +239,10 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - CI #384 (`51514185495`) sobre `e6fde3d029e33e71ca26234e4d870928d90b9ff7`: **success**. Trabajos revisados: `Pruebas Robolectric`, `Pruebas Unitarias (JVM)`, `Compilar APK Debug` y `Lint y Analisis Estatico` = success; `Compilar APK Release` = skipped. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51514185495. La prueba de proxy/HLS y el lint quedaron cubiertos por el conjunto exitoso de CI, aunque la ejecución no demuestra reproducción HLS/DASH real ni validación física.
 - `main` permanece intacta en `4082132a54d7e5ecaa54790fc7eacd72671b42f6`; HEAD de `Remejoras-Cambios` validado en #384: `e6fde3d029e33e71ca26234e4d870928d90b9ff7`.
 - Siguen pendientes las auditorías P0-02 a P0-06 y las validaciones de integración/dispositivo físico descritas en este documento. No repetir la corrección ktlint ni el consumo del cuerpo de respuesta salvo que aparezca una regresión concreta.
+
+
+## 10. Reconciliación del estado — CI #385 (2026-12-24)
+
+- CI #385 (`51516206277`) sobre el commit documental `784dd47da8f4fc9aebf7a309bd552f1f1712c295`: **success**. Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51516206277.
+- Estado de rama antes de esta actualización: `784dd47da8f4fc9aebf7a309bd552f1f1712c295`; `main` sigue intacta en `4082132a54d7e5ecaa54790fc7eacd72671b42f6`.
+- Se corrige la prioridad documental: el próximo análisis de código será P0-02, proxy multimedia. P0-01 cuenta con CI automatizada verde, pero no se cierra la validación en WebView real ni las pruebas físicas.
