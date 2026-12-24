@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (rama revisada hasta `784dd47da8f4fc9aebf7a309bd552f1f1712c295`)  
-**Último CI completado:** #385 (`51516206277`) **success** sobre `784dd47da8f4fc9aebf7a309bd552f1f1712c295`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
+**Corte documental:** 2026-12-24 (rama revisada hasta `f6073fd6614500d8170f73bff62a4a7f0c40465a`)  
+**Último CI completado:** #386 (`51517837556`) **success** sobre `f6073fd6614500d8170f73bff62a4a7f0c40465a`: Debug, JVM, Robolectric y Lint/Análisis Estático pasaron; Release fue omitido.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -31,7 +31,7 @@ No usar “completado” sin indicar qué evidencia lo respalda.
 ## 2. Estado actual de rama y CI
 
 - Rama de trabajo: `Remejoras-Cambios`.
-- HEAD verificado: `784dd47da8f4fc9aebf7a309bd552f1f1712c295`. CI #384 validó las correcciones de código en `e6fde3d029e33e71ca26234e4d870928d90b9ff7`; CI #385 validó la actualización documental del seguimiento. Ambos tuvieron **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; Release fue omitido.
+- HEAD verificado: `f6073fd6614500d8170f73bff62a4a7f0c40465a`. CI #384 validó las correcciones de código en `e6fde3d029e33e71ca26234e4d870928d90b9ff7`; CI #385 validó la actualización documental previa; CI #386 validó este HEAD. Los tres tuvieron **success** en Debug, JVM, Robolectric y Lint/Análisis Estático; Release fue omitido.
 - `main` permanece fuera del alcance de estos cambios.
 - Run `51495438048` (#374), commit `f10573350f030611a36dde37e2fdbc8175595704`: **success**. APK Debug, lint/análisis estático, Robolectric y JVM unit tests terminaron correctamente; APK Release fue omitido. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51495438048.
 - Run `51497205248` (#375), commit documental `92cd8654f8198c54c8e73b12dbb5e94719dd3630`: **failure**. El trabajo de análisis/cobertura volvió a ejecutar pruebas y registró 72 errores asociados a `MavenArtifactFetcher.java:129` / `java.io.IOException` al descargar artefactos. La causa ambiental es probable, pero no está demostrada. Enlace: https://github.com/cdg3888/Plexoh-F2/actions/runs/51497205248.
