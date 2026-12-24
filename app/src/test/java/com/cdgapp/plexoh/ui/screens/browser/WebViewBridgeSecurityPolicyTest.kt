@@ -28,6 +28,16 @@ class WebViewBridgeSecurityPolicyTest {
     }
 
     @Test
+    fun onlyForwardsCookiesWithinTheSameSiteAndDoesNotMergeDifferentIpHosts() {
+        assertTrue(isSameWebViewSite("https://www.example.com/watch", "https://cdn.example.com/video.mp4"))
+        assertTrue(isSameWebViewSite("https://www.example.co.uk/watch", "https://cdn.example.co.uk/video.mp4"))
+        assertFalse(isSameWebViewSite("https://evil.example", "https://instagram.com/p/123"))
+        assertFalse(isSameWebViewSite("http://127.0.0.1:8080/", "http://127.0.0.2:8080/video"))
+        assertTrue(isSameWebViewSite("http://127.0.0.1:8080/", "http://127.0.0.1:8080/video"))
+        assertFalse(isSameWebViewSite("about:blank", "https://example.com/video"))
+    }
+
+    @Test
     fun rejectsOpaqueInvalidAndCredentialBearingOrigins() {
         assertFalse(isTrustedWebViewBridgeCaller(null, "https://example.com", true, "onInternalVideoPlayRequested"))
         assertFalse(isTrustedWebViewBridgeCaller("about:blank", "null", true, "onInternalVideoPlayRequested"))

@@ -263,6 +263,8 @@ class PlexohJavascriptBridge internal constructor(
         val postUrl = url?.trim()?.takeIf { SocialPostUrlMatcher.isSafeHttpUrl(it) } ?: return
         val detectedPlatform = SocialPostUrlMatcher.platformFor(postUrl) ?: return
         val site = platform?.trim()?.takeIf { it.equals(detectedPlatform, ignoreCase = true) } ?: return
+        // A page must not be able to make the native bridge collect cookies for an unrelated social site.
+        if (!isSameWebViewSite(pageState.currentUrl, postUrl)) return
         title?.takeIf { it.isNotBlank() }?.let { pageState.currentTitle = it }
         recordSocialPost(postUrl, title ?: pageState.currentTitle.orEmpty(), author, site)
     }
@@ -333,12 +335,14 @@ class PlexohJavascriptBridge internal constructor(
         val headers = linkedMapOf<String, String>()
         pageState.currentUserAgent?.takeIf { it.isNotBlank() }?.let { headers["User-Agent"] = it }
         headers["Referer"] = referer
-        try {
-            CookieManager.getInstance().getCookie(targetUrl)
-                ?.takeIf { it.isNotBlank() }
-                ?.let { headers["Cookie"] = it }
-        } catch (_: SecurityException) {
-            // Cookie access can be restricted by the WebView origin.
+        if (isSameWebViewSite(referer, targetUrl)) {
+            try {
+                CookieManager.getInstance().getCookie(targetUrl)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { headers["Cookie"] = it }
+            } catch (_: SecurityException) {
+                // Cookie access can be restricted by the WebView origin.
+            }
         }
         return headers
     }
@@ -1857,6 +1861,21 @@ private fun registerDocumentStartShieldScripts(
     }
     return null
 }
+
+internal fun isSameWebViewSite(pageUrl: String?, targetUrl: String?): Boolean {
+    val pageHost = DomainUtils.extractHost(pageUrl) ?: return false
+    val targetHost = DomainUtils.extractHost(targetUrl) ?: return false
+    if (pageHost.equals(targetHost, ignoreCase = true)) return true
+    if (isIpLiteralWebHost(pageHost) || isIpLiteralWebHost(targetHost)) return false
+    val pageDomain = DomainUtils.registrableDomain(pageHost) ?: return false
+    val targetDomain = DomainUtils.registrableDomain(targetHost) ?: return false
+    return pageDomain.equals(targetDomain, ignoreCase = true)
+}
+
+private fun isIpLiteralWebHost(host: String): Boolean =
+    host.contains(':') || IPV4_LITERAL_PATTERN.matches(host)
+
+private val IPV4_LITERAL_PATTERN = Regex("""(?:\\d{1,3}\\.){3}\\d{1,3}""")
 
 internal fun isTrustedWebViewBridgeCaller(
     pageUrl: String?,
