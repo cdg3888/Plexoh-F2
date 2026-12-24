@@ -189,21 +189,34 @@ class GoogleDlnaScreencastProvider @Inject constructor(
         var castError: Exception? = null
         val cast = try {
             withContext(Dispatchers.Main) {
-                val resolvedCast = runCatching {
+                val resolvedCast = try {
                     (castContext ?: CastContext.getSharedInstance(context)).also {
                         castContext = it
                         registerCastListener(it)
                     }
-                }.onFailure { error ->
-                    if (error is Exception) castError = error
-                    DiagnosticLogger.record("GoogleDlnaScreencastProvider", "CastContext no disponible", error)
-                }.getOrNull()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    castError = error
+                    DiagnosticLogger.record(
+                        "GoogleDlnaScreencastProvider",
+                        "CastContext no disponible",
+                        error
+                    )
+                    null
+                }
                 if (resolvedCast != null) {
-                    runCatching {
+                    try {
                         startCastRouteDiscovery(resolvedCast)
-                    }.onFailure { error ->
-                        if (error is Exception && castError == null) castError = error
-                        DiagnosticLogger.record("GoogleDlnaScreencastProvider", "Error iniciando MediaRouter", error)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (castError == null) castError = error
+                        DiagnosticLogger.record(
+                            "GoogleDlnaScreencastProvider",
+                            "Error iniciando MediaRouter",
+                            error
+                        )
                     }
                 }
                 resolvedCast

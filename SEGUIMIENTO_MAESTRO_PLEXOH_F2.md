@@ -460,3 +460,12 @@ Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; la
 - **Estado:** cambio funcional pendiente de CI. No declarar P0-03 cerrado: siguen pendientes revisión completa de callbacks de sesión, política de exposición de URLs con token, compatibilidad HLS/DASH y pruebas físicas en receptor/teléfono.
 - **Siguiente auditoría:** revisar todos los `DiagnosticLogger.record/log` y mensajes de estado de Cast/DLNA para evitar filtrar URLs firmadas, token LAN, cookies, cabeceras o mensajes upstream; revisar además cancelación de operaciones asíncronas y las pruebas HLS multi-origen sin repetir casos ya validados.
 - No tocar `main`, no hacer merge ni Release y no ejecutar build local.
+
+## 25. Corrección de cancelación absorbida durante descubrimiento Cast (2026-12-24)
+
+- Auditoría posterior a CI #416 detectó que `performDiscovery()` todavía usaba dos bloques `runCatching` dentro de `withContext(Dispatchers.Main)`. Kotlin `runCatching` captura `Throwable`, por lo que podía convertir una `CancellationException` en un fallo ordinario y evitar que la cancelación llegara al `catch` externo.
+- Corrección aplicada en `GoogleDlnaScreencastProvider.kt`: ambos bloques se reemplazaron por `try/catch` explícitos; `CancellationException` se vuelve a lanzar y las excepciones ordinarias mantienen el registro diagnóstico y el comportamiento de descubrimiento tolerante a fallos.
+- CI #416 (run ID `51656338376`) sobre el padre `447b70cab191f52c730c50587340a8f49401b2dd` terminó en **success** en el segundo intento. Esta nueva corrección aún requiere su propia ejecución CI; no está validada todavía.
+- Cobertura dedicada para cancelación de `CastContext`/MediaRouter sigue pendiente de evaluar según los puntos de inyección disponibles. No afirmar cobertura específica por el solo hecho de que el CI general pase.
+- Próximo paso tras CI verde: revisar callbacks de sesión y exposición de errores/URLs firmadas; mantener abiertas las pruebas físicas, compatibilidad con proveedores reales y APK Release. P0-02/P0-03 no se cierran con este cambio.
+- Solo se actualizará la rama `Remejoras-Cambios`; `main` permanece intacta, sin merge ni publicación.
