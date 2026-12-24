@@ -47,7 +47,6 @@ class DiagnosticRedactorTest {
     @Test
     fun redactsCredentialsEmbeddedInUrlAuthority() {
         val output = DiagnosticRedactor.redact("https://user:pass@example.com/private")
-        assertEquals("https://[REDACTED]@example.com", output.substringBefore("/private") + "/private")
         assertEquals("https://[REDACTED]@example.com/private", output)
     }
 }

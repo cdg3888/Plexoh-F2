@@ -2,8 +2,8 @@
 
 **Repositorio:** https://github.com/cdg3888/Plexoh-F2  
 **Rama de trabajo:** `Remejoras-Cambios`  
-**Corte documental:** 2026-12-24 (base auditada `92cd8654f8198c54c8e73b12dbb5e94719dd3630`; lote de correcciones localizado en curso)  
-**Último CI:** #375 (`51497205248`) terminó **failure** en análisis/cobertura al fallar descargas de artefactos de prueba (`MavenArtifactFetcher.java:129`, `java.io.IOException`). Debug y las tareas JVM/Robolectric independientes pasaron; no se considera validación verde.  
+**Corte documental:** 2026-12-24 (base auditada `7a41097c86c66bd975be7ce4aeed936cb6703520`; lote de correcciones localizado en curso)  
+**Último CI:** #376 (`51499604073`) está **queued** para validar el lote de redacción de URLs firmadas y deduplicación entre páginas. El CI #375 terminó failure durante cobertura por `MavenArtifactFetcher.java:129` / `java.io.IOException`; no se atribuye al código sin evidencia.  
 **Propósito:** fuente única para el estado de auditorías, correcciones, validación, integración y nuevas funciones.
 
 > **Reglas de seguridad del proyecto**
@@ -228,4 +228,4 @@ Este archivo sustituye como fuente operativa a los antiguos documentos separados
 
 Los TXT históricos de prompts se consolidan aquí como requisitos resumidos; las instrucciones que nombran Plexoh-F1, que prohíben pruebas o compilación incluso en CI, o que contradicen el código actual no se aplican literalmente. La documentación histórica se elimina de la rama de trabajo después de esta consolidación. Se conserva el archivo de runtime `app/src/main/assets/default_shield_rules.txt`, porque no es documentación: forma parte de los recursos de la aplicación.
 
-**Siguiente tarea P0:** completar la migración del puente JavaScript de WebView a mensajería con origen/frame verificable, respuestas asíncronas y Blob con confirmación por fragmentos. No reabrir las correcciones de Shorts o redacción de firmas ya incorporadas en el lote actual; validar en CI antes de marcarlas como verificadas. APK Release y pruebas físicas siguen pendientes.
+**Siguiente tarea P0:** completar la migración del puente JavaScript de WebView a mensajería con origen/frame verificable, respuestas asíncronas y Blob con confirmación por fragmentos. El lote de redacción de URLs firmadas y deduplicación de Shorts está integrado; CI #376 y validación física siguen pendientes. APK Release también sigue pendiente.
