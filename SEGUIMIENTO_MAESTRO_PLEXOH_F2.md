@@ -4,8 +4,8 @@
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
 - **HEAD funcional validado por CI:** `c83aa4fd6a6cd40c8d1f0d977f64c107bdb519fb` (`ci: cache Robolectric artifacts in analysis job and update audit master`), rama `Remejoras-Cambios`.
-- **Última CI revisada:** [CI #427 — run 51703900482](https://github.com/cdg3888/Plexoh-F2/actions/runs/51703900482), sobre `c83aa4fd6a6cd40c8d1f0d977f64c107bdb519fb`: **success**.
-- **Trabajos de #427:** pruebas JVM = **success**; Robolectric = **success**; Lint + detekt + ktlint + Kover = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**.
+- **Última CI revisada:** [CI #428 — run 51705275559](https://github.com/cdg3888/Plexoh-F2/actions/runs/51705275559), disparada por el commit documental `9845a01de819ec97a68a1c3c78190b66fed94cc3`: **success**. Confirma que el maestro actualizado no rompió el workflow; el código funcional sigue siendo el validado en #427.
+- **Trabajos de #428:** pruebas JVM = **success**; Robolectric = **success**; Lint + detekt + ktlint + Kover = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**.
 - **Resultado del diagnóstico #426 → #427:** añadir la caché `~/.m2/repository/org/robolectric` al job combinado coincidió con la recuperación completa de las pruebas Kover/Robolectric. No se desactivó ni excluyó cobertura o pruebas. Esto valida el cambio de CI; no demuestra que el incidente previo tuviera una causa de red específica.
 - **P0-04:** la validación anidada del bloque `shield` de `d36344a5a744dd2ba3924f2f882367105e1859d1` queda validada en CI #427, incluidas las suites automatizadas. Siguen abiertas la atomicidad de restauración entre preferencias/Room/Shield y el tratamiento de `headersJson`.
 - **Cambio funcional validado en #425:** rótulo visible del acordeón de Inicio cambiado de “Herramientas de Sistema” a “Herramientas”; se conserva el mismo acordeón y sus acciones.
@@ -183,6 +183,7 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **#425:** cambio del rótulo de Inicio a “Herramientas” validado; no reabrir sin regresión.
 - **#426:** `d36344a5` añadió validación anidada del bloque `shield`; las suites independientes pasaron, pero Kover falló con errores de `MavenArtifactFetcher`. Se detectó que el job combinado carecía de caché Robolectric.
 - **#427:** `c83aa4fd` añadió caché de JARs Robolectric al job combinado y terminó con JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug arm64-v8a en **success**; Release **skipped**. P0-04 (validación de estructura anidada) queda validado por CI; atomicidad de restauración y `headersJson` siguen pendientes.
-- **Siguiente lote:** actualizar el estado del maestro con el resultado #427 y luego abordar únicamente la siguiente subauditoría abierta de P0-04; esperar a que termine la CI del commit de documentación antes de apilar cambios.
+- **#428:** CI verde para el commit documental `9845a01d`; todas las comprobaciones ejecutadas pasaron y Release quedó omitido. Sin cambios funcionales respecto al código validado en #427.
+- **Siguiente lote:** auditoría de la atomicidad de restauración entre preferencias, Room y Shield, luego tratamiento de `headersJson`; no apilar cambios hasta terminar la CI correspondiente.
 - Las ejecuciones fallidas/canceladas se conservan como antecedentes, no como tareas actuales si su causa fue corregida y una CI posterior pasó.
 - `main` queda fuera del alcance. No build local, merge ni Release.
