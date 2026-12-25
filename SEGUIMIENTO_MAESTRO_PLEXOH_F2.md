@@ -190,3 +190,13 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **Siguiente lote:** auditoría de la atomicidad de restauración entre preferencias, Room y Shield, luego tratamiento de `headersJson`; no apilar cambios hasta terminar la CI correspondiente.
 - Las ejecuciones fallidas/canceladas se conservan como antecedentes, no como tareas actuales si su causa fue corregida y una CI posterior pasó.
 - `main` queda fuera del alcance. No build local, merge ni Release.
+
+
+## Registro de auditoría — 25 dic 2026 (P0-05)
+
+- **Confirmado por inspección:** la expresión anterior de `DiagnosticRedactor` no reconocía claves JSON entre comillas, porque exigía el separador inmediatamente después del nombre y no contemplaba la comilla de cierre. Se añadió cobertura para claves JSON sensibles entrecomilladas, incluidos `token`, `Authorization` y `Cookie`, preservando las comillas del valor redactado y los valores no sensibles.
+- **Prueba añadida:** `redactsQuotedJsonCredentialKeysAndPreservesJsonValueQuotes` en `DiagnosticRedactorTest.kt`. La validación queda **pendiente de CI** hasta que finalice la ejecución disparada por este commit.
+- **Truncamiento del log heredado:** la inicialización aplica `takeLast(MAX_LOG_CHARS)` antes de sanear y reescribir. Esto limita el archivo persistido a 256.000 caracteres y puede descartar evidencia antigua; queda pendiente contrastar con el contrato de exportación y la política de retención antes de cambiarlo.
+- **P0-05 sigue abierto:** esta corrección cubre un caso específico del redactor; no sustituye el barrido de callsites ni las pruebas de migración del logger.
+- **P0-06 sigue abierto:** las actividades de compartir y la política de URL local necesitan auditoría adicional; no se declara mitigado por esta entrega.
+- **P0-04 sigue abierto:** restauración parcial y `watchLater.headersJson` requieren rastreo y pruebas antes de corregir.

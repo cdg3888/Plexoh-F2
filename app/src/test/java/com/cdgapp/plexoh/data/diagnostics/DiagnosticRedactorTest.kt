@@ -112,4 +112,20 @@ class DiagnosticRedactorTest {
         assertTrue(output.contains("Cookie: [REDACTED]"))
     }
 
+    
+    @Test
+    fun redactsQuotedJsonCredentialKeysAndPreservesJsonValueQuotes() {
+        val input = """{"token":"json-secret","Authorization":"Bearer json-bearer-secret","Cookie":"sid=json-cookie; theme=dark","quality":720}"""
+
+        val output = DiagnosticRedactor.redact(input)
+
+        assertFalse(output.contains("json-secret"))
+        assertFalse(output.contains("json-bearer-secret"))
+        assertFalse(output.contains("json-cookie"))
+        assertFalse(output.contains("theme=dark"))
+        assertTrue(output.contains("\"token\":\"[REDACTED]\""))
+        assertTrue(output.contains("\"Authorization\":\"[REDACTED]\""))
+        assertTrue(output.contains("\"Cookie\":\"[REDACTED]\""))
+        assertTrue(output.contains("\"quality\":720"))
+    }
 }
