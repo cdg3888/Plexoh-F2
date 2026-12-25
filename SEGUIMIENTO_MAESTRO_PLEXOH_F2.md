@@ -3,10 +3,12 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD funcional/documental revisado antes de esta actualización:** `99077d5f2ab9be7023e554675f6673fbdc3506ea` (`fix: validate incoming download share intent action`), rama `Remejoras-Cambios`.
-- **Última CI revisada:** [CI #435 — run 51722568433](https://github.com/cdg3888/Plexoh-F2/actions/runs/51722568433), commit `99077d5f2ab9be7023e554675f6673fbdc3506ea`: **success**.
-- **Trabajos de #435:** pruebas JVM = **success**; Robolectric = **success**; Lint + detekt + ktlint + Kover = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**.
-- **CI #432–#434:** todas terminaron en success; #433 valida la redacción de claves JSON entrecomilladas y #434 la validación de acción en `ShareCaptureActivity`. No reabrir sin regresión.
+- **HEAD funcional/documental revisado antes de esta actualización:** `7cbcd3c3b518e7a2b267d830a80957031a4302d0` (`docs: record CI 439 and cast lifecycle audit`), rama `Remejoras-Cambios`.
+- **Última CI revisada antes de esta actualización:** [CI #440 — run 51730357334](https://github.com/cdg3888/Plexoh-F2/actions/runs/51730357334), commit `7cbcd3c3b518e7a2b267d830a80957031a4302d0`: **success**.
+- **CI #440:** Pruebas JVM = **success**; Robolectric = **success**; Lint/análisis estático = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**. Es validación automatizada/debug, no prueba física ni Release.
+- **CI #439 — run 51729030154**, commit `b6c08d140486a61ee23054414c42c1e1f9a9528f`: **success**. JVM, Robolectric, análisis estático y APK Debug arm64-v8a = **success**.
+- **CI #436–#438:** completadas con **success**. No reabrir sus pruebas cubiertas sin regresión o evidencia nueva.
+- **CI #432–#435:** completadas con **success**; #433 valida redacción de claves JSON entrecomilladas y #434/#435 validan acciones en actividades de compartir. No reabrir sin regresión.
 - **CI #430** (`51709503178`) también terminó en success; no se repiten sus pruebas como tareas abiertas.
 - **Resultado del diagnóstico #426 → #427:** añadir la caché `~/.m2/repository/org/robolectric` al job combinado coincidió con la recuperación completa de las pruebas Kover/Robolectric. No se desactivó ni excluyó cobertura o pruebas. Esto valida el cambio de CI; no demuestra que el incidente previo tuviera una causa de red específica.
 - **P0-04:** la validación anidada del bloque `shield` de `d36344a5a744dd2ba3924f2f882367105e1859d1` queda validada por CI #427 y las CI posteriores verdes. Auditoría inicial del flujo real de `PlexohBackupManager.kt`: la importación aplica ajustes e historial antes de Shield y las tablas Room; no existe una transacción única que abarque esos subsistemas, por lo que un fallo intermedio puede dejar una restauración parcial. La allowlist superior se importa añadiendo entradas, no reemplazando explícitamente el estado previo. `watchLater.headersJson` se exporta e importa en texto sin filtrar, y puede incluir credenciales/cookies; falta definir protección/aviso compatible con reproducción protegida. No modificar aún: completar rastreo de APIs y pruebas de recuperación antes de diseñar la corrección.
@@ -166,7 +168,7 @@ Estas son propuestas que requieren inventario previo; no bloquearlas hasta termi
 3. P0-04: continuar auditoría de atomicidad de restauración entre preferencias/Room/Shield y el manejo de `headersJson`, sin alterar reproducción protegida.
 4. P0-05: completar el barrido global de logs/exportaciones y añadir prueba dirigida para saneamiento de archivos de diagnóstico heredados; revisar pérdida potencial de historial por `takeLast(MAX_LOG_CHARS)`.
 5. P0-06: las validaciones de acción de ambas actividades de compartir están implementadas y validadas en #434/#435; continuar con FileProvider, URLs locales/credenciales y consumidores reales.
-6. Actualización de estado: CI #435 (run `51722568433`) terminó success para JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release skipped. El commit funcional revisado es `99077d5f`.
+6. Actualización de estado: CI #439 (run `51729030154`) y #440 (run `51730357334`) terminaron success para JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release skipped. El HEAD revisado antes de esta actualización documental es `7cbcd3c3b518e7a2b267d830a80957031a4302d0`.
 
 ## 6. Historial resumido de CI y correcciones relevantes
 
@@ -186,6 +188,8 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **#423:** test/comentario LAN reconciliado y CI completa en success. JVM, Debug, Lint/detekt/ktlint/Kover y Robolectric verdes; Release omitido.
 - **#424:** consolidación del maestro en `709d9755`; CI completa en success (JVM, Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric); Release omitido.
 - **#425:** cambio del rótulo de Inicio a “Herramientas” validado; no reabrir sin regresión.
+- **#439:** run `51729030154`, commit `b6c08d140486a61ee23054414c42c1e1f9a9528f`: JVM, Robolectric, análisis estático y APK Debug arm64-v8a en **success**.
+- **#440:** run `51730357334`, commit `7cbcd3c3b518e7a2b267d830a80957031a4302d0`: JVM, Robolectric, análisis estático y APK Debug arm64-v8a en **success**; Release **skipped**. No equivale a prueba física ni Release.
 - **#426:** `d36344a5` añadió validación anidada del bloque `shield`; las suites independientes pasaron, pero Kover falló con errores de `MavenArtifactFetcher`. Se detectó que el job combinado carecía de caché Robolectric.
 - **#427:** `c83aa4fd` añadió caché de JARs Robolectric al job combinado y terminó con JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug arm64-v8a en **success**; Release **skipped**. P0-04 (validación de estructura anidada) queda validado por CI; atomicidad de restauración y `headersJson` siguen pendientes.
 - **#428:** CI verde para el commit documental `9845a01d`; todas las comprobaciones ejecutadas pasaron y Release quedó omitido. Sin cambios funcionales respecto al código validado en #427.
@@ -345,3 +349,14 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 2. Test dedicado de concurrencia y saneamiento heredado de `DiagnosticLogger`.
 3. Matriz de cancelación/reintento para `MediaDownloadWorker` y publicación/indexación Karaoke.
 4. Pruebas físicas de WebView multi-origen, Cast/DLNA y ONNX en SM-A750G siguen pendientes.
+
+## Registro de continuidad — CI #440 y actualización del maestro (25 dic 2026)
+
+- **CI #439:** run [51729030154](https://github.com/cdg3888/Plexoh-F2/actions/runs/51729030154), commit `b6c08d140486a61ee23054414c42c1e1f9a9528f`, rama `Remejoras-Cambios`: **success**. JVM, Robolectric, análisis estático y APK Debug arm64-v8a completados correctamente.
+- **CI #440:** run [51730357334](https://github.com/cdg3888/Plexoh-F2/actions/runs/51730357334), commit `7cbcd3c3b518e7a2b267d830a80957031a4302d0`, rama `Remejoras-Cambios`: **success**. JVM, Robolectric, análisis estático y APK Debug arm64-v8a completados correctamente; Release quedó omitido.
+- **Estado de rama antes de esta actualización documental:** HEAD `7cbcd3c3b518e7a2b267d830a80957031a4302d0`. La consulta de las últimas 10 ejecuciones mostró #431–#440 completadas; no había ejecuciones `queued` o `in_progress`.
+- **P0-03 Cast/DLNA:** se conserva como auditoría estática parcial. Los callers revisados muestran cierres en rutas de stop/error/cancelación, pero falta test específico de todas las transiciones del proveedor y prueba física con receptor real.
+- **P0-05 DiagnosticLogger:** redactor y CI están validados; permanecen abiertas la prueba dirigida de migración de archivos heredados, la carrera potencial entre flush síncrono y escrituras asíncronas, y el barrido global de callsites/exportaciones.
+- **P0-06 FileProvider:** la configuración está inspeccionada, pero el inventario de emisores URI y grants no está completo. Las búsquedas indexadas sin resultados no prueban ausencia. No estrechar rutas ni cambiar cleartext/CORS sin mapear consumidores legítimos.
+- **No cerrar por CI verde:** P0-01/02 integración WebView y flujo de cookies; P0-04 atomicidad de restauración/headersJson; matrices de fallo/cancelación de descargas/Karaoke; pruebas físicas WebView, Cast/DLNA y ONNX en SM-A750G continúan pendientes.
+- **Siguiente paso:** continuar con el inventario verificable de emisores URI y pruebas dirigidas de `DiagnosticLogger`, reutilizando las suites ya verdes y sin reabrir casos cubiertos salvo regresión.
