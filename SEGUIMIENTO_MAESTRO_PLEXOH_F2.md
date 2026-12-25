@@ -590,3 +590,10 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **CI activa al consultar las 10 ejecuciones más recientes:** ninguna; #460 y #459 completadas con éxito. El HEAD de la rama coincide con el commit técnico citado arriba.
 - **Pendientes no cerrados por esta CI:** inventario restante de URI de biblioteca; contrato/errores parciales del backup; WebView real (cookies, orígenes, redirecciones, Blob y lifecycle), Cast/DLNA con receptor físico y pruebas de rendimiento/memoria Karaoke/ONNX en SM-A750G. CI verde no sustituye pruebas físicas.
 - **Restricciones mantenidas:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, no builds locales ni Release. No hacer commits posteriores mientras la CI disparada por esta actualización documental esté activa.
+
+
+## Seguimiento operativo — DiagnosticLogger (25 dic 2026)
+- **Cambio enviado para validación CI:** serializa el flush síncrono de crash con el mismo `fileMutex` que las escrituras de fondo; invalida escrituras en cola tras `clear()` mediante una generación de logs; hace que las tareas de persistencia lean el estado actual de incidencias al obtener el mutex; utiliza un mismo lock para altas, bajas y reconciliación de incidencias cargadas en `init`.
+- Se añadieron pruebas Robolectric para que `clear()` no permita resucitar una escritura encolada y para que la eliminación de una incidencia quede reflejada en disco.
+- El cambio **no se considera cerrado hasta que CI termine en verde**. El flush de crash permanece síncrono; no se introduce FFmpeg ni se cambia ningún flujo ajeno al diagnóstico.
+- Próximas tareas: auditar valores válidos de campos enum de preferencias antes de ampliar validación del backup; luego recuperación de descargas parciales y matriz de pruebas físicas WebView/Cast/DLNA/ONNX. No declarar pruebas físicas como realizadas sin ejecutarlas.

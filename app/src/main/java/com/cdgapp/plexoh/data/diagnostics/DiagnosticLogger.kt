@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -43,6 +44,8 @@ class DiagnosticLogger @Inject constructor(
     private val logFile = File(context.filesDir, FILE_NAME)
     private val issuesFile = File(context.filesDir, ISSUES_FILE_NAME)
     private val lock = Any()
+    private val issueLock = Any()
+    private var logGeneration = 0L
     private val fileMutex = Mutex()
     private val ioScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
@@ -114,8 +117,11 @@ class DiagnosticLogger @Inject constructor(
                     _logs.value = inMemoryBuffer.toString()
                 }
             }
-            if (initialIssues.isNotEmpty()) {
-                _pendingIssues.value = initialIssues
+            synchronized(issueLock) {
+                val runtimeIssues = _pendingIssues.value
+                val merged = (runtimeIssues + initialIssues).distinctBy { it.id }.take(25)
+                _pendingIssues.value = merged
+                if (merged != initialIssues) saveIssuesToDisk()
             }
         }
     }
@@ -174,12 +180,14 @@ class DiagnosticLogger @Inject constructor(
         }
 
         val snapshot: String
+        val generation: Long
         synchronized(lock) {
             inMemoryBuffer.append(entry).append('\n')
             if (inMemoryBuffer.length > MAX_LOG_CHARS) {
                 inMemoryBuffer.delete(0, inMemoryBuffer.length - MAX_LOG_CHARS)
             }
             snapshot = inMemoryBuffer.toString()
+            generation = logGeneration
             _logs.value = snapshot
         }
 
@@ -194,28 +202,41 @@ class DiagnosticLogger @Inject constructor(
                 stackTrace = stackTrace.ifBlank { DiagnosticRedactor.redact(Thread.currentThread().stackTrace.joinToString("\n")) },
                 deviceSummary = getDeviceSummary()
             )
-            val updatedIssues = synchronized(this) {
-                val current = _pendingIssues.value
-                (listOf(issueReport) + current).take(25)
+            synchronized(issueLock) {
+                _pendingIssues.value = (listOf(issueReport) + _pendingIssues.value)
+                    .distinctBy { it.id }
+                    .take(25)
+                saveIssuesToDisk()
             }
-            _pendingIssues.value = updatedIssues
-            saveIssuesToDisk(updatedIssues)
         }
 
         if (flushSynchronously) {
             runCatching {
-                logFile.parentFile?.mkdirs()
-                logFile.writeText(snapshot)
+                runBlocking {
+                    fileMutex.withLock {
+                        val currentSnapshot = synchronized(lock) {
+                            if (generation == logGeneration) inMemoryBuffer.toString() else null
+                        }
+                        if (currentSnapshot != null) {
+                            logFile.parentFile?.mkdirs()
+                            logFile.writeText(currentSnapshot)
+                        }
+                    }
+                }
             }
         } else {
             ioScope.launch {
                 fileMutex.withLock {
                     runCatching {
-                        logFile.parentFile?.mkdirs()
-                        logFile.appendText("$entry\n")
-                        if (logFile.length() > MAX_DISK_BYTES) {
-                            val currentText = synchronized(lock) { inMemoryBuffer.toString() }
-                            logFile.writeText(currentText)
+                        val currentSnapshot = synchronized(lock) {
+                            if (generation == logGeneration) inMemoryBuffer.toString() else null
+                        }
+                        if (currentSnapshot != null) {
+                            logFile.parentFile?.mkdirs()
+                            logFile.writeText(currentSnapshot)
+                            if (logFile.length() > MAX_DISK_BYTES) {
+                                logFile.writeText(currentSnapshot.takeLast(MAX_LOG_CHARS))
+                            }
                         }
                     }
                 }
@@ -224,17 +245,19 @@ class DiagnosticLogger @Inject constructor(
     }
 
     fun removeIssue(issueId: String) {
-        val updated = _pendingIssues.value.filterNot { it.id == issueId }
-        _pendingIssues.value = updated
-        saveIssuesToDisk(updated)
+        synchronized(issueLock) {
+            _pendingIssues.value = _pendingIssues.value.filterNot { it.id == issueId }
+            saveIssuesToDisk()
+        }
     }
 
-    private fun saveIssuesToDisk(issues: List<DiagnosticIssueReport>) {
+    private fun saveIssuesToDisk() {
         ioScope.launch {
             fileMutex.withLock {
                 runCatching {
+                    val currentIssues = synchronized(issueLock) { _pendingIssues.value }
                     issuesFile.parentFile?.mkdirs()
-                    writeIssuesFile(issues)
+                    writeIssuesFile(currentIssues)
                 }
             }
         }
@@ -261,10 +284,13 @@ class DiagnosticLogger @Inject constructor(
 
     fun clear() {
         synchronized(lock) {
+            logGeneration++
             inMemoryBuffer.setLength(0)
             _logs.value = ""
         }
-        _pendingIssues.value = emptyList()
+        synchronized(issueLock) {
+            _pendingIssues.value = emptyList()
+        }
         ioScope.launch {
             fileMutex.withLock {
                 runCatching {

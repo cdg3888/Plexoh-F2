@@ -52,6 +52,43 @@ class DiagnosticLoggerTest {
         }
     }
 
+
+    @Test
+    fun clearInvalidatesQueuedLogWrites() {
+        val context = RuntimeEnvironment.getApplication()
+        val logFile = File(context.filesDir, DiagnosticLogger.FILE_NAME)
+        logFile.delete()
+        val logger = DiagnosticLogger(context)
+        try {
+            logger.log("UnitTest", "queued-before-clear")
+            logger.clear()
+            Thread.sleep(100)
+            assertEquals("", logger.logs.value)
+            assertTrue(!logFile.exists() || logFile.readText().isEmpty())
+        } finally {
+            logger.release()
+        }
+    }
+
+    @Test
+    fun removingIssuePersistsLatestIssueState() {
+        val context = RuntimeEnvironment.getApplication()
+        val issuesFile = File(context.filesDir, DiagnosticLogger.ISSUES_FILE_NAME)
+        issuesFile.delete()
+        val logger = DiagnosticLogger(context)
+        try {
+            logger.log("UnitTest", "Failed request token=private-token", IllegalStateException("token=private-token"))
+            val issueId = logger.pendingIssues.value.first().id
+            logger.removeIssue(issueId)
+            awaitCondition { logger.pendingIssues.value.none { it.id == issueId } }
+            awaitCondition {
+                runCatching { org.json.JSONArray(issuesFile.readText()).length() == 0 }.getOrDefault(false)
+            }
+        } finally {
+            logger.release()
+        }
+    }
+
     private fun awaitCondition(condition: () -> Boolean) {
         val deadline = System.nanoTime() + 5_000_000_000L
         while (!condition() && System.nanoTime() < deadline) {
