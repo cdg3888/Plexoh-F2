@@ -34,6 +34,11 @@ class ShareCaptureActivity : ComponentActivity() {
     }
 
     private fun processIntent(intent: Intent?) {
+        // Exported activity: accept only the actions declared in the manifest filters.
+        if (intent?.action !in setOf(Intent.ACTION_SEND, Intent.ACTION_PROCESS_TEXT)) {
+            finishSilently()
+            return
+        }
         val intentKey = intent?.let {
             "${it.action.orEmpty()}|${it.data}|${it.getStringExtra(Intent.EXTRA_TEXT).orEmpty()}|${it.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()}|${it.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)?.toString().orEmpty()}"
         } ?: "empty"
