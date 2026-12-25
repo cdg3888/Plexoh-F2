@@ -3,10 +3,11 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD antes de la corrección de pruebas:** `e73dbf1104a65340beff5f31990eba3ad6611b58` (`fix: safely resolve shared media file URIs`), rama `Remejoras-Cambios`.
-- **CI #443 — run 51739926285:** **failure**. APK Debug arm64-v8a y Android Lint pasaron; JVM y Robolectric fallaron en los cuatro casos nuevos de `MediaPlayerShareUriTest`; detekt/ktlint/Kover también falló por formato/import no usado y por el fallo de pruebas. Release quedó omitido.
-- **Causa raíz identificada:** `resolveShareFile` usaba `android.net.Uri.parse`, que en tests JVM sin Robolectric lanza `RuntimeException` (“method not mocked”). Se reemplaza solo el análisis de URI `file:` en este helper por `java.net.URI`; se corrige además el orden de imports y el salto de línea final del test. Se mantiene el comportamiento de rutas de archivos y el manejo de `content://` en la función de compartir.
-- **CI activas antes de esta corrección:** ninguna en la consulta de Actions. Corrección y maestro se agrupan en un solo commit; la nueva CI queda pendiente de confirmación.
+- **HEAD validado:** `3f1bc501889edefafa54cff70256fdab3129b17c` (`fix: make shared media URI tests JVM-safe`), rama `Remejoras-Cambios`.
+- **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
+- **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
+- **CI #444 valida la corrección automatizada**, pero no valida compartir archivos en dispositivo físico ni cierra el inventario completo de emisores URI y grants.
+- **CI activas al consultar Actions:** ninguna. El siguiente commit documental se hará solo tras confirmar de nuevo que no haya ejecuciones activas.
 - **Alcance de CI:** validación automatizada Debug; no equivale a prueba física ni Release.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
 
@@ -394,3 +395,12 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - La compilación Debug arm64-v8a y Android Lint sí pasaron en #443; esto no sustituye las suites JVM/Robolectric ni el análisis estático completo.
 - **Estado de la corrección:** commit y CI nueva pendientes de confirmación. No marcar P0-06 como cerrado; la auditoría de todos los emisores URI y pruebas físicas sigue pendiente.
 - **Próximo paso:** validar la CI de la corrección; si falla, inspeccionar logs antes de nuevos cambios. No ejecutar Release ni builds locales.
+
+
+## Continuidad tras CI #444 — 25 dic 2026
+
+- [CI #444](https://github.com/cdg3888/Plexoh-F2/actions/runs/51744598998), run `51744598998`, commit `3f1bc501889edefafa54cff70256fdab3129b17c`, rama `Remejoras-Cambios`: **success** en JVM, Robolectric, lint/análisis estático y APK Debug arm64-v8a. Release fue omitido.
+- La corrección de `resolveShareFile` queda validada por CI para rutas normales, URI `file:`, entradas vacías/inexistentes y directorios. No equivale a validación física de los intents externos ni a inventario completo de FileProvider.
+- **Auditoría estática dirigida de `DiagnosticLogger.kt`:** confirmado que `flushSynchronously=true` escribe `logFile` fuera de `fileMutex`, mientras las escrituras asíncronas, la inicialización y `clear()` usan ese mutex. Hay una carrera reproducible por diseño entre el flush síncrono y las operaciones asíncronas; `clear()` también puede competir con entradas encoladas y dejar disco/memoria temporalmente inconsistentes. No se cambia el logger todavía: falta añadir pruebas de concurrencia/clear y definir un mecanismo de serialización que no bloquee ni deadlockee el manejador de crash.
+- El logger sí redacciona el contenido cargado del archivo heredado antes de reescribirlo, y redacciona campos al cargar incidencias. Si el JSON de incidencias está malformado, la lectura falla y se conserva el archivo para diagnóstico; la escritura de la lista vacía no se ejecuta porque la excepción salta al `getOrDefault` externo.
+- **Próximo paso:** diseñar y probar serialización de escritura/clear de `DiagnosticLogger` sin modificar comportamiento funcional de exportación; en paralelo completar el inventario P0-06 de emisores URI con lectura dirigida de callers. No repetir suites ShareCapture/ShareDownload ya validadas en #434/#435.
