@@ -1,0 +1,62 @@
+package com.cdgapp.plexoh.data.diagnostics
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class DiagnosticLoggerTest {
+    @Test
+    fun logRedactsSecretsFromMemoryAndPersistedFile() {
+        val context = RuntimeEnvironment.getApplication()
+        val logFile = File(context.filesDir, DiagnosticLogger.FILE_NAME)
+        logFile.delete()
+        val logger = DiagnosticLogger(context)
+
+        try {
+            logger.log("UnitTest", "Request https://example.com/video?access_token=private-token&quality=720")
+
+            assertTrue(logger.logs.value.contains("quality=720"))
+            assertFalse(logger.logs.value.contains("private-token"))
+            awaitCondition {
+                logFile.exists() && logFile.readText().contains("quality=720")
+            }
+            val persisted = logFile.readText()
+            assertFalse(persisted.contains("private-token"))
+            assertTrue(persisted.contains("access_token=[REDACTED]"))
+        } finally {
+            logger.release()
+        }
+    }
+
+    @Test
+    fun errorLogCreatesRedactedPendingIssue() {
+        val context = RuntimeEnvironment.getApplication()
+        File(context.filesDir, DiagnosticLogger.ISSUES_FILE_NAME).delete()
+        val logger = DiagnosticLogger(context)
+
+        try {
+            logger.log("UnitTest", "Failed request token=private-token", IllegalStateException("private-token"))
+
+            val issue = logger.pendingIssues.value.first()
+            assertEquals("UnitTest", issue.source)
+            assertFalse(issue.message.contains("private-token"))
+            assertFalse(issue.stackTrace.contains("private-token"))
+        } finally {
+            logger.release()
+        }
+    }
+
+    private fun awaitCondition(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (!condition() && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+        }
+        assertTrue("Condition was not satisfied within 5 seconds", condition())
+    }
+}

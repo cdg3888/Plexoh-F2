@@ -439,3 +439,11 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - En la consulta de Actions antes de esta actualización, CI #446 (run `51748428396`) era la última ejecución y estaba en success; no había runs queued/in_progress/waiting/pending.
 - Esta actualización es documental, no contiene cambios de Kotlin, configuración ni tests. La nueva CI que se active al guardar el maestro debe comprobarse antes de cualquier otro commit.
 - No se hicieron builds locales ni Release. Las pruebas físicas WebView, Cast/DLNA y ONNX en SM-A750G siguen pendientes.
+
+
+## Continuidad de trabajo — pruebas base de DiagnosticLogger (25 dic 2026)
+
+- Estado previo confirmado antes de preparar el cambio: rama `Remejoras-Cambios`, HEAD `ba9f8de2d24f8fd3944e0d147571be9dcd8cff24`; CI #447 (`51796576118`) completada con `success`. Las 12 ejecuciones más recientes consultadas estaban completadas; no se observó CI activa.
+- Se añade `DiagnosticLoggerTest.kt` con dos comprobaciones dirigidas bajo Robolectric: (1) un mensaje con token en URL queda redactado tanto en memoria como en el archivo persistido; (2) un error genera una incidencia pendiente cuyo mensaje y stack trace no exponen el secreto de prueba.
+- Estas pruebas cubren el comportamiento base de redacción/persistencia y creación de incidencias; **no** prueban ni resuelven las carreras estáticas entre flush síncrono, escrituras asíncronas y `clear()`. Esas pruebas concurrentes quedan abiertas hasta disponer de un punto de sincronización determinista; no se modifica el logger productivo en este paso.
+- No se ejecutaron builds locales ni Release. La validez de compilación y ejecución queda pendiente de la CI que se active tras este commit; no marcar tests como aprobados hasta revisar el resultado real.
