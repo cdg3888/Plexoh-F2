@@ -320,3 +320,28 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 2. Añadir pruebas de `DiagnosticLogger` para saneamiento heredado, JSON válido/malformado y concurrencia de escrituras.
 3. Revisar callers de `LanMediaServer.start/close` y matriz de cancelación/reintentos de descargas/Karaoke.
 4. Mantener las pruebas físicas de WebView multi-origen, Cast/DLNA y separación ONNX en SM-A750G como pendientes explícitos.
+
+
+## Registro de continuidad — CI #439 y ciclo de vida Cast/DLNA (25 dic 2026)
+
+### CI #439 confirmada
+- Run `51729030154`, commit `b6c08d140486a61ee23054414c42c1e1f9a9528f`, rama `Remejoras-Cambios`: **success**.
+- Jobs verificados: Compilar APK Debug arm64-v8a, Pruebas Unitarias JVM, Pruebas Robolectric y Lint/Análisis Estático; todos completados con success. Release no forma parte de esta validación.
+- La consulta de ejecuciones mostró #439–#434 completadas con success y sin ejecuciones activas en ese momento.
+
+### P0-06 — inventario parcial de emisores de URI
+- La búsqueda indexada del repositorio para `getUriForFile`, `grantUriPermission`, `FLAG_GRANT_READ_URI_PERMISSION`, `ClipData.newUri` y `EXTRA_STREAM` devolvió cero resultados; dado que la búsqueda puede limitarse a la rama por defecto, esto **no** demuestra ausencia en `Remejoras-Cambios`.
+- Revisadas `ShareCaptureActivity` y `ShareDownloadActivity`: reciben acciones `ACTION_SEND`/ `ACTION_PROCESS_TEXT` y validan la acción; en los fragmentos inspeccionados no se observó uso de FileProvider.
+- Estado: configuración del proveedor conocida, inventario de emisores URI sigue sin cerrar. No estrechar `file_paths.xml` todavía.
+
+### P0-03 — seguimiento de ciclo de vida Cast/DLNA
+- `DlnaTransportController.play()` cierra la sesión anterior mediante `stop()`; para archivos locales crea `LanMediaServer` y conserva referencia local. `stop()` intenta detener dispositivo y cierra el servidor en `finally`.
+- `GoogleDlnaScreencastProvider` mantiene referencias separadas para servidores locales Cast y DLNA; se observan cierres en errores de sesión, preparación de nuevo stream, desconexión, cancelación y fallo/cancelación de transmisión. La inspección estática no prueba todos los interleavings ni la conducta de receptores reales.
+- `CastAndProxyTest` incluye pruebas de integración de `LanMediaServer` para Range, HEAD, token desconocido, cabeceras EOF y varias políticas del proxy. No se encontró un test dedicado que compruebe explícitamente cada transición start/close del proveedor.
+- Pendiente: test de cierre en error/cancelación y validación física con Chromecast/televisor DLNA real. No cambiar CORS ni la política de servidor sin prueba de compatibilidad.
+
+### Próximas tareas
+1. Inspección de callsites restantes de URI y compartir mediante lectura de archivos en la rama activa; las búsquedas indexadas no son concluyentes.
+2. Test dedicado de concurrencia y saneamiento heredado de `DiagnosticLogger`.
+3. Matriz de cancelación/reintento para `MediaDownloadWorker` y publicación/indexación Karaoke.
+4. Pruebas físicas de WebView multi-origen, Cast/DLNA y ONNX en SM-A750G siguen pendientes.
