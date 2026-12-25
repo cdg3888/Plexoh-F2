@@ -102,6 +102,35 @@ class PlexohBackupImportValidatorTest {
         PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"globalConfig":{},"allowlist":[]}}"""))
     }
 
+
+    @Test
+    fun rejectsInvalidSettingsFieldTypesBeforeImport() {
+        val invalidSettings = listOf(
+            """{"browserUseInternalPlayer":"false"}""",
+            """{"maxConcurrentDownloads":"3"}""",
+            """{"simpleCacheMaxMb":256.5}""",
+            """{"searchEngine":false}""",
+            """{"downloadSubfolder":null}""",
+            """{"trimAutoFallbackEnabled":0}"""
+        )
+        invalidSettings.forEach { settings ->
+            assertThrows(IllegalArgumentException::class.java) {
+                PlexohBackupImportValidator.validate(
+                    JSONObject("""{"version":2,"settings":$settings}""")
+                )
+            }
+        }
+    }
+
+    @Test
+    fun acceptsValidSettingsFieldTypes() {
+        PlexohBackupImportValidator.validate(
+            JSONObject(
+                """{"version":2,"settings":{"browserHomeUrl":"https://example.com","browserUseInternalPlayer":true,"maxConcurrentDownloads":2,"simpleCacheMaxMb":256,"searchEngine":"DUCKDUCKGO","trimAutoFallbackEnabled":false}}"""
+            )
+        )
+    }
+
     @Test
     fun boundedReaderAcceptsInputWithinLimit() {
         val result = PlexohBackupImportValidator.readBoundedUtf8(

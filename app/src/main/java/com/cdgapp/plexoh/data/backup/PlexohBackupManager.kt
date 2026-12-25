@@ -319,7 +319,48 @@ internal object PlexohBackupImportValidator {
                 }
             }
         }
+        root.optJSONObject("settings")?.let(::validateSettings)
         root.optJSONObject("shield")?.let(::validateShieldSection)
+    }
+
+
+    private fun validateSettings(settings: JSONObject) {
+        val stringFields = setOf(
+            "browserHomeUrl", "searchEngine", "userAgentMode", "defaultBulkQuality",
+            "defaultMusicAudioFormat", "downloadSubfolder", "youtubeEngine",
+            "videoPlayerEngine", "ytdlpChannel", "updateCheckInterval", "themeAccent",
+            "subtitleLanguage", "biometricLockMode", "librarySortOrder",
+            "castProtocolPreference", "audioTrimEngine", "videoTrimEngine"
+        )
+        val booleanFields = setOf(
+            "browserUseInternalPlayer", "wifiOnlyDownloads", "showClipboardCardOnHome",
+            "showShortcutsOnHome", "downloadSubtitles", "embedMediaTags",
+            "preferAvcCompatibility", "useLanProxyForProtectedCast",
+            "enableGlobalPictureInPicture", "trimAutoFallbackEnabled"
+        )
+        val numberFields = setOf(
+            "maxConcurrentDownloads", "turboThreadsPerDownload", "simpleCacheMaxMb"
+        )
+
+        stringFields.forEach { field ->
+            if (settings.has(field) && settings.opt(field) !is String) {
+                throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser texto.")
+            }
+        }
+        booleanFields.forEach { field ->
+            if (settings.has(field) && settings.opt(field) !is Boolean) {
+                throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser booleano.")
+            }
+        }
+        numberFields.forEach { field ->
+            val value = settings.opt(field)
+            if (settings.has(field) &&
+                (value !is Number || !value.toDouble().isFinite() ||
+                    value.toDouble() % 1.0 != 0.0)
+            ) {
+                throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser un entero.")
+            }
+        }
     }
 
     private fun validateShieldSection(shield: JSONObject) {
