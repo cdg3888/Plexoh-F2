@@ -3,7 +3,7 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD validado:** `3f1bc501889edefafa54cff70256fdab3129b17c` (`fix: make shared media URI tests JVM-safe`), rama `Remejoras-Cambios`.
+- **HEAD validado antes de esta actualización:** `0601525bef1139cc18252143efd6863077192cd4` (`docs: continue URI and diagnostic logger audit`), rama `Remejoras-Cambios`. La actualización documental actual genera una nueva CI; su resultado queda pendiente.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
 - **CI #444 valida la corrección automatizada**, pero no valida compartir archivos en dispositivo físico ni cierra el inventario completo de emisores URI y grants.
@@ -414,3 +414,28 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **P0-04 Backup:** la exportación construye un JSON que incluye `headersJson` de Watch Later. Sigue pendiente confirmar el comportamiento de importación/validación y la atomicidad ante archivo truncado o datos malformados; no se modificó el formato ni se eliminaron cabeceras.
 - **Sin cambios funcionales en esta auditoría:** no se alteraron código de reproducción, FileProvider, permisos, WebView, Cast/DLNA ni Karaoke. No se considera cerrada ninguna auditoría física por CI verde.
 - **Siguientes pasos concretos:** (1) crear tests dirigidos para orden de escritura/clear y redacción heredada de DiagnosticLogger; (2) clasificar cada caller de `RoomLibraryRepository` por tipo de dato antes de normalizar `file:`; (3) inspeccionar el importador de backup y sus pruebas de fallo; (4) mantener las pruebas físicas de WebView multi-origen, Cast/DLNA y ONNX en SM-A750G como pendientes.
+
+
+## Auditoría dirigida — URI de biblioteca, backup y logger (25 dic 2026; revisión de HEAD 0601525)
+
+### P0-06 — clasificación de rutas/URI en `RoomLibraryRepository.kt`
+Se revisaron los callers relevantes en contexto, no solo coincidencias textuales. **No se modificó código funcional** porque el campo histórico `localFilePath` contiene tanto rutas filesystem como URI `content://`, y una sustitución global podría romper MediaStore/SAF.
+
+- `deleteOwnedLibraryFile` ya separa `content://`, verifica autoridad MediaStore o autoridad del árbol SAF persistido y restringe rutas filesystem a la carpeta pública administrada. Mantener esta protección.
+- `renameLibraryItem` detecta esquema `file:` o ruta absoluta, pero construye `File(oldPath)` incluso para `file://...`; este caller merece una prueba y normalización explícita de URI file antes de renombrar.
+- El escaneo compara `existingPaths`, genera firmas y obtiene nombres con `removePrefix("file://")`. URI file codificadas pueden no coincidir con su ruta decodificada; los valores `content://` se tratan parcialmente de forma especial. Antes de corregir, añadir pruebas de rutas absolutas, file URI con espacios/Unicode y content URI para evitar mezclar SAF con filesystem.
+- La reparación/regeneración de miniaturas y el recorte también usan `removePrefix("file://")`. En thumbnails se comprueba aparte `content://`/URLs remotas en algunos caminos, pero no en todos. No aplicar conversión universal: definir un helper para filesystem path solo tras verificar todos los callers y sus contratos.
+- `checkLocalFileExists` reconoce `content://` con ContentResolver; el resto usa `File(path.removePrefix("file://"))`. Es sensible a la representación de URI file y debe cubrirse con pruebas específicas.
+- `persistTrimmedPhysicalFile` distingue `content://`; en la rama filesystem elimina prefijo file sin decodificar. Prueba pendiente para reemplazo/recorte de un archivo con URI file, sin cambiar la semántica de eliminación administrada.
+- Inventario de coincidencias actual: líneas aproximadas 468–540 (renombrar/eliminar), 598–700 (miniatura/escaneo), 815–826 (regeneración), 980 (limpieza de miniatura), 1112–1141 (persistencia de recorte), 1219–1222 (existencia). El número de línea puede variar; estos rangos describen la revisión realizada, no cierre completo de FileProvider.
+
+### P0-05 — `DiagnosticLogger`
+Confirmado en código: el flush síncrono usado por crash escribe fuera de `fileMutex`; `clear()` agenda el borrado bajo el mutex, por lo que tareas anteriores aún en cola pueden volver a escribir; snapshots de incidencias pueden encolarse desde llamadas concurrentes. Son riesgos estáticos, no fallos reproducidos. No se cambió el logger. Próxima prueba determinista debe verificar flush concurrente con append, clear seguido de append, y orden/consistencia de incidencias, sin depender de sleeps ni bloquear el crash handler.
+
+### P0-04 — backup
+La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actual, estructura superior, tipos anidados, Shield y límite de 10 MiB. No prueba la secuencia completa de importación ni fallos después de modificar preferencias/Shield/tablas. La importación valida primero el JSON completo, pero después actualiza varios almacenes por pasos; la atomicidad global no está garantizada por el código visible. Mantener como riesgo abierto; diseñar pruebas de fallo por etapa antes de cambiar el formato o estrategia de importación.
+
+### Evidencia de CI y siguiente paso
+- En la consulta de Actions antes de esta actualización, CI #446 (run `51748428396`) era la última ejecución y estaba en success; no había runs queued/in_progress/waiting/pending.
+- Esta actualización es documental, no contiene cambios de Kotlin, configuración ni tests. La nueva CI que se active al guardar el maestro debe comprobarse antes de cualquier otro commit.
+- No se hicieron builds locales ni Release. Las pruebas físicas WebView, Cast/DLNA y ONNX en SM-A750G siguen pendientes.
