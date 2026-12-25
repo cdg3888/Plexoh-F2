@@ -319,6 +319,79 @@ internal object PlexohBackupImportValidator {
                 }
             }
         }
+        root.optJSONObject("shield")?.let(::validateShieldSection)
+    }
+
+    private fun validateShieldSection(shield: JSONObject) {
+        setOf("globalConfig", "siteOverrides", "siteRedirectAllowlist").forEach { field ->
+            val value = shield.opt(field)
+            if (value != null && value !== JSONObject.NULL && value !is JSONObject) {
+                throw IllegalArgumentException("La sección 'shield.$field' del respaldo no es válida.")
+            }
+        }
+        shield.optJSONObject("globalConfig")?.let { config ->
+            val booleanFields = setOf(
+                "blockAds", "blockPopups", "blockBackgroundTabs", "blockClickRedirects",
+                "blockVideoPlayAds", "blockStrictNetwork", "blockTrackers",
+                "blockThirdPartyCookies", "blockFingerprinting", "enableAntiAdblockDefuser"
+            )
+            booleanFields.forEach { field ->
+                val value = config.opt(field)
+                if (value != null && value !== JSONObject.NULL && value !is Boolean) {
+                    throw IllegalArgumentException("El campo '$field' de 'shield.globalConfig' no es válido.")
+                }
+            }
+            val dohMode = config.opt("dohMode")
+            if (dohMode != null && dohMode !== JSONObject.NULL && dohMode !is String) {
+                throw IllegalArgumentException("El campo 'dohMode' de 'shield.globalConfig' no es válido.")
+            }
+        }
+
+        val allowlist = shield.opt("allowlist")
+        if (allowlist != null && allowlist !== JSONObject.NULL) {
+            validateStringArray("shield.allowlist", allowlist)
+        }
+        shield.optJSONObject("siteOverrides")?.let { sites ->
+            val keys = sites.keys()
+            while (keys.hasNext()) {
+                val host = keys.next()
+                val modules = sites.opt(host)
+                if (modules !is JSONObject) {
+                    throw IllegalArgumentException("La entrada '$host' de 'shield.siteOverrides' no es válida.")
+                }
+                val moduleKeys = modules.keys()
+                while (moduleKeys.hasNext()) {
+                    val module = moduleKeys.next()
+                    if (modules.opt(module) !is Boolean) {
+                        throw IllegalArgumentException("El módulo '$module' del sitio '$host' en 'shield.siteOverrides' no es válido.")
+                    }
+                }
+            }
+        }
+        shield.optJSONObject("siteRedirectAllowlist")?.let { sites ->
+            val keys = sites.keys()
+            while (keys.hasNext()) {
+                val source = keys.next()
+                validateStringArray("shield.siteRedirectAllowlist.$source", sites.opt(source))
+            }
+        }
+        setOf("activeSourceLabel", "lastUpdatedLabel", "customRulesContent").forEach { field ->
+            val value = shield.opt(field)
+            if (value != null && value !== JSONObject.NULL && value !is String) {
+                throw IllegalArgumentException("El campo '$field' de 'shield' no es válido.")
+            }
+        }
+    }
+
+    private fun validateStringArray(path: String, value: Any?) {
+        if (value !is JSONArray) {
+            throw IllegalArgumentException("La lista '$path' del respaldo no es válida.")
+        }
+        for (index in 0 until value.length()) {
+            if (value.opt(index) !is String) {
+                throw IllegalArgumentException("La entrada $index de '$path' no es válida.")
+            }
+        }
     }
 
     private fun validateObjectFields(

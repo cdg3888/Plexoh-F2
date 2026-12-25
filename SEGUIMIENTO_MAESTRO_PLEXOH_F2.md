@@ -3,10 +3,10 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD revisado antes de este lote:** `709d9755621942a96ee3cc3ec648c67d1157e58a` (`docs: consolidate master status and remove duplicate audit backlog`).
-- **Última CI revisada antes de este lote:** [CI #424 — run 51681519368](https://github.com/cdg3888/Plexoh-F2/actions/runs/51681519368), sobre ese HEAD: **success**.
-- **Trabajos revisados en #424:** pruebas JVM Mobile/TV, APK Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric Mobile/TV = **success**. APK Release = **skipped**.
-- **Cambio funcional de este lote:** rótulo visible del acordeón de Inicio cambiado de “Herramientas de Sistema” a “Herramientas”; se conserva el mismo acordeón y sus acciones. Pendiente validar la nueva CI de este commit.
+- **HEAD revisado:** `3f11c1b5683755828def02304bd89fa9fa340c23` (`ui: simplify tools label and update audit master`).
+- **Última CI revisada:** [CI #425 — run 51686732533](https://github.com/cdg3888/Plexoh-F2/actions/runs/51686732533), sobre HEAD `3f11c1b5683755828def02304bd89fa9fa340c23`: **success**.
+- **Trabajos revisados en #425:** pruebas JVM Mobile/TV, APK Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric Mobile/TV = **success**. APK Release = **skipped**.
+- **Cambio funcional validado en #425:** rótulo visible del acordeón de Inicio cambiado de “Herramientas de Sistema” a “Herramientas”; se conserva el mismo acordeón y sus acciones.
 - **Alcance de CI:** pruebas automatizadas y compilación Debug. No equivale a APK Release, pruebas físicas ni compatibilidad comprobada con proveedores reales.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
 
@@ -72,7 +72,7 @@ Cobertura automatizada ya registrada y validada en distintas CI (incluidas #372,
 - `SettingsViewModel.kt`: ya existen setters para tema/acento, tarjeta de portapapeles, accesos directos, motores de recorte, descargas y otras preferencias; `HomeViewModel.kt` expone preferencias de Inicio, accesos directos y estado expandido de Herramientas. Ampliar sobre la arquitectura actual.
 - La personalización existente cubre acento de color, tarjeta de portapapeles y accesos directos a sitios. Ordenamiento de tarjetas, búsqueda en Ajustes y categorías plegables siguen siendo propuestas pendientes.
 - No se encontraron archivos de pruebas Kotlin con nombres específicos para `HomeScreen` o `SettingsScreen`. Las suites JVM/Robolectric verdes no reemplazan pruebas físicas de interfaz móvil/TV.
-- Causas históricas comprobadas en logs: #408 falló en el test de Cookie; #419 por referencia/import de `DiagnosticRedactor`; correcciones posteriores #409 y #420 quedaron verdes. #51587326656 falló por sintaxis en `LocalStreamHeaderProxy.kt`; #51601687936 tuvo aserciones en `CastAndProxyTest.kt:619`; #51665926400 volvió a mostrar `DiagnosticRedactor` sin resolver en `GoogleDlnaScreencastProvider.kt`. La CI #424 verde valida el commit documental `709d9755`, no demuestra por sí sola que esos defectos se hayan corregido en HEAD si sus archivos no cambiaron. Revisar el historial de código asociado antes de cerrar cada incidencia.
+- Causas históricas comprobadas en logs: #408 falló en el test de Cookie; #419 por referencia/import de `DiagnosticRedactor`; correcciones posteriores #409 y #420 quedaron verdes. #51587326656 falló por sintaxis en `LocalStreamHeaderProxy.kt`; #51601687936 tuvo aserciones en `CastAndProxyTest.kt:619`; #51665926400 volvió a mostrar `DiagnosticRedactor` sin resolver en `GoogleDlnaScreencastProvider.kt`. La CI #425 verde valida el commit `3f11c1b5` (rótulo de Inicio y maestro), no demuestra por sí sola que esos defectos se hayan corregido en HEAD si sus archivos no cambiaron. Revisar el historial de código asociado antes de cerrar cada incidencia.
 
 ## 3. Backlog operativo único — solo trabajo realmente abierto
 
@@ -82,7 +82,7 @@ Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. A
 - [ ] **P0-01 WebView:** prueba de integración en WebView real (navegación, redirecciones, iframes, Blob, ciclo de vida, reproducción, vuelta desde Sniffer y fallback). Auditar el flujo de cookies hasta Sniffer/proxy.
 - [ ] **P0-02 Proxy multimedia:** completar la política explícita de autorización de cabeceras por origen para segmentos/claves HLS/DASH; probar únicamente los casos multi-origen aún no cubiertos. Las redirecciones, downgrade HTTPS→HTTP, Range, cancelación y filtrado de credenciales ya tienen cobertura automatizada; no repetirlas sin regresión.
 - [ ] **P0-03 LAN/Cast:** rastrear todos los puntos de inicio/compartición/cierre de URL tokenizada; verificar expiración práctica, limpieza en todos los resultados y que no aparezca el token en logs. Probar CORS y compatibilidad con receptores reales antes de modificar la política.
-- [ ] **P0-04 Respaldo:** revisar restauración parcial, validación previa, límites de lectura y aviso/protección de `headersJson` que puede contener cookies o credenciales.
+- [ ] **P0-04 Respaldo:** se añade validación previa de tipos/estructura anidada de `shield` (configuración global, listas, excepciones por sitio, redirecciones y metadatos/reglas), con pruebas negativas y compatibilidad legacy. Falta CI verde de este cambio. Siguen pendientes: estrategia de restauración parcial/atomicidad entre preferencias, Room y Shield; definir aviso/protección de `headersJson` sin romper reproducción protegida.
 - [ ] **P0-05 Logs/exportaciones:** completar barrido global de callsites, logs directos, mensajes de UI y exportaciones para secretos, URLs firmadas, tokens, cookies, rutas y datos personales. No repetir casos ya cubiertos por el redactor.
 - [ ] **P0-06 Intents/archivos:** auditar `ACTION_SEND`/`PROCESS_TEXT`, URLs con credenciales, destinos loopback/locales en flujos externos, FileProvider/permisos y comportamiento Release/Android TV.
 
@@ -107,7 +107,7 @@ Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. A
 Estas son propuestas que requieren inventario previo; no bloquearlas hasta terminar todas las pruebas físicas.
 
 **Inicio y Herramientas**
-- [x] Cambiar el rótulo visible “Herramientas de Sistema” a “Herramientas” sin quitar opciones. Implementado en `app/src/main/java/com/cdgapp/plexoh/ui/screens/home/HomeScreen.kt`; pendiente confirmar CI del commit funcional.
+- [x] Cambiar el rótulo visible “Herramientas de Sistema” a “Herramientas” sin quitar opciones. Implementado en `app/src/main/java/com/cdgapp/plexoh/ui/screens/home/HomeScreen.kt`; validado por CI #425.
 - [ ] Unificar visualmente acceso a Ajustes con “Ajustes y Librerías”, manteniendo una sola pantalla y todas las opciones.
 - [ ] Mejorar descubribilidad de acciones frecuentes y navegación móvil/Android TV con D-pad.
 - [ ] Personalizar Inicio: ordenar tarjetas, favoritos, ocultar tarjetas solo en Inicio, persistencia local y restauración confirmada.

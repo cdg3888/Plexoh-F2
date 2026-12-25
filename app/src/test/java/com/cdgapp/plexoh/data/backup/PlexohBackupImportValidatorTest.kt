@@ -75,6 +75,34 @@ class PlexohBackupImportValidatorTest {
     }
 
     @Test
+    fun rejectsMalformedNestedShieldConfigBeforeImport() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"globalConfig":{"blockAds":"yes"}}}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"globalConfig":[]}}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"allowlist":[12]}}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"siteOverrides":{"example.com":{"ADS":"false"}}}}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"siteRedirectAllowlist":{"example.com":[true]}}}"""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"customRulesContent":[]}}"""))
+        }
+    }
+
+    @Test
+    fun acceptsValidAndLegacyShieldBackupSections() {
+        PlexohBackupImportValidator.validate(JSONObject("""{"version":2,"shield":{"globalConfig":{"blockAds":true,"dohMode":"OFF"},"allowlist":["example.com"],"siteOverrides":{"example.com":{"ADS":false}},"siteRedirectAllowlist":{"example.com":["cdn.example"]},"activeSourceLabel":"custom","customRulesContent":"||ad.example^"}}"""))
+        PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"globalConfig":{},"allowlist":[]}}"""))
+    }
+
+    @Test
     fun boundedReaderAcceptsInputWithinLimit() {
         val result = PlexohBackupImportValidator.readBoundedUtf8(
             ByteArrayInputStream("""{"favorites":[]}""".toByteArray(Charsets.UTF_8))
