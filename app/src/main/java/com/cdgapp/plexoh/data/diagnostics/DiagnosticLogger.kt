@@ -59,7 +59,16 @@ class DiagnosticLogger @Inject constructor(
         ioScope.launch {
             val (initialLogs, initialIssues) = fileMutex.withLock {
                 val logsText = runCatching {
-                    if (logFile.exists()) DiagnosticRedactor.redact(logFile.readText()).takeLast(MAX_LOG_CHARS) else ""
+                    if (logFile.exists()) {
+                        val original = logFile.readText()
+                        val sanitized = DiagnosticRedactor.redact(original).takeLast(MAX_LOG_CHARS)
+                        // Sanitize legacy files on disk too; otherwise old secrets remain at rest
+                        // even though the in-memory view and later exports are redacted.
+                        if (sanitized != original) logFile.writeText(sanitized)
+                        sanitized
+                    } else {
+                        ""
+                    }
                 }.getOrDefault("")
 
                 val issuesList = runCatching {
@@ -81,6 +90,9 @@ class DiagnosticLogger @Inject constructor(
                                 )
                             )
                         }
+                        // Rewrite only after the whole JSON document parsed successfully. Keep
+                        // malformed files intact for diagnosis instead of replacing them with [].
+                        runCatching { writeIssuesFile(list) }
                         list
                     } else {
                         emptyList()
@@ -222,24 +234,29 @@ class DiagnosticLogger @Inject constructor(
             fileMutex.withLock {
                 runCatching {
                     issuesFile.parentFile?.mkdirs()
-                    val jsonArray = JSONArray()
-                    issues.forEach { issue ->
-                        val obj = JSONObject().apply {
-                            put("id", issue.id)
-                            put("timestamp", issue.timestamp)
-                            put("source", issue.source)
-                            put("exactLocation", issue.exactLocation)
-                            put("exceptionClass", issue.exceptionClass)
-                            put("message", issue.message)
-                            put("stackTrace", issue.stackTrace)
-                            put("deviceSummary", issue.deviceSummary)
-                        }
-                        jsonArray.put(obj)
-                    }
-                    issuesFile.writeText(jsonArray.toString())
+                    writeIssuesFile(issues)
                 }
             }
         }
+    }
+
+    private fun writeIssuesFile(issues: List<DiagnosticIssueReport>) {
+        issuesFile.parentFile?.mkdirs()
+        val jsonArray = JSONArray()
+        issues.forEach { issue ->
+            val obj = JSONObject().apply {
+                put("id", issue.id)
+                put("timestamp", issue.timestamp)
+                put("source", issue.source)
+                put("exactLocation", issue.exactLocation)
+                put("exceptionClass", issue.exceptionClass)
+                put("message", issue.message)
+                put("stackTrace", issue.stackTrace)
+                put("deviceSummary", issue.deviceSummary)
+            }
+            jsonArray.put(obj)
+        }
+        issuesFile.writeText(jsonArray.toString())
     }
 
     fun clear() {
