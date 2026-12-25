@@ -3,9 +3,10 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD confirmado antes de esta actualización:** `9b6162dcb2100a2d5d2c1df26b416b3cd5b28679` (`docs: consolidate browser audit and reconcile master`), rama `Remejoras-Cambios`.
-- **Última CI revisada:** [CI #442 — run 51737599379](https://github.com/cdg3888/Plexoh-F2/actions/runs/51737599379), commit `9b6162dcb2100a2d5d2c1df26b416b3cd5b28679`: **success**. JVM, Robolectric, análisis estático y APK Debug arm64-v8a = success; Release = skipped.
-- **CI activas antes del siguiente lote:** ninguna entre las 30 ejecuciones más recientes consultadas. La actualización del código y del maestro se hará en un único commit para evitar cancelaciones por `cancel-in-progress: true`.
+- **HEAD antes de la corrección de pruebas:** `e73dbf1104a65340beff5f31990eba3ad6611b58` (`fix: safely resolve shared media file URIs`), rama `Remejoras-Cambios`.
+- **CI #443 — run 51739926285:** **failure**. APK Debug arm64-v8a y Android Lint pasaron; JVM y Robolectric fallaron en los cuatro casos nuevos de `MediaPlayerShareUriTest`; detekt/ktlint/Kover también falló por formato/import no usado y por el fallo de pruebas. Release quedó omitido.
+- **Causa raíz identificada:** `resolveShareFile` usaba `android.net.Uri.parse`, que en tests JVM sin Robolectric lanza `RuntimeException` (“method not mocked”). Se reemplaza solo el análisis de URI `file:` en este helper por `java.net.URI`; se corrige además el orden de imports y el salto de línea final del test. Se mantiene el comportamiento de rutas de archivos y el manejo de `content://` en la función de compartir.
+- **CI activas antes de esta corrección:** ninguna en la consulta de Actions. Corrección y maestro se agrupan en un solo commit; la nueva CI queda pendiente de confirmación.
 - **Alcance de CI:** validación automatizada Debug; no equivale a prueba física ni Release.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
 
@@ -384,3 +385,12 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **Pruebas añadidas:** `MediaPlayerShareUriTest.kt` cubre ruta normal, URI `file://`, ruta vacía/inexistente y directorio. Resultado pendiente de CI del commit de esta actualización.
 - **Riesgo residual:** prueba automatizada no valida apertura/compartición en dispositivos físicos ni todos los consumidores de FileProvider; mantener la auditoría P0-06 abierta.
 - **Siguiente paso tras esta CI:** confirmar el resultado real; si falla, analizar logs y corregir el mínimo reproducible. Si pasa, seguir con el inventario restante de FileProvider/intents sin repetir las pruebas de ShareCapture/ShareDownload ya validadas en #434/#435.
+
+
+## Corrección de regresión — CI #443 (25 dic 2026)
+
+- [CI #443](https://github.com/cdg3888/Plexoh-F2/actions/runs/51739926285) terminó en **failure**: los cuatro tests de `MediaPlayerShareUriTest` fallaron porque el helper invocaba `android.net.Uri.parse` desde JVM sin entorno Android; `ktlint` señaló además orden de imports, import no utilizado y falta de newline final.
+- Cambio mínimo preparado: usar `java.net.URI` únicamente para normalizar URI `file:` en `resolveShareFile`; dejar intacta la ruta `content://` del helper de compartir; corregir formato/imports de la prueba.
+- La compilación Debug arm64-v8a y Android Lint sí pasaron en #443; esto no sustituye las suites JVM/Robolectric ni el análisis estático completo.
+- **Estado de la corrección:** commit y CI nueva pendientes de confirmación. No marcar P0-06 como cerrado; la auditoría de todos los emisores URI y pruebas físicas sigue pendiente.
+- **Próximo paso:** validar la CI de la corrección; si falla, inspeccionar logs antes de nuevos cambios. No ejecutar Release ni builds locales.

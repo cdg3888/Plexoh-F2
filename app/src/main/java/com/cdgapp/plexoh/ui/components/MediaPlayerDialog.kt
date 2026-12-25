@@ -119,6 +119,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1316,8 +1317,11 @@ private fun resolvePlayableUri(item: LibraryItem): Uri {
 internal fun resolveShareFile(path: String): File? {
     val trimmedPath = path.trim()
     if (trimmedPath.isEmpty()) return null
-    val parsed = Uri.parse(trimmedPath)
-    val filePath = if (parsed.scheme.equals("file", ignoreCase = true)) parsed.path else trimmedPath
+    val filePath = if (trimmedPath.startsWith("file:", ignoreCase = true)) {
+        runCatching { URI(trimmedPath).path }.getOrNull()
+    } else {
+        trimmedPath
+    }
     if (filePath.isNullOrBlank()) return null
     return runCatching { File(filePath).takeIf(File::isFile) }.getOrNull()
 }
