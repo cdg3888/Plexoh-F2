@@ -3,18 +3,10 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD confirmado antes de esta actualización:** `66170f4285a89310a9163363a92f68c7a7448717` (`docs: update master tracking through CI 440`), rama `Remejoras-Cambios`.
-- **Última CI revisada antes de esta actualización:** [CI #441 — run 51733273768](https://github.com/cdg3888/Plexoh-F2/actions/runs/51733273768), commit `66170f4285a89310a9163363a92f68c7a7448717`: **success**.
-- **CI #441:** Pruebas JVM = **success**; Robolectric = **success**; Lint/análisis estático = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**. Es validación automatizada/debug, no prueba física ni Release.
-- **CI #440:** [run 51730357334](https://github.com/cdg3888/Plexoh-F2/actions/runs/51730357334), success en JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release omitido.
-- **CI #439 — run 51729030154**, commit `b6c08d140486a61ee23054414c42c1e1f9a9528f`: **success**. JVM, Robolectric, análisis estático y APK Debug arm64-v8a = **success**.
-- **CI #436–#438:** completadas con **success**. No reabrir sus pruebas cubiertas sin regresión o evidencia nueva.
-- **CI #432–#435:** completadas con **success**; #433 valida redacción de claves JSON entrecomilladas y #434/#435 validan acciones en actividades de compartir. No reabrir sin regresión.
-- **CI #430** (`51709503178`) también terminó en success; no se repiten sus pruebas como tareas abiertas.
-- **Resultado del diagnóstico #426 → #427:** añadir la caché `~/.m2/repository/org/robolectric` al job combinado coincidió con la recuperación completa de las pruebas Kover/Robolectric. No se desactivó ni excluyó cobertura o pruebas. Esto valida el cambio de CI; no demuestra que el incidente previo tuviera una causa de red específica.
-- **P0-04:** la validación anidada del bloque `shield` de `d36344a5a744dd2ba3924f2f882367105e1859d1` queda validada por CI #427 y las CI posteriores verdes. Auditoría inicial del flujo real de `PlexohBackupManager.kt`: la importación aplica ajustes e historial antes de Shield y las tablas Room; no existe una transacción única que abarque esos subsistemas, por lo que un fallo intermedio puede dejar una restauración parcial. La allowlist superior se importa añadiendo entradas, no reemplazando explícitamente el estado previo. `watchLater.headersJson` se exporta e importa en texto sin filtrar, y puede incluir credenciales/cookies; falta definir protección/aviso compatible con reproducción protegida. No modificar aún: completar rastreo de APIs y pruebas de recuperación antes de diseñar la corrección.
-- **Cambio funcional validado en #425:** rótulo visible del acordeón de Inicio cambiado de “Herramientas de Sistema” a “Herramientas”; se conserva el mismo acordeón y sus acciones.
-- **Alcance de CI:** pruebas automatizadas y compilación Debug. No equivale a APK Release, pruebas físicas ni compatibilidad comprobada con proveedores reales.
+- **HEAD confirmado antes de esta actualización:** `9b6162dcb2100a2d5d2c1df26b416b3cd5b28679` (`docs: consolidate browser audit and reconcile master`), rama `Remejoras-Cambios`.
+- **Última CI revisada:** [CI #442 — run 51737599379](https://github.com/cdg3888/Plexoh-F2/actions/runs/51737599379), commit `9b6162dcb2100a2d5d2c1df26b416b3cd5b28679`: **success**. JVM, Robolectric, análisis estático y APK Debug arm64-v8a = success; Release = skipped.
+- **CI activas antes del siguiente lote:** ninguna entre las 30 ejecuciones más recientes consultadas. La actualización del código y del maestro se hará en un único commit para evitar cancelaciones por `cancel-in-progress: true`.
+- **Alcance de CI:** validación automatizada Debug; no equivale a prueba física ni Release.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
 
 ## 1. Reglas para evitar tareas repetidas
@@ -381,3 +373,14 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **P0-06 FileProvider:** la configuración está inspeccionada, pero el inventario de emisores URI y grants no está completo. Las búsquedas indexadas sin resultados no prueban ausencia. No estrechar rutas ni cambiar cleartext/CORS sin mapear consumidores legítimos.
 - **No cerrar por CI verde:** P0-01/02 integración WebView y flujo de cookies; P0-04 atomicidad de restauración/headersJson; matrices de fallo/cancelación de descargas/Karaoke; pruebas físicas WebView, Cast/DLNA y ONNX en SM-A750G continúan pendientes.
 - **Siguiente paso:** continuar con el inventario verificable de emisores URI y pruebas dirigidas de `DiagnosticLogger`, reutilizando las suites ya verdes y sin reabrir casos cubiertos salvo regresión.
+
+
+## Ejecución de automatización iniciada — 25 dic 2026 (P0-06)
+
+- **CI #442** (run `51737599379`, commit `9b6162dcb2100a2d5d2c1df26b416b3cd5b28679`) confirmada como **success** en JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release omitido.
+- **Estado de CI antes del cambio:** no se observaron ejecuciones activas en las 30 ejecuciones más recientes consultadas.
+- **Hallazgo reproducible P0-06:** `MediaPlayerDialog.kt` convertía `item.filePath` directamente a `File(path)`. Si el valor era `file://...`, se trataba la URI completa como una ruta literal y el archivo válido no se resolvía. Además, `FileProvider.getUriForFile` podía propagar una excepción cuando el archivo no pertenecía a las raíces declaradas.
+- **Cambio mínimo:** normalizar URI `file://` a su ruta de sistema de archivos, rechazar rutas vacías/archivos inexistentes/directorios, conservar `content://` y convertir fallos de FileProvider en resultado nulo controlado. No se modificaron `file_paths.xml`, el manifiesto, permisos ni reglas de red.
+- **Pruebas añadidas:** `MediaPlayerShareUriTest.kt` cubre ruta normal, URI `file://`, ruta vacía/inexistente y directorio. Resultado pendiente de CI del commit de esta actualización.
+- **Riesgo residual:** prueba automatizada no valida apertura/compartición en dispositivos físicos ni todos los consumidores de FileProvider; mantener la auditoría P0-06 abierta.
+- **Siguiente paso tras esta CI:** confirmar el resultado real; si falla, analizar logs y corregir el mínimo reproducible. Si pasa, seguir con el inventario restante de FileProvider/intents sin repetir las pruebas de ShareCapture/ShareDownload ya validadas en #434/#435.

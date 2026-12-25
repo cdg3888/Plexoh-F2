@@ -1313,15 +1313,28 @@ private fun resolvePlayableUri(item: LibraryItem): Uri {
     return item.sourceUrl.trim().takeIf { it.isNotBlank() }?.let(Uri::parse) ?: Uri.EMPTY
 }
 
-private fun shareUriForFile(context: Context, item: LibraryItem): Uri? {
-    val path = item.filePath
-    if (path.startsWith("content://", ignoreCase = true)) {
-        return Uri.parse(path)
-    }
-    val file = File(path)
-    if (!file.exists()) return null
-    return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+internal fun resolveShareFile(path: String): File? {
+    val trimmedPath = path.trim()
+    if (trimmedPath.isEmpty()) return null
+    val parsed = Uri.parse(trimmedPath)
+    val filePath = if (parsed.scheme.equals("file", ignoreCase = true)) parsed.path else trimmedPath
+    if (filePath.isNullOrBlank()) return null
+    return runCatching { File(filePath).takeIf(File::isFile) }.getOrNull()
 }
+
+internal fun shareUriForFile(context: Context, path: String): Uri? {
+    val trimmedPath = path.trim()
+    if (trimmedPath.startsWith("content://", ignoreCase = true)) {
+        return runCatching { Uri.parse(trimmedPath) }.getOrNull()
+    }
+    val file = resolveShareFile(trimmedPath) ?: return null
+    return runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }.getOrNull()
+}
+
+private fun shareUriForFile(context: Context, item: LibraryItem): Uri? =
+    shareUriForFile(context, item.filePath)
 
 private fun mimeTypeFor(item: LibraryItem): String {
     val path = item.filePath.lowercase()
@@ -1345,7 +1358,7 @@ private fun mimeTypeFor(item: LibraryItem): String {
 }
 
 private fun openExternally(context: Context, item: LibraryItem, onError: (String) -> Unit) {
-    val uri = shareUriForFile(context, item) ?: run {
+    val uri = shareUriForFile(context, item.filePath) ?: run {
         onError("Archivo local no encontrado en el dispositivo")
         return
     }
