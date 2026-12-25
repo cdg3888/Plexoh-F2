@@ -447,3 +447,12 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - Se añade `DiagnosticLoggerTest.kt` con dos comprobaciones dirigidas bajo Robolectric: (1) un mensaje con token en URL queda redactado tanto en memoria como en el archivo persistido; (2) un error genera una incidencia pendiente cuyo mensaje y stack trace no exponen el secreto de prueba.
 - Estas pruebas cubren el comportamiento base de redacción/persistencia y creación de incidencias; **no** prueban ni resuelven las carreras estáticas entre flush síncrono, escrituras asíncronas y `clear()`. Esas pruebas concurrentes quedan abiertas hasta disponer de un punto de sincronización determinista; no se modifica el logger productivo en este paso.
 - No se ejecutaron builds locales ni Release. La validez de compilación y ejecución queda pendiente de la CI que se active tras este commit; no marcar tests como aprobados hasta revisar el resultado real.
+
+
+## Corrección de prueba de redacción — CI #448 (25 dic 2026)
+
+- [CI #448](https://github.com/cdg3888/Plexoh-F2/actions/runs/51803421987), run `51803421987`, commit `fa3928bd2f1e603f07e562f90b9eea00fe360830`: **failure** en las suites JVM y Robolectric; el job de APK Debug arm64-v8a fue correcto. El fallo puntual fue `DiagnosticLoggerTest.errorLogCreatesRedactedPendingIssue`, línea 48, por el mensaje de excepción de prueba `private-token` sin una clave sensible que permita reconocerlo como secreto.
+- Corrección mínima preparada: el mensaje de excepción ahora usa `token=private-token`, de modo que la prueba comprueba que el redactor elimina el valor cuando aparece bajo una clave sensible reconocida. Se conservan las aserciones sobre mensaje de incidencia y stack trace; no se debilitan ni se modifica el logger productivo.
+- Alcance: esta prueba valida patrones de redacción reconocidos; no demuestra que cualquier cadena opaca sin contexto pueda identificarse automáticamente como secreto. Las carreras de concurrencia/clear del logger siguen abiertas.
+- Verificación previa al commit: rama `Remejoras-Cambios`, HEAD `fa3928bd2f1e603f07e562f90b9eea00fe360830`; las 10 ejecuciones más recientes consultadas están completadas y no hay runs `queued`, `in_progress`, `waiting` ni `pending`.
+- Próximo paso: validar el cambio en GitHub Actions. No se ejecutan builds locales ni Release.

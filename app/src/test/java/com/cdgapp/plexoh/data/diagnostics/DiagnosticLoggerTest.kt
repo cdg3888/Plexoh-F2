@@ -41,7 +41,7 @@ class DiagnosticLoggerTest {
         val logger = DiagnosticLogger(context)
 
         try {
-            logger.log("UnitTest", "Failed request token=private-token", IllegalStateException("private-token"))
+            logger.log("UnitTest", "Failed request token=private-token", IllegalStateException("token=private-token"))
 
             val issue = logger.pendingIssues.value.first()
             assertEquals("UnitTest", issue.source)
