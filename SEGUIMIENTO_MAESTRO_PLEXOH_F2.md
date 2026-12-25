@@ -3,7 +3,7 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD vigente:** `46b79bb3170d11a886ddcd4ed1585ebb62d69a8a` (`docs: sync master status after CI 455`), rama `Remejoras-Cambios`. CI #456 validó este HEAD con `success`; APK Debug, JVM, Robolectric y análisis estático correctos; Release omitido.
+- **HEAD vigente antes de esta actualización:** `19cf84b1b541157cec5e2cdb9b5e69ca9e8e78fe` (`docs: sync master status after CI 456`), rama `Remejoras-Cambios`. CI #457 validó este HEAD con `success`; APK Debug arm64-v8a, JVM, Robolectric, Android Lint, Detekt, KtLint y Kover correctos; Release omitido.
 - **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
@@ -557,3 +557,16 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **Prioridad de auditoría siguiente:** no repetir las pruebas WebView ya aprobadas. Continuar con (1) diseño y pruebas deterministas de concurrencia del `DiagnosticLogger`, sin bloquear el crash handler; (2) inventario por contrato de los callsites de URI de biblioteca que aún requieran normalización; (3) pruebas de fallos por etapa y definición merge/replace para importación de backups.
 - **Pruebas físicas que siguen abiertas:** WebView Android real (cookies, orígenes, redirects, Blob y lifecycle), Cast/DLNA con receptor real y Karaoke/ONNX en SM-A750G. No se declaran cubiertas por CI.
 - **Restricciones:** no builds locales ni Release; no tocar `main` ni crear ramas. No iniciar otro commit hasta que finalice la CI disparada por esta actualización.
+
+
+## Actualización operativa tras CI #457 — 25 dic 2026
+
+- **Rama/HEAD verificados antes de esta nota:** `Remejoras-Cambios`, `19cf84b1b541157cec5e2cdb9b5e69ca9e8e78fe`.
+- **CI #457** ([run 51839240871](https://github.com/cdg3888/Plexoh-F2/actions/runs/51839240871)): `success`. APK Debug Test arm64-v8a, pruebas JVM, Robolectric, Android Lint, Detekt, KtLint y Kover correctos; Release `skipped`.
+- **CI activa antes de preparar esta actualización:** ninguna en las 15 ejecuciones consultadas. HEAD de la rama coincide con el commit auditado.
+- **WebView:** la corrección de la aserción de `try/catch` queda validada en CI. La ejecución del script, cookies multi-origen, redirecciones, Blob y ciclo de vida en WebView Android real siguen pendientes; no repetir los tests unitarios ya verdes sin regresión.
+- **DiagnosticLogger — abierto:** flush síncrono escribe fuera de `fileMutex`; `clear()` puede competir con escrituras encoladas; `removeIssue()` no comparte el mismo mecanismo de sincronización que la inserción y snapshots de incidencias pueden persistirse fuera de orden. No cambiar producción hasta diseñar serialización segura para crash handler y pruebas deterministas.
+- **Biblioteca/URI — abierto parcialmente:** helper de URI `file:` ya cubre rutas codificadas en los callsites seleccionados; el inventario más amplio debe comprobarse por contrato antes de modificar cada caller, preservando `content://`/SAF. No asumir que la auditoría de tres clases cubre todo el repositorio.
+- **Backup — abierto:** el JSON se valida antes de mutar, pero preferencias, Shield y DAOs se actualizan secuencialmente. No se ha implementado atomicidad global; antes, definir semántica merge/replace y pruebas de fallo por etapa.
+- **Pruebas físicas pendientes:** WebView en dispositivo Android, Cast/DLNA con receptor real y Karaoke/ONNX en SM-A750G. La CI no cierra estas validaciones.
+- **Siguiente orden de trabajo:** (1) actualizar y mantener este archivo maestro; (2) diseñar pruebas deterministas del logger antes de tocar producción; (3) seguir inventario acotado de URI y cobertura de tests; (4) especificar contrato de importación de backups. No builds locales ni Release; no tocar `main`; no hacer commits mientras haya CI activa.
