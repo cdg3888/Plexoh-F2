@@ -595,7 +595,7 @@ class RoomLibraryRepository @Inject constructor(
         val category = entity.category.trim().uppercase(Locale.US)
         if (category != "MUSIC" && category != "AUDIO" && category != "VIDEO") return
 
-        val currentThumb = entity.thumbnailPath?.trim()?.removePrefix("file://")
+        val currentThumb = entity.thumbnailPath?.trim()?.let { resolveLibraryFilesystemFile(it)?.path ?: it }
         val isRemoteThumb = currentThumb?.startsWith("http://", true) == true ||
             currentThumb?.startsWith("https://", true) == true ||
             currentThumb?.startsWith("content://", true) == true
@@ -663,11 +663,11 @@ class RoomLibraryRepository @Inject constructor(
             existingCompleted.forEach { entity ->
                 val rawPath = entity.localFilePath?.trim().orEmpty()
                 if (rawPath.isNotBlank()) {
-                    existingPaths.add(rawPath.removePrefix("file://"))
+                    existingPaths.add(resolveLibraryFilesystemFile(rawPath)?.path ?: rawPath)
                     val fileName = if (rawPath.startsWith("content://", ignoreCase = true)) {
                         resolveDisplayNameFromContentUri(rawPath) ?: "${entity.title}.${entity.format}"
                     } else {
-                        File(rawPath.removePrefix("file://")).name
+                        (resolveLibraryFilesystemFile(rawPath) ?: File(rawPath)).name
                     }
                     existingBySignature[PlexohDownloadsFolderScanner.buildFileSignature(fileName, entity.sizeBytes)] = entity
                 }
@@ -683,7 +683,7 @@ class RoomLibraryRepository @Inject constructor(
             var newlyImportedCount = 0
 
             for (discovered in outcome.files) {
-                val normalizedPath = discovered.pathOrUri.removePrefix("file://")
+                val normalizedPath = (resolveLibraryFilesystemFile(discovered.pathOrUri)?.path ?: discovered.pathOrUri.trim())
                 val signature = PlexohDownloadsFolderScanner.buildFileSignature(
                     discovered.displayName,
                     discovered.sizeBytes
@@ -812,7 +812,7 @@ class RoomLibraryRepository @Inject constructor(
             var failedCount = 0
 
             val activeOrCompletedThumbs = downloadDao.getActiveOrCompletedSnapshot()
-                .mapNotNull { it.thumbnailPath?.removePrefix("file://")?.takeIf { path -> path.isNotBlank() } }
+                .mapNotNull { it.thumbnailPath?.let { raw -> resolveLibraryFilesystemFile(raw)?.path ?: raw.trim() }?.takeIf { path -> path.isNotBlank() } }
                 .toHashSet()
 
             for (entity in completed) {
@@ -823,7 +823,7 @@ class RoomLibraryRepository @Inject constructor(
                 if (!checkLocalFileExists(localPath)) continue
 
                 scannedCount++
-                val currentThumbClean = entity.thumbnailPath?.trim()?.removePrefix("file://")
+                val currentThumbClean = entity.thumbnailPath?.trim()?.let { resolveLibraryFilesystemFile(it)?.path ?: it }
                 val isRemoteThumb = currentThumbClean?.startsWith("http://", true) == true ||
                     currentThumbClean?.startsWith("https://", true) == true ||
                     currentThumbClean?.startsWith("content://", true) == true
@@ -977,7 +977,7 @@ class RoomLibraryRepository @Inject constructor(
 
             val imageLoader = context.imageLoader
             if (replaceOriginal && existing != null) {
-                val oldThumb = existing.thumbnailPath?.trim()?.removePrefix("file://")
+                val oldThumb = existing.thumbnailPath?.trim()?.let { resolveLibraryFilesystemFile(it)?.path ?: it }
                 if (!oldThumb.isNullOrBlank() && oldThumb != newThumbPath) {
                     evictThumbnailCache(imageLoader, oldThumb)
                     runCatching {
@@ -1138,7 +1138,7 @@ class RoomLibraryRepository @Inject constructor(
                     }
                 }
             } else {
-                val oldFile = File(oldPath.removePrefix("file://"))
+                val oldFile = resolveLibraryFilesystemFile(oldPath) ?: File(oldPath)
                 val targetDir = oldFile.parentFile?.takeIf { it.isDirectory && it.canWrite() }
                     ?: resolvePlexohBaseDir()
                 val destFile = File(targetDir, targetFileName)
@@ -1219,7 +1219,7 @@ class RoomLibraryRepository @Inject constructor(
                 context.contentResolver.openAssetFileDescriptor(Uri.parse(path), "r")?.use { true } ?: false
             }.getOrDefault(false)
         } else {
-            val f = File(path.removePrefix("file://"))
+            val f = resolveLibraryFilesystemFile(path) ?: return false
             f.exists() && f.length() > 0L
         }
     }

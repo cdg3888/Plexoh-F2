@@ -517,3 +517,12 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **Prueba añadida:** rutas `file://` con espacios/Unicode y rechazo de `content://`/URL remota. Estos cambios están preparados en rama y todavía requieren CI; no se consideran aprobados hasta revisar el resultado.
 - **Auditoría restante:** `RoomLibraryRepository.kt` conserva callsites de `removePrefix("file://")` en deduplicación, regeneración de miniaturas, limpieza de rutas y persistencia/validación de recortes. Esos callsites siguen abiertos y deben corregirse de forma individual preservando `content://`/SAF. También siguen abiertos los tests deterministas de concurrencia del `DiagnosticLogger`, pruebas de fallo parcial del importador de respaldos y pruebas físicas WebView/Cast-DLNA/Karaoke en SM-A750G.
 - No se hicieron builds locales ni Release. Rama obligatoria `Remejoras-Cambios`; no realizar commits posteriores mientras esta CI esté activa.
+
+
+## Seguimiento de CI #453 y correcciones de prueba/URI — 25 dic 2026
+
+- CI #453 (`51825440367`) terminó en failure. APK Debug arm64-v8a compiló correctamente; JVM y Robolectric fallaron en `bridgeShimGuardsNativePostMessageWithMatchingTryCatch`; el trabajo de análisis estático falló en su paso combinado. Release quedó omitido. La excepción registrada fue `Method toString in org.json.JSONArray not mocked`; esto señala un problema del entorno/prueba, no confirma un defecto funcional del puente.
+- La prueba WebView se limita a inspeccionar `buildBridgeShimScript()`, el código pertinente al `try/catch` de `activeBridge.postMessage`, y deja de generar el script de protección no relacionado con esa aserción.
+- `RoomLibraryRepository.kt` normaliza los callsites seleccionados con `resolveLibraryFilesystemFile` para decodificar URI `file:` locales; se conserva el valor original si no se resuelve como ruta filesystem y se mantiene el camino específico `content://`. Se formateó el test de URI con espacios/Unicode para evitar líneas excesivas.
+- HEAD revisado antes de preparar el lote: `885ed76745c0dcf7bf32255e02f68fa901cd8cd5`; no había ejecuciones queued/waiting/pending/in_progress. Validación queda pendiente de la CI del commit. No se hicieron builds locales ni Release.
+- Abiertos: pruebas concurrentes deterministas de `DiagnosticLogger`, pruebas de fallos parciales del importador de respaldos y pruebas físicas WebView multi-origen, Cast/DLNA y Karaoke/ONNX en SM-A750G.

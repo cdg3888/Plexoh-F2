@@ -7,6 +7,8 @@ import android.graphics.Color
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,9 +25,21 @@ class VideoThumbnailExtractorTest {
 
     @Test
     fun filesystemPathResolverDecodesFileUrisAndRejectsNonFilesystemUris() {
-        assertTrue(VideoThumbnailExtractor.resolveFilesystemPathOrNull("file:///storage/emulated/0/Download/video%20file.mp4") == "/storage/emulated/0/Download/video file.mp4")
-        assertTrue(VideoThumbnailExtractor.resolveFilesystemPathOrNull("file:///storage/emulated/0/Download/M%C3%BAsica.mp4") == "/storage/emulated/0/Download/Música.mp4")
-        assertTrue(VideoThumbnailExtractor.resolveFilesystemPathOrNull("content://media/external/video/media/42") == null)
+        assertEquals(
+            "/storage/emulated/0/Download/video file.mp4",
+            VideoThumbnailExtractor.resolveFilesystemPathOrNull(
+                "file:///storage/emulated/0/Download/video%20file.mp4"
+            )
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/Música.mp4",
+            VideoThumbnailExtractor.resolveFilesystemPathOrNull(
+                "file:///storage/emulated/0/Download/M%C3%BAsica.mp4"
+            )
+        )
+        assertNull(
+            VideoThumbnailExtractor.resolveFilesystemPathOrNull("content://media/external/video/media/42")
+        )
         assertTrue(VideoThumbnailExtractor.resolveFilesystemPathOrNull("https://example.com/video.mp4") == null)
     }
 

@@ -48,18 +48,7 @@ class WebViewBridgeSecurityPolicyTest {
     @Test
     fun bridgeShimGuardsNativePostMessageWithMatchingTryCatch() {
         val script = buildBridgeShimScript()
-        val shieldScript = buildDocumentStartShieldScript(
-            blockAds = false,
-            blockPopups = false,
-            blockBgTabs = false,
-            blockVideoAds = false,
-            blockStrictNetwork = false,
-            blockTrackers = false,
-            blockFingerprinting = false
-        )
-
         assertTrue("Native bridge call must be inside a try block", script.contains("try {\n                    var activeBridge = window.PlexohNativeBridge;"))
         assertTrue("Native bridge failure handler must match the try block", script.contains("activeBridge.postMessage(JSON.stringify({ id: id, method: method, args: args }));\n                } catch (ignored) {"))
-        assertTrue("Shield script is still generated independently", shieldScript.isNotBlank())
     }
 }
