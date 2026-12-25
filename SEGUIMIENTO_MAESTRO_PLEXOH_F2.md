@@ -211,3 +211,53 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - CI #435: JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug arm64-v8a success; Release skipped. No es prueba física ni validación Release.
 - **P0-06 permanece abierto:** faltan inventario de llamadas a FileProvider y concesiones URI, revisión contextual de URLs con userinfo/loopback/LAN y auditoría de receptores/Android TV. No bloquear genéricamente hosts LAN sin trazar primero los flujos legítimos de Plexoh.
 - **Estado operativo:** no hay otra CI funcional activa observada al actualizar este archivo. Esperar a que termine la CI documental que se dispara por esta actualización antes de realizar nuevos commits.
+
+
+## Registro de auditoría conjunta — 25 dic 2026 (CI #436 y revisión estática)
+
+### CI y alcance
+- CI #436, run 51723981102, commit documental 18e6c60c1a5bc550e0ca47a89d95b144b86d1187: **success**. Jobs JVM, Robolectric, análisis estático y APK Debug arm64-v8a completados correctamente; Release quedó omitido.
+- Revisado el historial de las últimas diez ejecuciones de `Remejoras-Cambios`: #427–#436 aparecen completadas en success; no había una ejecución activa al iniciar este registro.
+- No se hizo build local, no se tocó `main`, no se creó rama y no se cambió código funcional en este pase. La revisión estática no reemplaza pruebas físicas ni permite afirmar que todos los callsites del repositorio estén auditados.
+
+### P0-04 — Backups: hallazgos confirmados
+- `PlexohBackupManager.exportBackupJson` serializa `watchLater.headersJson` directamente. La importación lo vuelve a persistir sin filtrar. Puede contener cookies o Authorization de reproducción; el archivo exportado debe tratarse como sensible. No eliminar esas cabeceras sin preservar los flujos protegidos. Pendiente: aviso explícito al exportar y decidir protección/compatibilidad.
+- La restauración valida tamaño, versión y estructura antes de escribir, pero después aplica preferencias, historial, Shield, allowlist y DAOs Room en secuencia. No hay una transacción que abarque todos esos sistemas. Un fallo intermedio puede dejar una restauración parcial. No se afirma rollback inexistente como defecto nuevo: es una limitación de diseño ya identificada. Pendiente: estrategia de prevalidación completa, snapshots/rollback o importación por etapas y tests de fallo.
+- La allowlist de nivel superior se importa llamando `addToAllowlist` por cada entrada, así que se fusiona con el estado existente, no se reemplaza de manera declarada. Confirmar/documentar si el contrato de respaldo es fusión o restauración exacta antes de cambiarlo.
+- Estado: **auditoría de flujo estático confirmada; corrección de atomicidad y contrato de allowlist pendientes**.
+
+### P0-05 — Diagnósticos
+- CI #431–#436 validan el código actual y las suites existentes; las pruebas de redactor ya cubren secretos JSON entrecomillados y cabeceras/firmas habituales.
+- La inicialización de `DiagnosticLogger` sanea el archivo heredado y conserva como estaba el JSON de incidencias si el parseo falla. El truncamiento con `takeLast(MAX_LOG_CHARS)` puede descartar registros antiguos; no es automáticamente una fuga, pero sí una limitación de retención/forense.
+- No existe evidencia suficiente en este pase para cerrar el inventario de todos los callsites de logging/exportación. El buscador de código de GitHub no devolvió resultados útiles; por eso no se declara un barrido global completo. Falta test dirigido del ciclo de vida del logger (archivo heredado, JSON válido y JSON malformado).
+- Estado: **redactor validado por CI; migración del logger y barrido global siguen abiertos**.
+
+### P0-06 — FileProvider, intents y URLs
+- `FileProvider` está declarado `exported=false` con `grantUriPermissions=true`; `file_paths.xml` incluye `<files-path path="."/>`, que abarca todo el almacenamiento interno privado. Esto no expone por sí solo todos los archivos, pero aumenta el impacto si una URI de archivo interno se concede a un destinatario. No estrechar rutas hasta inventariar cada llamada de creación de URI y cada destinatario.
+- La aplicación declara `usesCleartextTraffic=true` global. Es una superficie amplia, pero Plexoh contiene URLs HTTP y servidor LAN/Cast/DLNA; no se puede quitar globalmente sin mapear consumidores y probar regresiones. Evaluar una política de seguridad de red selectiva por dominio/uso.
+- Las actividades de compartir tienen validación de acciones en commits validados por #434/#435. Falta inventario completo de callsites FileProvider y de concesiones URI, más prueba Android TV/Release.
+- `SocialUrlNormalizer` limita entrada a 1.000.000 caracteres y 100 URLs, normaliza/deduplica y filtra enlaces no descargables en el extractor; no constituye por sí solo una política anti-SSRF. No bloquear hosts privados/loopback globalmente sin separar URLs destinadas a descargas externas de URLs LAN legítimas.
+- Estado: **controles de intent implementados; alcance FileProvider, cleartext y política de URL siguen pendientes de rastreo de consumidores**.
+
+### P0-01 / P0-02 — WebView y proxy
+- En `PlexohWebView.kt`, el listener WebMessage se registra con reglas de origen `setOf("*")`, pero el callback entrega `sourceOrigin` e `isMainFrame` a la política nativa. La seguridad efectiva depende de esa validación posterior; no cambiar el patrón sin preservar el control y sus pruebas.
+- El código usa `CookieManager.getCookie(downloadUrl)` para descargas y `getCookie(reqUrl)` al interceptar recursos. Esto puede ser legítimo para autenticación, pero el flujo completo hasta Sniffer/proxy y las redirecciones no quedó trazado en todos los consumidores; se mantiene abierto el riesgo de filtrado cross-origin hasta probarlo.
+- `LocalStreamHeaderProxy` ya tiene cobertura de token, límites, Range, HLS y eliminación de cabeceras sensibles al cambiar de origen. No repetir ni debilitar esas garantías; falta la integración real multi-origen HLS/DASH y la autorización explícita para proveedores que necesitan varios orígenes.
+- Estado: **cobertura unitaria previa reconocida; prueba de integración WebView y trazado de cookies siguen abiertos**.
+
+### P0-03 — LAN/Cast/DLNA
+- `LanMediaServer` genera un token de 24 bytes mediante `SecureRandom`, codificado Base64 URL-safe sin padding; acepta solo GET/HEAD/OPTIONS en la ruta tokenizada, limita tamaño y cantidad de cabeceras, y valida MIME antes de usarlo en una cabecera HTTP.
+- La respuesta CORS usa `Access-Control-Allow-Origin: *`; es compatible con algunos receptores pero permite lectura desde cualquier origen que conozca la URL/token. No cambiarlo sin probar compatibilidad; sí evitar registrar o exponer la URL completa.
+- La inspección de esta clase no completa el rastreo de todos los llamadores que inician y cierran el servidor. Pendiente verificar cleanup en todos los caminos y pruebas físicas con receptores reales.
+- Estado: **controles locales confirmados; ciclo de vida de todos los llamadores y compatibilidad física abiertos**.
+
+### P1 — Descargas, Room y Karaoke
+- `TurboHttpDownloader` conserva la propagación de `CancellationException` en la ruta multiparte y usa archivo de metadatos escrito atómicamente. Valida `Content-Range`, continuidad de ventanas y progreso imposible en funciones con pruebas existentes. La ruta de fallback multiparte borra el parcial/meta y reinicia secuencialmente ante excepciones ordinarias; eso sacrifica progreso previo pero evita reutilizar un parcial potencialmente inconsistente. No se debe convertir una cancelación en fallback.
+- `MediaDownloadWorker` repropaga cancelación de WorkManager, clasifica ciertos fallos de red como transitorios y actualiza estado/contadores en rutas de salida. Queda por verificar con pruebas dirigidas la matriz completa de estados y si cada excepción deja el archivo/DB en estado coherente; el log directo de error incluye el objeto throwable y debe considerarse dentro del barrido de secretos.
+- `KaraokeStudioWorker` invoca `engine.separateStems` para la separación instrumental y usa el motor para crear vídeo Karaoke; no se observó una llamada directa a FFmpeg en el fragmento de separación. FFmpeg permanece inyectado para la ruta de vídeo/diagnóstico; una inspección parcial no prueba ausencia de fallback dentro de todo el motor ONNX. La promoción de salida usa `publishToPublicDownloads` y luego indexa; quedan pendientes inspección completa de la publicación atómica, cancelación profunda ONNX y prueba con audio real en SM-A750G.
+- El test actual de migración Room y las suites de descargas/Karaoke existen; no se declara cubierta toda la matriz de migración, recuperación o ejecución física.
+- Estado: **hallazgos estáticos parciales; matrices de fallo/cancelación y validación física siguen abiertas**.
+
+### Cierre honesto de este pase
+- No se encontró evidencia suficiente para justificar un cambio funcional seguro y pequeño que cierre de forma completa P0-01 a P0-06 en un solo commit sin rastrear más consumidores. En particular, estrechar FileProvider, cambiar cleartext/CORS o eliminar cabeceras de backup sin ese rastreo podría romper descargas autenticadas, Sniffer, Cast/DLNA o reproducción protegida.
+- No marcar P0/P1 como cerrados solo por CI verde. El siguiente lote de implementación debe ser pruebas nuevas del logger y un inventario verificable de llamadas FileProvider/cookies/servidor LAN; después diseñar una restauración de backup recuperable y validar con CI. Las pruebas físicas de WebView, Cast/DLNA y Karaoke requieren dispositivo/receptores reales y quedan separadas de la auditoría estática.
