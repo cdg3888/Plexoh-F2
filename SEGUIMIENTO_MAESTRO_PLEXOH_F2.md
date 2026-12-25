@@ -3,7 +3,7 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD de código vigente:** `0e64337a445e385c38245c11dc3be089401f6a70` (`test: make WebView bridge assertion indentation-safe`), rama `Remejoras-Cambios`. CI #455 validó ese commit con `success`; la sincronización actual del maestro es documental.
+- **HEAD vigente:** `46b79bb3170d11a886ddcd4ed1585ebb62d69a8a` (`docs: sync master status after CI 455`), rama `Remejoras-Cambios`. CI #456 validó este HEAD con `success`; APK Debug, JVM, Robolectric y análisis estático correctos; Release omitido.
 - **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
@@ -547,3 +547,13 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **P0-06 URI de biblioteca:** los cambios recientes normalizan callsites seleccionados, no todo el inventario. Continuar solo con callsites confirmados y tests para rutas absolutas, `file:` codificadas y preservación de `content://`/SAF.
 - **Pendientes físicos no cerrados por CI:** WebView multi-origen/cookies/redirects/Blob/lifecycle; Cast/DLNA en receptor real; Karaoke ONNX en SM-A750G con tiempos y memoria medidos.
 - No se hicieron builds locales ni Release. No se cambia `main` ni se crean ramas. La CI #455 está terminada y no había ejecuciones activas al preparar esta actualización.
+
+
+## Actualización operativa tras CI #456 — 25 dic 2026
+
+- **Rama/HEAD comprobados en GitHub:** `Remejoras-Cambios`, `46b79bb3170d11a886ddcd4ed1585ebb62d69a8a` antes de esta actualización documental.
+- **CI #456** ([run 51835757116](https://github.com/cdg3888/Plexoh-F2/actions/runs/51835757116)): `success`. APK Debug, pruebas JVM, Robolectric y Lint/análisis estático correctos; Release `skipped`. La CI confirma las suites automatizadas, no las pruebas físicas.
+- **CI activa antes de esta actualización:** ninguna en las diez ejecuciones más recientes consultadas. Se verificó la cabeza de rama antes de preparar el cambio.
+- **Prioridad de auditoría siguiente:** no repetir las pruebas WebView ya aprobadas. Continuar con (1) diseño y pruebas deterministas de concurrencia del `DiagnosticLogger`, sin bloquear el crash handler; (2) inventario por contrato de los callsites de URI de biblioteca que aún requieran normalización; (3) pruebas de fallos por etapa y definición merge/replace para importación de backups.
+- **Pruebas físicas que siguen abiertas:** WebView Android real (cookies, orígenes, redirects, Blob y lifecycle), Cast/DLNA con receptor real y Karaoke/ONNX en SM-A750G. No se declaran cubiertas por CI.
+- **Restricciones:** no builds locales ni Release; no tocar `main` ni crear ramas. No iniciar otro commit hasta que finalice la CI disparada por esta actualización.
