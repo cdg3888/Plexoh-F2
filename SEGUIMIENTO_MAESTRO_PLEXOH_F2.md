@@ -3,9 +3,10 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD funcional/documental registrado antes de esta actualización:** `8031a6cd666aea1a41ce3a4b26970917697efc48` (`fix: sanitize legacy diagnostic files at rest`), rama `Remejoras-Cambios`.
-- **Última CI revisada:** [CI #431 — run 51713134598](https://github.com/cdg3888/Plexoh-F2/actions/runs/51713134598), disparada por el commit `8031a6cd666aea1a41ce3a4b26970917697efc48`: **success**.
-- **Trabajos de #431:** pruebas JVM = **success**; Robolectric = **success**; Lint + detekt + ktlint + Kover = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**.
+- **HEAD funcional/documental revisado antes de esta actualización:** `99077d5f2ab9be7023e554675f6673fbdc3506ea` (`fix: validate incoming download share intent action`), rama `Remejoras-Cambios`.
+- **Última CI revisada:** [CI #435 — run 51722568433](https://github.com/cdg3888/Plexoh-F2/actions/runs/51722568433), commit `99077d5f2ab9be7023e554675f6673fbdc3506ea`: **success**.
+- **Trabajos de #435:** pruebas JVM = **success**; Robolectric = **success**; Lint + detekt + ktlint + Kover = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**.
+- **CI #432–#434:** todas terminaron en success; #433 valida la redacción de claves JSON entrecomilladas y #434 la validación de acción en `ShareCaptureActivity`. No reabrir sin regresión.
 - **CI #430** (`51709503178`) también terminó en success; no se repiten sus pruebas como tareas abiertas.
 - **Resultado del diagnóstico #426 → #427:** añadir la caché `~/.m2/repository/org/robolectric` al job combinado coincidió con la recuperación completa de las pruebas Kover/Robolectric. No se desactivó ni excluyó cobertura o pruebas. Esto valida el cambio de CI; no demuestra que el incidente previo tuviera una causa de red específica.
 - **P0-04:** la validación anidada del bloque `shield` de `d36344a5a744dd2ba3924f2f882367105e1859d1` queda validada por CI #427 y las CI posteriores verdes. Auditoría inicial del flujo real de `PlexohBackupManager.kt`: la importación aplica ajustes e historial antes de Shield y las tablas Room; no existe una transacción única que abarque esos subsistemas, por lo que un fallo intermedio puede dejar una restauración parcial. La allowlist superior se importa añadiendo entradas, no reemplazando explícitamente el estado previo. `watchLater.headersJson` se exporta e importa en texto sin filtrar, y puede incluir credenciales/cookies; falta definir protección/aviso compatible con reproducción protegida. No modificar aún: completar rastreo de APIs y pruebas de recuperación antes de diseñar la corrección.
@@ -54,7 +55,7 @@ Cobertura automatizada ya registrada y validada en distintas CI (incluidas #372,
 ### 2.3 Diagnósticos y secretos
 - **Ya cubierto por pruebas automatizadas en CI #409–#413 y posteriores:** redacción de Authorization/Bearer, Cookie completa (incluidos pares posteriores), secretos y alias como `auth_token`, `bearer_token`, `oauth_token`, `ticket`, `credential`, `secret`, `session_token`, `sid`, `api_token`; firmas URL comunes; credenciales en autoridad URL; sanitización de `exceptionClass` antes de persistencia/exportación; eliminación del cuerpo HTTP remoto de errores de GitHub.
 - **No repetir** esos casos de redactor ya cubiertos sin regresión.
-- **Cambio reciente en `DiagnosticLogger.kt`, commit `8031a6cd`:** al inicializar, ahora reescribe el archivo de logs existente con contenido saneado y vuelve a guardar los reportes de incidencias saneados después de parsear correctamente el JSON. Los JSON malformados se conservan para diagnóstico. **CI #431 success** valida compilación y suites automatizadas, pero aún falta prueba dirigida de migración/saneamiento de archivos antiguos.
+- **Cambio reciente en `DiagnosticLogger.kt`, commit `8031a6cd`:** al inicializar, ahora reescribe el archivo de logs existente con contenido saneado y vuelve a guardar los reportes de incidencias saneados después de parsear correctamente el JSON. Los JSON malformados se conservan para diagnóstico. CI #431 y posteriores validan compilación y suites automatizadas, pero aún falta prueba dirigida de migración/saneamiento de archivos antiguos.
 - **Pendiente real:** barrido sistemático de todos los callsites de `DiagnosticLogger.record/log`, logs directos, mensajes visibles y exportaciones en todo el repositorio para URLs firmadas, tokens LAN, cookies, cabeceras, rutas privadas y datos personales. Las pruebas del redactor no sustituyen este barrido global.
 
 ### 2.4 Cast/DLNA y cancelación
@@ -88,7 +89,7 @@ Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. A
 - [ ] **P0-03 LAN/Cast:** rastrear todos los puntos de inicio/compartición/cierre de URL tokenizada; verificar expiración práctica, limpieza en todos los resultados y que no aparezca el token en logs. Probar CORS y compatibilidad con receptores reales antes de modificar la política.
 - [ ] **P0-04 Respaldo:** validación previa de tipos/estructura anidada de `shield` y pruebas negativas/legacy implementadas en `d36344a5`, validadas en CI #427 y confirmadas por las CI posteriores verdes. Auditoría inicial: restauración secuencial no atómica entre preferencias, historial, Shield y tablas Room; allowlist superior se añade en vez de sustituirse; `headersJson` se exporta/importa en claro. Pendiente completar rastreo de persistencia y cobertura de fallos antes de modificar el diseño.
 - [ ] **P0-05 Logs/exportaciones:** barrido global de callsites, logs directos, mensajes de UI y exportaciones sigue abierto. Cambio parcial `8031a6cd`: sanea también archivos de diagnóstico heredados al inicializar; CI #431 verde. Falta test dirigido de migración y completar inventario de todos los callsites. No repetir casos ya cubiertos por el redactor.
-- [ ] **P0-06 Intents/archivos:** auditar `ACTION_SEND`/`PROCESS_TEXT`, URLs con credenciales, destinos loopback/locales en flujos externos, FileProvider/permisos y comportamiento Release/Android TV.
+- [ ] **P0-06 Intents/archivos:** `ShareCaptureActivity` (commit `78b28105`) y `ShareDownloadActivity` (commit `99077d5f`) ahora aceptan solo `ACTION_SEND`/`PROCESS_TEXT`; ambas correcciones validadas en CI #434/#435. Sigue pendiente rastrear URLs con credenciales, destinos loopback/locales en flujos externos, usos reales de FileProvider/permisos y comportamiento Release/Android TV. No declarar cerrada la auditoría completa.
 
 ### P1 — Fiabilidad y pérdida de datos
 - [ ] Karaoke Studio: ciclo de vida, trabajos duplicados, vuelta a pantalla, WorkManager, estados terminales/retry y cancelación profunda ONNX/FFmpeg.
@@ -163,8 +164,9 @@ Estas son propuestas que requieren inventario previo; no bloquearlas hasta termi
 1. #425 validó el rótulo “Herramientas”. #426 introdujo validación anidada de `shield`; su job combinado falló en descargas de artefactos durante Kover.
 2. #427 validó la caché de JARs Robolectric en el job combinado y terminó con todos los jobs ejecutados en verde; Release quedó omitido. La validación anidada de respaldo queda cerrada para CI.
 3. P0-04: continuar auditoría de atomicidad de restauración entre preferencias/Room/Shield y el manejo de `headersJson`, sin alterar reproducción protegida.
-4. P0-05: completar el barrido global de logs/exportaciones y añadir prueba dirigida para saneamiento de archivos de diagnóstico heredados. El cambio parcial `8031a6cd` pasó CI #431 (JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug arm64-v8a; Release omitido).
-5. Después seguir P0-06 y P1 por orden de riesgo, actualizando este maestro con evidencia y sin reabrir suites ya validadas.
+4. P0-05: completar el barrido global de logs/exportaciones y añadir prueba dirigida para saneamiento de archivos de diagnóstico heredados; revisar pérdida potencial de historial por `takeLast(MAX_LOG_CHARS)`.
+5. P0-06: las validaciones de acción de ambas actividades de compartir están implementadas y validadas en #434/#435; continuar con FileProvider, URLs locales/credenciales y consumidores reales.
+6. Actualización de estado: CI #435 (run `51722568433`) terminó success para JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release skipped. El commit funcional revisado es `99077d5f`.
 
 ## 6. Historial resumido de CI y correcciones relevantes
 
@@ -200,3 +202,12 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **P0-05 sigue abierto:** esta corrección cubre un caso específico del redactor; no sustituye el barrido de callsites ni las pruebas de migración del logger.
 - **P0-06 sigue abierto:** las actividades de compartir y la política de URL local necesitan auditoría adicional; no se declara mitigado por esta entrega.
 - **P0-04 sigue abierto:** restauración parcial y `watchLater.headersJson` requieren rastreo y pruebas antes de corregir.
+
+
+## Registro de auditoría — 25 dic 2026 (P0-06 / CI #434–#435)
+
+- `ShareCaptureActivity.processIntent`: valida que la acción sea `ACTION_SEND` o `ACTION_PROCESS_TEXT`; commit `78b28105eff4553bc0f0a9e8aefc78b1263b4018`, CI #434 success.
+- `ShareDownloadActivity.processSharedIntent`: aplica el mismo control de acción antes de leer extras; commit `99077d5f2ab9be7023e554675f6673fbdc3506ea`, CI #435 success.
+- CI #435: JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug arm64-v8a success; Release skipped. No es prueba física ni validación Release.
+- **P0-06 permanece abierto:** faltan inventario de llamadas a FileProvider y concesiones URI, revisión contextual de URLs con userinfo/loopback/LAN y auditoría de receptores/Android TV. No bloquear genéricamente hosts LAN sin trazar primero los flujos legítimos de Plexoh.
+- **Estado operativo:** no hay otra CI funcional activa observada al actualizar este archivo. Esperar a que termine la CI documental que se dispara por esta actualización antes de realizar nuevos commits.
