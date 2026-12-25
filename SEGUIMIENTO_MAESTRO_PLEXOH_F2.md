@@ -3,9 +3,11 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD revisado:** `3f11c1b5683755828def02304bd89fa9fa340c23` (`ui: simplify tools label and update audit master`).
-- **Última CI revisada:** [CI #425 — run 51686732533](https://github.com/cdg3888/Plexoh-F2/actions/runs/51686732533), sobre HEAD `3f11c1b5683755828def02304bd89fa9fa340c23`: **success**.
-- **Trabajos revisados en #425:** pruebas JVM Mobile/TV, APK Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric Mobile/TV = **success**. APK Release = **skipped**.
+- **Último HEAD auditado antes de este lote:** `d36344a5a744dd2ba3924f2f882367105e1859d1` (`fix: validate nested shield backup data before import`).
+- **Última CI revisada:** [CI #426 — run 51690861469](https://github.com/cdg3888/Plexoh-F2/actions/runs/51690861469), intento 2, sobre `d36344a5a744dd2ba3924f2f882367105e1859d1`: **failure**.
+- **Trabajos de #426:** APK Debug arm64-v8a, pruebas JVM independientes, Robolectric independiente y Android Lint = **success**; el job combinado Lint/Detekt/Ktlint/Kover = **failure**; Release = **skipped**.
+- **Diagnóstico de #426:** las pruebas que Kover vuelve a ejecutar fallan en masa con `MavenArtifactFetcher.java:129` y `IOException` en descarga de artefactos, mientras las suites independientes pasan. El job combinado no tenía el paso `Cachear JARs de Robolectric` que sí existe en los jobs de pruebas. La causa de red exacta no quedó expuesta en el stacktrace.
+- **Siguiente corrección de CI:** añadir el mismo cache de JARs de Robolectric al job combinado, sin excluir pruebas ni cobertura; volver a comprobar el resultado antes de cerrar P0-04.
 - **Cambio funcional validado en #425:** rótulo visible del acordeón de Inicio cambiado de “Herramientas de Sistema” a “Herramientas”; se conserva el mismo acordeón y sus acciones.
 - **Alcance de CI:** pruebas automatizadas y compilación Debug. No equivale a APK Release, pruebas físicas ni compatibilidad comprobada con proveedores reales.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
@@ -82,7 +84,7 @@ Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. A
 - [ ] **P0-01 WebView:** prueba de integración en WebView real (navegación, redirecciones, iframes, Blob, ciclo de vida, reproducción, vuelta desde Sniffer y fallback). Auditar el flujo de cookies hasta Sniffer/proxy.
 - [ ] **P0-02 Proxy multimedia:** completar la política explícita de autorización de cabeceras por origen para segmentos/claves HLS/DASH; probar únicamente los casos multi-origen aún no cubiertos. Las redirecciones, downgrade HTTPS→HTTP, Range, cancelación y filtrado de credenciales ya tienen cobertura automatizada; no repetirlas sin regresión.
 - [ ] **P0-03 LAN/Cast:** rastrear todos los puntos de inicio/compartición/cierre de URL tokenizada; verificar expiración práctica, limpieza en todos los resultados y que no aparezca el token en logs. Probar CORS y compatibilidad con receptores reales antes de modificar la política.
-- [ ] **P0-04 Respaldo:** se añade validación previa de tipos/estructura anidada de `shield` (configuración global, listas, excepciones por sitio, redirecciones y metadatos/reglas), con pruebas negativas y compatibilidad legacy. Falta CI verde de este cambio. Siguen pendientes: estrategia de restauración parcial/atomicidad entre preferencias, Room y Shield; definir aviso/protección de `headersJson` sin romper reproducción protegida.
+- [ ] **P0-04 Respaldo:** la validación previa de tipos/estructura anidada de `shield` y las pruebas negativas/legacy están implementadas en `d36344a5`, pero aún no están validadas por una CI completamente verde. #426 falló en el job combinado por descargas de artefactos durante las pruebas reejecutadas por Kover; se añade caché de Robolectric al job para investigar/corregirlo sin excluir pruebas. Siguen pendientes la atomicidad entre preferencias, Room y Shield, y definir aviso/protección de `headersJson` sin romper reproducción protegida.
 - [ ] **P0-05 Logs/exportaciones:** completar barrido global de callsites, logs directos, mensajes de UI y exportaciones para secretos, URLs firmadas, tokens, cookies, rutas y datos personales. No repetir casos ya cubiertos por el redactor.
 - [ ] **P0-06 Intents/archivos:** auditar `ACTION_SEND`/`PROCESS_TEXT`, URLs con credenciales, destinos loopback/locales en flujos externos, FileProvider/permisos y comportamiento Release/Android TV.
 
@@ -156,10 +158,10 @@ Estas son propuestas que requieren inventario previo; no bloquearlas hasta termi
 
 ## 5. Próximos pasos en orden
 
-1. CI #424 terminó en success; el inventario de Inicio/Ajustes está registrado en la sección 2.6.
-2. Este lote cambia solo el rótulo a “Herramientas” y actualiza este maestro; revisar todos los jobs de la CI nueva antes del siguiente commit.
-3. Completar inventario por controles de Ajustes y diseñar búsqueda/categorías plegables sin duplicar preferencias.
-4. Retomar P0 con subcasos concretos solo cuando no estén cubiertos; continuar auditorías separadas de las funciones nuevas.
+1. #425 validó el rótulo “Herramientas”; #426 introdujo validación anidada de `shield`, pero el job combinado falló en las descargas de artefactos al ejecutar pruebas mediante Kover.
+2. Añadir al job `lint-y-analisis` la misma caché `~/.m2/repository/org/robolectric` de los jobs JVM/Robolectric, conservando todas las pruebas y la cobertura; verificar la siguiente CI.
+3. Si el job combinado queda verde, marcar la validación de CI del cambio de respaldo y seguir con P0-04: atomicidad de restauración y tratamiento de `headersJson`.
+4. Después continuar con P0-05 (barrido global de logs/exportaciones), sin repetir casos ya cubiertos; las propuestas de UI y Audio/Video Studio permanecen en backlog.
 
 ## 6. Historial resumido de CI y correcciones relevantes
 
@@ -178,6 +180,8 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - **#421 / #422:** pruebas y corrección de URL LAN con host válido; #422 verde.
 - **#423:** test/comentario LAN reconciliado y CI completa en success. JVM, Debug, Lint/detekt/ktlint/Kover y Robolectric verdes; Release omitido.
 - **#424:** consolidación del maestro en `709d9755`; CI completa en success (JVM, Debug arm64-v8a, Lint/detekt/ktlint/Kover y Robolectric); Release omitido.
-- **Siguiente commit funcional:** cambio del rótulo de Inicio a “Herramientas” y actualización de este maestro; esperar la nueva CI antes de apilar más cambios.
+- **#425:** cambio del rótulo de Inicio a “Herramientas” validado; no reabrir sin regresión.
+- **#426:** `d36344a5` añadió validación anidada del bloque `shield`; las suites independientes pasaron, pero el job combinado Kover falló con errores de `MavenArtifactFetcher`. El job de análisis no compartía el paso de caché de JARs de Robolectric presente en los jobs de pruebas. Se registra el diagnóstico como probable problema de descarga/preparación, no como causa de red definitivamente demostrada.
+- **Siguiente lote:** cache Robolectric en job combinado + actualización de este maestro; revisar todos los jobs de la CI resultante antes de cualquier otro commit.
 - Las ejecuciones fallidas/canceladas se conservan como antecedentes, no como tareas actuales si su causa fue corregida y una CI posterior pasó.
 - `main` queda fuera del alcance. No build local, merge ni Release.
