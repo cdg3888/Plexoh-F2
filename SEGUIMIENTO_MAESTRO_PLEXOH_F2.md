@@ -3,9 +3,10 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD actual revisado:** `1000f6679b785503bb0163bac377a9ae2ca3e4d5` (`docs: record successful CI 428`), rama `Remejoras-Cambios`.
-- **Última CI revisada:** [CI #429 — run 51706641549](https://github.com/cdg3888/Plexoh-F2/actions/runs/51706641549), disparada por el commit `1000f6679b785503bb0163bac377a9ae2ca3e4d5`: **success**.
-- **Trabajos de #429:** pruebas JVM = **success**; Robolectric = **success**; Lint + detekt + ktlint + Kover = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**.
+- **HEAD funcional/documental registrado antes de esta actualización:** `8031a6cd666aea1a41ce3a4b26970917697efc48` (`fix: sanitize legacy diagnostic files at rest`), rama `Remejoras-Cambios`.
+- **Última CI revisada:** [CI #431 — run 51713134598](https://github.com/cdg3888/Plexoh-F2/actions/runs/51713134598), disparada por el commit `8031a6cd666aea1a41ce3a4b26970917697efc48`: **success**.
+- **Trabajos de #431:** pruebas JVM = **success**; Robolectric = **success**; Lint + detekt + ktlint + Kover = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**.
+- **CI #430** (`51709503178`) también terminó en success; no se repiten sus pruebas como tareas abiertas.
 - **Resultado del diagnóstico #426 → #427:** añadir la caché `~/.m2/repository/org/robolectric` al job combinado coincidió con la recuperación completa de las pruebas Kover/Robolectric. No se desactivó ni excluyó cobertura o pruebas. Esto valida el cambio de CI; no demuestra que el incidente previo tuviera una causa de red específica.
 - **P0-04:** la validación anidada del bloque `shield` de `d36344a5a744dd2ba3924f2f882367105e1859d1` queda validada por CI #427 y las CI posteriores verdes. Auditoría inicial del flujo real de `PlexohBackupManager.kt`: la importación aplica ajustes e historial antes de Shield y las tablas Room; no existe una transacción única que abarque esos subsistemas, por lo que un fallo intermedio puede dejar una restauración parcial. La allowlist superior se importa añadiendo entradas, no reemplazando explícitamente el estado previo. `watchLater.headersJson` se exporta e importa en texto sin filtrar, y puede incluir credenciales/cookies; falta definir protección/aviso compatible con reproducción protegida. No modificar aún: completar rastreo de APIs y pruebas de recuperación antes de diseñar la corrección.
 - **Cambio funcional validado en #425:** rótulo visible del acordeón de Inicio cambiado de “Herramientas de Sistema” a “Herramientas”; se conserva el mismo acordeón y sus acciones.
@@ -53,6 +54,7 @@ Cobertura automatizada ya registrada y validada en distintas CI (incluidas #372,
 ### 2.3 Diagnósticos y secretos
 - **Ya cubierto por pruebas automatizadas en CI #409–#413 y posteriores:** redacción de Authorization/Bearer, Cookie completa (incluidos pares posteriores), secretos y alias como `auth_token`, `bearer_token`, `oauth_token`, `ticket`, `credential`, `secret`, `session_token`, `sid`, `api_token`; firmas URL comunes; credenciales en autoridad URL; sanitización de `exceptionClass` antes de persistencia/exportación; eliminación del cuerpo HTTP remoto de errores de GitHub.
 - **No repetir** esos casos de redactor ya cubiertos sin regresión.
+- **Cambio reciente en `DiagnosticLogger.kt`, commit `8031a6cd`:** al inicializar, ahora reescribe el archivo de logs existente con contenido saneado y vuelve a guardar los reportes de incidencias saneados después de parsear correctamente el JSON. Los JSON malformados se conservan para diagnóstico. **CI #431 success** valida compilación y suites automatizadas, pero aún falta prueba dirigida de migración/saneamiento de archivos antiguos.
 - **Pendiente real:** barrido sistemático de todos los callsites de `DiagnosticLogger.record/log`, logs directos, mensajes visibles y exportaciones en todo el repositorio para URLs firmadas, tokens LAN, cookies, cabeceras, rutas privadas y datos personales. Las pruebas del redactor no sustituyen este barrido global.
 
 ### 2.4 Cast/DLNA y cancelación
@@ -85,7 +87,7 @@ Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. A
 - [ ] **P0-02 Proxy multimedia:** completar la política explícita de autorización de cabeceras por origen para segmentos/claves HLS/DASH; probar únicamente los casos multi-origen aún no cubiertos. Las redirecciones, downgrade HTTPS→HTTP, Range, cancelación y filtrado de credenciales ya tienen cobertura automatizada; no repetirlas sin regresión.
 - [ ] **P0-03 LAN/Cast:** rastrear todos los puntos de inicio/compartición/cierre de URL tokenizada; verificar expiración práctica, limpieza en todos los resultados y que no aparezca el token en logs. Probar CORS y compatibilidad con receptores reales antes de modificar la política.
 - [ ] **P0-04 Respaldo:** validación previa de tipos/estructura anidada de `shield` y pruebas negativas/legacy implementadas en `d36344a5`, validadas en CI #427 y confirmadas por las CI posteriores verdes. Auditoría inicial: restauración secuencial no atómica entre preferencias, historial, Shield y tablas Room; allowlist superior se añade en vez de sustituirse; `headersJson` se exporta/importa en claro. Pendiente completar rastreo de persistencia y cobertura de fallos antes de modificar el diseño.
-- [ ] **P0-05 Logs/exportaciones:** completar barrido global de callsites, logs directos, mensajes de UI y exportaciones para secretos, URLs firmadas, tokens, cookies, rutas y datos personales. No repetir casos ya cubiertos por el redactor.
+- [ ] **P0-05 Logs/exportaciones:** barrido global de callsites, logs directos, mensajes de UI y exportaciones sigue abierto. Cambio parcial `8031a6cd`: sanea también archivos de diagnóstico heredados al inicializar; CI #431 verde. Falta test dirigido de migración y completar inventario de todos los callsites. No repetir casos ya cubiertos por el redactor.
 - [ ] **P0-06 Intents/archivos:** auditar `ACTION_SEND`/`PROCESS_TEXT`, URLs con credenciales, destinos loopback/locales en flujos externos, FileProvider/permisos y comportamiento Release/Android TV.
 
 ### P1 — Fiabilidad y pérdida de datos
@@ -160,8 +162,9 @@ Estas son propuestas que requieren inventario previo; no bloquearlas hasta termi
 
 1. #425 validó el rótulo “Herramientas”. #426 introdujo validación anidada de `shield`; su job combinado falló en descargas de artefactos durante Kover.
 2. #427 validó la caché de JARs Robolectric en el job combinado y terminó con todos los jobs ejecutados en verde; Release quedó omitido. La validación anidada de respaldo queda cerrada para CI.
-3. Continuar P0-04 con la auditoría de atomicidad de restauración entre preferencias/Room/Shield y el manejo de `headersJson`, sin alterar reproducción protegida.
-4. Después continuar P0-05 (barrido global de logs/exportaciones), sin repetir casos ya cubiertos; las propuestas de UI y Audio/Video Studio permanecen en backlog.
+3. P0-04: continuar auditoría de atomicidad de restauración entre preferencias/Room/Shield y el manejo de `headersJson`, sin alterar reproducción protegida.
+4. P0-05: completar el barrido global de logs/exportaciones y añadir prueba dirigida para saneamiento de archivos de diagnóstico heredados. El cambio parcial `8031a6cd` pasó CI #431 (JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug arm64-v8a; Release omitido).
+5. Después seguir P0-06 y P1 por orden de riesgo, actualizando este maestro con evidencia y sin reabrir suites ya validadas.
 
 ## 6. Historial resumido de CI y correcciones relevantes
 
