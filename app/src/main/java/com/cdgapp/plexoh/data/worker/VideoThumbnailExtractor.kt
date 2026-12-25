@@ -72,9 +72,19 @@ object VideoThumbnailExtractor {
             (darkRatio >= DARK_RATIO_THRESHOLD && mean < 22.0)
     }
 
+    internal fun resolveFilesystemPathOrNull(rawPath: String?): String? {
+        val value = rawPath?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return null
+        return when {
+            uri.scheme.isNullOrBlank() -> value
+            uri.scheme.equals("file", ignoreCase = true) && uri.authority.isNullOrBlank() ->
+                uri.path?.takeIf { it.isNotBlank() }
+            else -> null
+        }
+    }
+
     fun isImageFileReadable(rawPath: String?): Boolean {
-        val clean = rawPath?.trim()?.removePrefix("file://").orEmpty()
-        if (clean.isBlank()) return false
+        val clean = resolveFilesystemPathOrNull(rawPath) ?: return false
         val file = File(clean)
         if (!file.isFile || file.length() <= 0L) return false
         val options = BitmapFactory.Options().apply {
@@ -87,8 +97,7 @@ object VideoThumbnailExtractor {
     }
 
     fun isImageFileMostlyBlack(rawPath: String?): Boolean {
-        val clean = rawPath?.trim()?.removePrefix("file://").orEmpty()
-        if (clean.isBlank()) return true
+        val clean = resolveFilesystemPathOrNull(rawPath) ?: return true
         val file = File(clean)
         if (!file.isFile || file.length() <= 0L) return true
         val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
@@ -199,7 +208,8 @@ object VideoThumbnailExtractor {
             if (audioPathOrUri.startsWith("content://", ignoreCase = true)) {
                 retriever.setDataSource(context, Uri.parse(audioPathOrUri))
             } else {
-                retriever.setDataSource(audioPathOrUri.removePrefix("file://"))
+                val filesystemPath = resolveFilesystemPathOrNull(audioPathOrUri) ?: return null
+                retriever.setDataSource(filesystemPath)
             }
             val picture = retriever.embeddedPicture ?: return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -238,7 +248,7 @@ object VideoThumbnailExtractor {
         outputBaseName: String,
         versionSuffix: String = ""
     ): Pair<Long, String?> {
-        val cleanPath = videoPathOrUri.removePrefix("file://")
+        val cleanPath = resolveFilesystemPathOrNull(videoPathOrUri) ?: videoPathOrUri.trim()
         val file = File(cleanPath)
         val retriever = MediaMetadataRetriever()
         var durationSeconds = 0L
@@ -360,7 +370,7 @@ object VideoThumbnailExtractor {
         hashKey: String,
         versionSuffix: String
     ): String? {
-        val cleanPath = mediaPathOrUri.removePrefix("file://")
+        val cleanPath = resolveFilesystemPathOrNull(mediaPathOrUri) ?: mediaPathOrUri.trim()
         val file = File(cleanPath)
         var tempInputFile: File? = null
 
@@ -444,8 +454,8 @@ object VideoThumbnailExtractor {
     }
 
     private fun resolveContentUriForFile(context: Context, pathOrUri: String): Uri? {
-        val clean = pathOrUri.removePrefix("file://")
-        if (clean.startsWith("content://")) return Uri.parse(clean)
+        val clean = resolveFilesystemPathOrNull(pathOrUri) ?: pathOrUri.trim()
+        if (clean.startsWith("content://", ignoreCase = true)) return Uri.parse(clean)
         val file = File(clean)
         if (!file.exists()) return null
         return runCatching {

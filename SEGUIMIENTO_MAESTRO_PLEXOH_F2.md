@@ -508,3 +508,12 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 ### Estado de ejecución
 - Antes de preparar este cambio, HEAD era `c0ab64429e3954b1fcd9907dab71a8f503d46a74`; no había ejecuciones de Actions activas y #451 estaba en success.
 - No se hizo build local ni Release. Próximo paso: verificar CI de este cambio; si falla, inspeccionar logs y corregir solo el fallo reproducible. No iniciar otro commit mientras haya CI activa.
+
+
+## Corrección de CI #452 y normalización acotada de URI multimedia — 25 dic 2026
+
+- **CI #452** (`51819208081`) falló en `bridgeShimGuardsNativePostMessageWithMatchingTryCatch`: la prueba inspeccionaba `buildDocumentStartShieldScript()` en lugar del script real del puente `buildBridgeShimScript()`. Se corrigió el punto de prueba para inspeccionar el generador real; el generador se hizo `internal` únicamente para permitir la prueba. La aserción sigue exigiendo el `try/catch` alrededor de `postMessage`.
+- **Miniaturas y metadatos:** añadido `VideoThumbnailExtractor.resolveFilesystemPathOrNull`, que acepta paths sin esquema y URI `file:` locales decodificadas; rechaza `content:` y esquemas remotos. Se aplicó a validación de imágenes, extracción de carátulas, extracción de miniaturas y fallback FFmpeg. El escáner ahora usa el helper en las rutas filesystem, manteniendo `content://` en ContentResolver.
+- **Prueba añadida:** rutas `file://` con espacios/Unicode y rechazo de `content://`/URL remota. Estos cambios están preparados en rama y todavía requieren CI; no se consideran aprobados hasta revisar el resultado.
+- **Auditoría restante:** `RoomLibraryRepository.kt` conserva callsites de `removePrefix("file://")` en deduplicación, regeneración de miniaturas, limpieza de rutas y persistencia/validación de recortes. Esos callsites siguen abiertos y deben corregirse de forma individual preservando `content://`/SAF. También siguen abiertos los tests deterministas de concurrencia del `DiagnosticLogger`, pruebas de fallo parcial del importador de respaldos y pruebas físicas WebView/Cast-DLNA/Karaoke en SM-A750G.
+- No se hicieron builds locales ni Release. Rama obligatoria `Remejoras-Cambios`; no realizar commits posteriores mientras esta CI esté activa.

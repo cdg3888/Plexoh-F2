@@ -1922,7 +1922,7 @@ private fun removePlexohMessageListener(webView: WebView?) {
     runCatching { WebViewCompat.removeWebMessageListener(webView, "PlexohNativeBridge") }
 }
 
-private fun buildBridgeShimScript(): String = """
+internal fun buildBridgeShimScript(): String = """
     (function() {
         if (window.__plexohBridgeFacadeInstalled) return;
         var nativeBridge = window.PlexohNativeBridge;

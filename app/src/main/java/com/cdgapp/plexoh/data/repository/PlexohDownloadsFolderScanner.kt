@@ -414,7 +414,8 @@ internal object PlexohDownloadsFolderScanner {
             if (pathOrUri.startsWith("content://", ignoreCase = true)) {
                 retriever.setDataSource(context, Uri.parse(pathOrUri))
             } else {
-                retriever.setDataSource(pathOrUri.removePrefix("file://"))
+                val filesystemPath = VideoThumbnailExtractor.resolveFilesystemPathOrNull(pathOrUri) ?: return null
+                retriever.setDataSource(filesystemPath)
             }
             val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
@@ -442,7 +443,8 @@ internal object PlexohDownloadsFolderScanner {
             if (pathOrUri.startsWith("content://", ignoreCase = true)) {
                 retriever.setDataSource(context, Uri.parse(pathOrUri))
             } else {
-                retriever.setDataSource(pathOrUri.removePrefix("file://"))
+                val filesystemPath = VideoThumbnailExtractor.resolveFilesystemPathOrNull(pathOrUri) ?: return 0L
+                retriever.setDataSource(filesystemPath)
             }
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()
