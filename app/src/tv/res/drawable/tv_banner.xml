@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Background gradient or dark surface -->
+    <path
+        android:fillColor="#0D1117"
+        android:pathData="M0,0h320v180H0z"/>
+    <!-- Accent shape / Plexoh branding graphic -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M160,40 C104.77,40 60,84.77 60,140 C60,145.52 64.48,150 70,150 C75.52,150 80,145.52 80,140 C80,95.82 115.82,60 160,60 C204.18,60 240,95.82 240,140 C240,145.52 244.48,150 250,150 C255.52,150 260,145.52 260,140 C260,84.77 215.23,40 160,40 Z"/>
+    <path
+        android:fillColor="#7C4DFF"
+        android:pathData="M160,75 C124.1,75 95,104.1 95,140 C95,145.52 99.48,150 105,150 C110.52,150 115,145.52 115,140 C115,115.15 135.15,95 160,95 C184.85,95 205,115.15 205,140 C205,145.52 209.48,150 215,150 C220.52,150 225,145.52 225,140 C225,104.1 195.9,75 160,75 Z"/>
+    <!-- App Title Text representation / play symbol -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M145,115 L185,140 L145,165 Z"/>
+</vector>

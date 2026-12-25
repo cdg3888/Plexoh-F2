@@ -1,0 +1,482 @@
+name: Apk Debug Release & Test
+
+on:
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      tarea:
+        description: "Que tarea deseas ejecutar"
+        required: true
+        type: choice
+        default: "apk-debug"
+        options:
+          - apk-debug
+          - apk-release
+          - pruebas-unitarias
+          - pruebas-robolectric
+          - lint-y-analisis-estatico
+          - todo-completo
+      publish_release:
+        description: "Publicar GitHub Release (si el .jks esta configurado)"
+        required: false
+        type: boolean
+        default: false
+      flavor:
+        description: "Flavor de Android a compilar/probar"
+        required: true
+        type: choice
+        default: "todos"
+        options:
+          - todos
+          - mobile
+          - tv
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-apk-release-test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
+
+jobs:
+  pruebas-unitarias:
+    name: Pruebas Unitarias (JVM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'pull_request' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'todo-completo'
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v6
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Cachear JARs de Robolectric
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('**/build.gradle*', '**/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+
+      - name: Permisos a Gradle
+        run: chmod +x ./gradlew
+
+      - name: Ejecutar pruebas unitarias
+        run: |
+          FLAVOR="${{ github.event.inputs.flavor }}"
+          if [ "$FLAVOR" = "tv" ]; then
+            ./gradlew testTvDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
+          elif [ "$FLAVOR" = "mobile" ]; then
+            ./gradlew testMobileDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
+          else
+            ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
+          fi
+
+      - name: Publicar reporte de pruebas fallidas
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Plexoh-UnitTest-Reports-Debug
+          path: |
+            app/build/test-results/
+            app/build/reports/tests/
+          if-no-files-found: warn
+
+      - name: Resumen de tests en GitHub Summary
+        if: always()
+        run: |
+          python3 - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import xml.etree.ElementTree as ET
+
+          print("## Resumen de Pruebas Unitarias")
+          files = glob.glob("app/build/test-results/**/TEST-*.xml", recursive=True)
+          roots = [ET.parse(p).getroot() for p in files]
+          t = sum(int(r.attrib.get("tests", 0)) for r in roots)
+          f = sum(int(r.attrib.get("failures", 0)) for r in roots)
+          e = sum(int(r.attrib.get("errors", 0)) for r in roots)
+          s = sum(int(r.attrib.get("skipped", 0)) for r in roots)
+          print(f"- **Tests unitarios:** {t} total | {f} fallos | {e} errores | {s} omitidos")
+          EOF
+
+  pruebas-robolectric:
+    name: Pruebas Robolectric
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    if: inputs.tarea == 'pruebas-robolectric' || inputs.tarea == 'todo-completo'
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cachear JARs de Robolectric
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('**/build.gradle*', '**/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+
+      - name: Permisos a Gradle
+        run: chmod +x ./gradlew
+
+      - name: Ejecutar pruebas Robolectric
+        run: >-
+          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
+          --continue
+          --no-configuration-cache
+          --max-workers=1
+          --stacktrace
+          --info
+
+      - name: Publicar reporte de Robolectric
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plexoh-Robolectric-Reports-Debug
+          path: |
+            app/build/test-results/
+            app/build/reports/tests/
+          if-no-files-found: warn
+
+      - name: Resumen de Robolectric en GitHub Summary
+        if: always()
+        run: |
+          python3 - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import xml.etree.ElementTree as ET
+
+          print("## Resumen de Pruebas Robolectric")
+          files = glob.glob("app/build/test-results/**/TEST-*.xml", recursive=True)
+          roots = [ET.parse(p).getroot() for p in files]
+          t = sum(int(r.attrib.get("tests", 0)) for r in roots)
+          f = sum(int(r.attrib.get("failures", 0)) for r in roots)
+          e = sum(int(r.attrib.get("errors", 0)) for r in roots)
+          s = sum(int(r.attrib.get("skipped", 0)) for r in roots)
+          print(f"- **Tests Robolectric:** {t} total | {f} fallos | {e} errores | {s} omitidos")
+          EOF
+
+  lint-y-analisis:
+    name: Lint y Analisis Estatico
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'pull_request' || inputs.tarea == 'lint-y-analisis-estatico' || inputs.tarea == 'todo-completo'
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Permisos a Gradle
+        run: chmod +x ./gradlew
+
+      - name: Ejecutar Android Lint
+        run: |
+          FLAVOR="${{ github.event.inputs.flavor }}"
+          if [ "$FLAVOR" = "tv" ]; then
+            ./gradlew lintTvDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
+          elif [ "$FLAVOR" = "mobile" ]; then
+            ./gradlew lintMobileDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
+          else
+            ./gradlew lintMobileDebug lintTvDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
+          fi
+
+      - name: Emitir anotaciones inline de Android Lint
+        if: always()
+        run: |
+          python3 - << 'EOF'
+          import os
+          import xml.etree.ElementTree as ET
+          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-tvDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+              if not os.path.exists(lint_xml):
+                  continue
+              cwd = os.getcwd() + os.sep
+              for issue in ET.parse(lint_xml).getroot().findall("issue")[:100]:
+                  level = "error" if issue.attrib.get("severity") in ("Error", "Fatal") else "warning"
+                  issue_id = issue.attrib.get("id", "Lint")
+                  msg = (
+                      issue.attrib.get("message", "")
+                      .replace("%", "%25")
+                      .replace("\r", "%0D")
+                      .replace("\n", "%0A")
+                  )
+                  loc = issue.find("location")
+                  if loc is not None and loc.attrib.get("file"):
+                      file_path = loc.attrib["file"].removeprefix(cwd)
+                      line = loc.attrib.get("line", "1")
+                      print(f"::{level} file={file_path},line={line},title={issue_id}::{msg}")
+                  else:
+                      print(f"::{level} title={issue_id}::{msg}")
+          EOF
+
+      - name: Subir reporte de Android Lint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plexoh-Lint-Report-Debug
+          path: |
+            app/build/reports/lint-results-*.html
+            app/build/reports/lint-results-*.xml
+          if-no-files-found: warn
+
+      - name: Ejecutar detekt, ktlint y cobertura kover
+        run: |
+          available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet)"
+          selected=""
+          for task in detekt ktlintCheck koverXmlReport; do
+            if echo "$available_tasks" | grep -qE "(^|:)${task}([[:space:]]|$)"; then
+              selected="${selected} ${task}"
+            fi
+          done
+          if [ -n "$selected" ]; then
+            echo "Ejecutando tareas opcionales:${selected}"
+            ./gradlew ${selected} --continue --warning-mode none --no-configuration-cache --max-workers=1
+          else
+            echo "::notice::No se detectaron tareas detekt, ktlintCheck ni koverXmlReport configuradas."
+          fi
+
+      - name: Subir reportes de detekt, ktlint y kover
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plexoh-StaticAnalysis-And-Coverage
+          path: |
+            **/build/reports/detekt/
+            **/build/reports/ktlint/
+            **/build/reports/kover/
+          if-no-files-found: ignore
+
+      - name: Resumen de Lint y Kover en GitHub Summary
+        if: always()
+        run: |
+          python3 - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import os
+          import xml.etree.ElementTree as ET
+
+          print("## Resumen de Calidad Estatica")
+          lint_xmls = glob.glob("app/build/reports/lint-results-*.xml")
+          if lint_xmls:
+              total_issues = 0
+              for lx in lint_xmls:
+                  issues = ET.parse(lx).getroot().findall("issue")
+                  total_issues += len(issues)
+              print(f"- **Android Lint:** {total_issues} hallazgos totales en flavors")
+          else:
+              print("- **Android Lint:** reportes no generados")
+
+          kover_files = glob.glob("**/build/reports/kover/*.xml", recursive=True)
+          counters = [
+              c
+              for kf in kover_files
+              for c in ET.parse(kf).getroot().findall('./counter[@type="LINE"]')
+          ]
+          lc = sum(int(c.attrib.get("covered", 0)) for c in counters)
+          lm = sum(int(c.attrib.get("missed", 0)) for c in counters)
+          tot = lc + lm
+          if tot > 0:
+              pct = lc * 100.0 / tot
+              print(f"- **Cobertura Kover (lineas):** {lc}/{tot} ({pct:.1f}%)")
+          EOF
+
+  build-debug:
+    name: Compilar APK Debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.event_name == 'pull_request' || inputs.tarea == 'apk-debug' || inputs.tarea == 'todo-completo'
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Permisos a Gradle
+        run: chmod +x ./gradlew
+
+      - name: Compilar APKs Debug
+        run: |
+          TARGET="${{ github.event.inputs.flavor }}"
+          FLAGS="--warning-mode none --no-configuration-cache --max-workers=2 --stacktrace"
+          if [ "$TARGET" = "tv" ]; then
+            ./gradlew assembleTvDebug $FLAGS
+          elif [ "$TARGET" = "mobile" ]; then
+            ./gradlew assembleMobileDebug $FLAGS
+          else
+            ./gradlew assembleMobileDebug assembleTvDebug $FLAGS
+          fi
+
+      - name: Preparar artefacto Debug
+        run: |
+          mkdir -p debug-assets
+          find app/build/outputs/apk/ -name "*.apk" | while read -r apk; do
+            cp "$apk" debug-assets/
+          done
+          ls -la debug-assets/
+
+      - name: Guardar APK Debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plexoh-Debug-APK
+          path: debug-assets/*.apk
+          if-no-files-found: error
+
+      - name: Resumen de APK Debug
+        if: always()
+        run: |
+          python3 - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob, os, zipfile
+          print("## Resumen APK Debug")
+          for apk in sorted(glob.glob("debug-assets/*.apk")):
+              size_mb = os.path.getsize(apk) / (1024 * 1024)
+              with zipfile.ZipFile(apk) as z:
+                  abis = sorted({n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.count("/") >= 2})
+              abi_str = ", ".join(abis) if abis else "sin .so"
+              print(f"- **APK `{os.path.basename(apk)}`:** {size_mb:.1f} MB | ABIs: {abi_str}")
+          EOF
+
+  build-release:
+    name: Compilar APK Release
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: inputs.tarea == 'apk-release' || inputs.tarea == 'todo-completo'
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Permisos a Gradle
+        run: chmod +x ./gradlew
+
+      - name: Verificar secretos de firma Release (.jks)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > app/cdg.jks
+            test -s app/cdg.jks || { echo "::error::Decoded keystore is empty"; exit 1; }
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            PATCH=$((${{ github.run_number }} + 10))
+            echo "version=1.0.${PATCH}" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Secretos del .jks incompletos o ausentes."
+            exit 1
+          fi
+
+      - name: Compilar APKs Release firmados
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          FLAVOR="${{ github.event.inputs.flavor }}"
+          if [ "$FLAVOR" = "tv" ]; then
+            ./gradlew assembleTvRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+          elif [ "$FLAVOR" = "mobile" ]; then
+            ./gradlew assembleMobileRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+          else
+            ./gradlew assembleMobileRelease assembleTvRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+          fi
+
+      - name: Preparar y verificar firma del APK Release
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          RELEASE_VERSION: ${{ steps.signing.outputs.version }}
+        run: |
+          mkdir -p release-assets
+          find app/build/outputs/apk/ -name "*.apk" | while read -r apk; do
+            cp "$apk" release-assets/
+          done
+          ls -la release-assets/
+
+          apksigner="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$apksigner" || { echo "::error::No se encontro apksigner; no se puede validar la firma."; exit 1; }
+          compgen -G "release-assets/*.apk" > /dev/null || { echo "::error::No se generaron APKs Release."; exit 1; }
+          for apk in release-assets/*.apk; do
+            "$apksigner" verify --verbose "$apk" || { echo "::error::Firma APK inválida: $apk"; exit 1; }
+          done
+
+      - name: Subir APK Release como artefacto
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plexoh-Release-APKs
+          path: release-assets/*.apk
+          if-no-files-found: error
+
+      - name: Publicar GitHub Release
+        if: steps.signing.outputs.ready == 'true' && inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.signing.outputs.version }}
+        run: |
+          gh release create "v${RELEASE_VERSION}" release-assets/*.apk --title "Plexoh v${RELEASE_VERSION}" --generate-notes
+
+      - name: Resumen de APK Release
+        if: always()
+        run: |
+          python3 - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import os
+          import zipfile
+
+          print("## Resumen APK Release")
+          for apk in sorted(glob.glob("release-assets/*.apk")):
+              size_mb = os.path.getsize(apk) / (1024 * 1024)
+              with zipfile.ZipFile(apk) as z:
+                  abis = sorted({n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.count("/") >= 2})
+              abi_str = ", ".join(abis) if abis else "sin .so"
+              print(f"- **APK `{os.path.basename(apk)}`:** {size_mb:.1f} MB | ABIs: {abi_str}")
+          EOF
+
+      - name: Limpiar keystore temporal
+        if: always()
+        run: rm -f app/cdg.jks
