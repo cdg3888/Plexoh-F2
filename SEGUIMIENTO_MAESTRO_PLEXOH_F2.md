@@ -3,12 +3,13 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD vigente antes de esta actualización:** `19cf84b1b541157cec5e2cdb9b5e69ca9e8e78fe` (`docs: sync master status after CI 456`), rama `Remejoras-Cambios`. CI #457 validó este HEAD con `success`; APK Debug arm64-v8a, JVM, Robolectric, Android Lint, Detekt, KtLint y Kover correctos; Release omitido.
+- **HEAD auditado antes de esta actualización:** `b0ca465921363bd979d257df2612baeb9d93c1c6` (`fix: preserve repository tree in master status update`), rama `Remejoras-Cambios`. CI #458 terminó `success`: APK Debug arm64-v8a, JVM, Robolectric, Android Lint, Detekt, KtLint y Kover correctos; Release omitido.
 - **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
 - **CI #444 valida la corrección automatizada**, pero no valida compartir archivos en dispositivo físico ni cierra el inventario completo de emisores URI y grants.
-- **CI activas al consultar Actions:** ninguna. El siguiente commit documental se hará solo tras confirmar de nuevo que no haya ejecuciones activas.
+- **CI #458 — run 51844724395:** `success`, HEAD `b0ca465921363bd979d257df2612baeb9d93c1c6`. Árbol del commit reparado verificado con 335 entradas tras el incidente temporal del commit `631a5f4bbe811177b832598773fb1785d7277326`, cuyo árbol contenía solo el archivo maestro; el commit `b0ca465` restauró el árbol completo y la CI lo validó.
+- **CI activas antes de esta actualización:** ninguna en las últimas 20 ejecuciones consultadas. Tras el commit documental, esperar a que termine la nueva CI antes de cualquier otro commit.
 - **Alcance de CI:** validación automatizada Debug; no equivale a prueba física ni Release.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
 
@@ -570,3 +571,11 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **Backup — abierto:** el JSON se valida antes de mutar, pero preferencias, Shield y DAOs se actualizan secuencialmente. No se ha implementado atomicidad global; antes, definir semántica merge/replace y pruebas de fallo por etapa.
 - **Pruebas físicas pendientes:** WebView en dispositivo Android, Cast/DLNA con receptor real y Karaoke/ONNX en SM-A750G. La CI no cierra estas validaciones.
 - **Siguiente orden de trabajo:** (1) actualizar y mantener este archivo maestro; (2) diseñar pruebas deterministas del logger antes de tocar producción; (3) seguir inventario acotado de URI y cobertura de tests; (4) especificar contrato de importación de backups. No builds locales ni Release; no tocar `main`; no hacer commits mientras haya CI activa.
+
+
+## Registro de continuidad — CI #458 (25 dic 2026)
+
+- CI #458 finalizó con `success` sobre `b0ca465921363bd979d257df2612baeb9d93c1c6`. La rama conserva el árbol completo; no se hizo build local ni Release.
+- Se detectó que este archivo aún referenciaba el HEAD anterior (`19cf84b`) aunque la rama estaba en `b0ca465`; esta actualización corrige esa discrepancia.
+- **Siguiente trabajo técnico:** diseñar y probar operaciones serializadas para `DiagnosticLogger` (escritura síncrona fuera de `fileMutex`, orden de snapshots, interacción `clear()`/escrituras pendientes y sincronización de `_pendingIssues`). No aplicar un parche superficial que pueda bloquear el crash handler; añadir pruebas deterministas antes de cambiar comportamiento.
+- Después: revisar atomicidad/errores por etapas de importación de copias de seguridad sin sobrescribir datos previos. Mantener pendientes físicos separados: WebView real, Cast/DLNA y rendimiento/memoria Karaoke en SM-A750G.
