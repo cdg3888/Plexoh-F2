@@ -3,7 +3,7 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD de código vigente:** `a24cb1a30399c14a2b717c53f974ece373495563` (`fix: resolve encoded local library file URIs`), rama `Remejoras-Cambios`. CI #450 validó ese commit con `success`; el siguiente commit de este lote es solo documental.
+- **HEAD de código vigente:** `0e64337a445e385c38245c11dc3be089401f6a70` (`test: make WebView bridge assertion indentation-safe`), rama `Remejoras-Cambios`. CI #455 validó ese commit con `success`; la sincronización actual del maestro es documental.
 - **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
@@ -535,3 +535,15 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **Auditoría estática de DiagnosticLogger:** se confirman riesgos de concurrencia: `flushSynchronously` escribe fuera de `fileMutex`; `clear()` puede competir con escrituras ya encoladas; y actualización/eliminación de `pendingIssues` no comparten una misma sección crítica, además de poder persistirse snapshots fuera de orden. No aplicar un parche de mutex superficial: el crash handler necesita evitar deadlock y el orden de las escrituras debe quedar definido. Requiere diseño serializado y pruebas deterministas.
 - **Auditoría estática de PlexohBackupManager:** la validación del JSON ocurre antes de mutar, pero la importación aplica preferencias, historial, filtros/lista permitida y DAOs secuencialmente sin transacción global. Un fallo posterior puede dejar importación parcial. No se implementó rollback ad hoc porque podría sobrescribir datos previos y el proveedor de filtros actualmente tiene semántica de combinación; requiere definir contrato y pruebas de fallos parciales.
 - **Estado:** se corrige únicamente la aserción demostrablemente defectuosa. Los dos riesgos anteriores quedan abiertos, sin fingir corrección. No se hicieron builds locales ni Release. Rama exclusiva `Remejoras-Cambios`; esperar la CI de este cambio antes de otro commit.
+
+
+## Estado actualizado tras CI #455 — 25 dic 2026
+
+- **Rama/HEAD verificados:** `Remejoras-Cambios`, `0e64337a445e385c38245c11dc3be089401f6a70`.
+- **CI #455** ([run 51834280686](https://github.com/cdg3888/Plexoh-F2/actions/runs/51834280686)): **success**. APK Debug arm64-v8a, pruebas JVM, Robolectric y análisis estático (Android Lint, Detekt, KtLint y Kover) finalizaron correctamente; Release quedó omitido. Esto valida las suites automatizadas, no las pruebas físicas de WebView ni el comportamiento en dispositivo.
+- La corrección de `bridgeShimGuardsNativePostMessageWithMatchingTryCatch` se considera validada en CI: la prueba ya no depende de indentación literal. Sigue pendiente ejecutar el script con WebView Android real.
+- **P0-05 DiagnosticLogger sigue abierto:** no se modificó código productivo. Riesgos estáticos: flush síncrono fuera de la serialización de escrituras, `clear()` compitiendo con tareas encoladas y persistencia de snapshots de incidencias fuera de orden. Próximo cambio requiere diseño de orden único que no bloquee el crash handler y pruebas concurrentes deterministas.
+- **P0-04 importación de backup sigue abierta:** validación JSON previa sí existe, pero la aplicación de cambios a preferencias, Shield e historial/DAOs es secuencial; atomicidad global no está demostrada. Antes de modificar, definir si cada almacén se reemplaza o combina y diseñar pruebas de fallo por etapa.
+- **P0-06 URI de biblioteca:** los cambios recientes normalizan callsites seleccionados, no todo el inventario. Continuar solo con callsites confirmados y tests para rutas absolutas, `file:` codificadas y preservación de `content://`/SAF.
+- **Pendientes físicos no cerrados por CI:** WebView multi-origen/cookies/redirects/Blob/lifecycle; Cast/DLNA en receptor real; Karaoke ONNX en SM-A750G con tiempos y memoria medidos.
+- No se hicieron builds locales ni Release. No se cambia `main` ni se crean ramas. La CI #455 está terminada y no había ejecuciones activas al preparar esta actualización.
