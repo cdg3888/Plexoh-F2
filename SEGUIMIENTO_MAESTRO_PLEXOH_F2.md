@@ -3,7 +3,8 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD validado antes de esta actualización:** `0601525bef1139cc18252143efd6863077192cd4` (`docs: continue URI and diagnostic logger audit`), rama `Remejoras-Cambios`. La actualización documental actual genera una nueva CI; su resultado queda pendiente.
+- **HEAD antes de este lote:** `f2e92c5386384d8168969951df249875279a6d60` (`test: fix diagnostic logger redaction assertion`), rama `Remejoras-Cambios`. Este lote añade una corrección acotada de resolución de rutas locales y pruebas JVM; CI queda pendiente hasta que termine la ejecución.
+- **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
 - **CI #444 valida la corrección automatizada**, pero no valida compartir archivos en dispositivo físico ni cierra el inventario completo de emisores URI y grants.
@@ -456,3 +457,14 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - Alcance: esta prueba valida patrones de redacción reconocidos; no demuestra que cualquier cadena opaca sin contexto pueda identificarse automáticamente como secreto. Las carreras de concurrencia/clear del logger siguen abiertas.
 - Verificación previa al commit: rama `Remejoras-Cambios`, HEAD `fa3928bd2f1e603f07e562f90b9eea00fe360830`; las 10 ejecuciones más recientes consultadas están completadas y no hay runs `queued`, `in_progress`, `waiting` ni `pending`.
 - Próximo paso: validar el cambio en GitHub Actions. No se ejecutan builds locales ni Release.
+
+
+## Lote de corrección — resolución de URI file de biblioteca (25 dic 2026)
+
+- **Cambio de código:** `renameLibraryItem` ahora resuelve rutas filesystem absolutas y URI `file://` mediante un helper acotado que decodifica espacios y Unicode. No convierte URI `content://` a rutas de archivo; esa vía sigue usando ContentResolver/SAF.
+- **Pruebas añadidas:** ruta absoluta, URI `file://` con espacios, URI con Unicode, rechazo de `content://`, autoridad remota y URI malformada. Son pruebas JVM nuevas; su resultado queda pendiente de GitHub Actions.
+- **Alcance limitado:** no se aplicó normalización global a los demás callsites de `RoomLibraryRepository`; el inventario de miniaturas, escaneo y recorte sigue abierto hasta definir pruebas por contrato.
+- **DiagnosticLogger:** la prueba de redacción pasó en CI #449; las carreras entre flush síncrono, escrituras asíncronas y `clear()` siguen abiertas. No se cambia la lógica productiva del logger sin pruebas deterministas.
+- **Backup:** el validador previo continúa cubierto; no se implementó atomicidad global. La importación modifica preferencias, Shield y tablas por etapas, así que hace falta una estrategia transaccional compatible con los almacenes implicados y pruebas de fallo por etapa antes de cambiar el comportamiento.
+- **Pruebas físicas pendientes:** WebView multi-origen, Cast/DLNA y Karaoke/ONNX en SM-A750G. No equivalen a pruebas automatizadas y no se declaran cerradas por CI verde.
+- **Restricciones respetadas en este lote:** rama `Remejoras-Cambios`; sin build local ni Release. No iniciar otro commit hasta revisar el resultado de CI.

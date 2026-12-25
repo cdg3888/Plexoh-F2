@@ -485,8 +485,8 @@ class RoomLibraryRepository @Inject constructor(
             if (oldPath.isNotBlank()) {
                 val uri = Uri.parse(oldPath)
                 if (uri.scheme.equals("file", ignoreCase = true) || oldPath.startsWith("/")) {
-                    val oldFile = File(oldPath)
-                    if (oldFile.exists()) {
+                    val oldFile = resolveLibraryFilesystemFile(oldPath)
+                    if (oldFile != null && oldFile.exists() && oldFile.isFile) {
                         val ext = oldFile.extension.takeIf { it.isNotBlank() } ?: "mp4"
                         val parent = oldFile.parentFile ?: File(Environment.getExternalStorageDirectory().path, "Download")
                         val newFile = File(parent, "$cleanTitle.$ext")
@@ -1336,4 +1336,23 @@ class RoomLibraryRepository @Inject constructor(
             createdAtMillis = entity.createdAtMillis
         )
     }
+}
+
+/**
+ * Resolves only local filesystem paths and file:// URIs. Content URIs are deliberately
+ * excluded because they must be handled through ContentResolver/SAF instead of java.io.File.
+ */
+internal fun resolveLibraryFilesystemFile(value: String): File? {
+    val path = value.trim()
+    if (path.isBlank()) return null
+    if (path.startsWith("/")) return File(path)
+
+    val uri = runCatching { java.net.URI(path) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("file", ignoreCase = true)) return null
+    val authority = uri.authority
+    if (!authority.isNullOrBlank() && !authority.equals("localhost", ignoreCase = true)) {
+        return null
+    }
+    val decodedPath = uri.path?.takeIf { it.startsWith("/") && it.isNotBlank() } ?: return null
+    return File(decodedPath)
 }
