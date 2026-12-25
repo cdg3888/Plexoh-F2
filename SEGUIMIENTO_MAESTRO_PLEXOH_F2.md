@@ -261,3 +261,33 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 ### Cierre honesto de este pase
 - No se encontró evidencia suficiente para justificar un cambio funcional seguro y pequeño que cierre de forma completa P0-01 a P0-06 en un solo commit sin rastrear más consumidores. En particular, estrechar FileProvider, cambiar cleartext/CORS o eliminar cabeceras de backup sin ese rastreo podría romper descargas autenticadas, Sniffer, Cast/DLNA o reproducción protegida.
 - No marcar P0/P1 como cerrados solo por CI verde. El siguiente lote de implementación debe ser pruebas nuevas del logger y un inventario verificable de llamadas FileProvider/cookies/servidor LAN; después diseñar una restauración de backup recuperable y validar con CI. Las pruebas físicas de WebView, Cast/DLNA y Karaoke requieren dispositivo/receptores reales y quedan separadas de la auditoría estática.
+
+
+## Registro de continuidad — auditoría posterior a CI #437 (25 dic 2026)
+
+### Ejecución #437 confirmada
+- Run `51725936399`, commit `7665ce5af65fe6a947cbdfbedcf17ed43713f2ff`, rama `Remejoras-Cambios`: **success**.
+- Jobs verificados: JVM success, Robolectric success, Lint/análisis estático success, APK Debug arm64-v8a success; APK Release skipped.
+- Al consultar las últimas 8 ejecuciones de la rama, #437–#430 están completadas en success; no se observó una ejecución activa en esa consulta. No se debe interpretar esto como validación de Release o de hardware real.
+
+### P0-05 — segunda lectura de DiagnosticLogger
+- Revisado el ciclo de inicialización y persistencia: lee/sanea el log heredado bajo `fileMutex`; los reportes de incidencias JSON se reescriben únicamente si el documento completo se pudo parsear, y el JSON malformado se conserva.
+- `writeIssuesFile(list)` en inicialización se ejecuta dentro del bloqueo ya adquirido y no vuelve a adquirir `fileMutex`; no se encontró deadlock recursivo en esa ruta.
+- `log(..., flushSynchronously=true)` escribe directamente el archivo sin adquirir `fileMutex`, mientras las escrituras asíncronas sí usan ese mutex. Esto deja una posible carrera de escritura entre flush síncrono (por ejemplo, crash) y persistencia asíncrona. No se afirma pérdida reproducible sin prueba; añadir test dirigido/estrategia segura de serialización antes de cambiarlo.
+- El saneamiento de incidencias se realiza en memoria y después persiste el array parseado; si parseo falla, la excepción se captura y el archivo se mantiene. Falta test de ciclo de vida del logger; no hay un `DiagnosticLoggerTest` en el árbol revisado, solo `DiagnosticRedactorTest`.
+- Estado: redactor y CI previa validados; test de migración, carrera de escritura y barrido global de callsites siguen abiertos.
+
+### P1 — segunda lectura de KaraokeStudioWorker
+- Para instrumental, el worker llama directamente a `engine.separateStems(...)`; la llamada al `ffmpegBridge` observada en este worker es para diagnóstico y para obtener el bridge, mientras el vídeo usa `engine.createKaraokeVideo(...)`. Esto no demuestra por sí solo que no exista FFmpeg dentro de la implementación completa del motor de vídeo, pero no se observó fallback FFmpeg en la rama de extracción instrumental del worker.
+- En cancelación, el worker elimina temporales bajo `NonCancellable` y vuelve a lanzar `CancellationException`; el bloque `finally` también elimina los temporales. La salida pública se publica antes de indexar en biblioteca; un fallo de indexación podría dejar el archivo publicado aunque el trabajo termine en fallo. No se debe borrar automáticamente esa salida válida sin definir contrato de recuperación.
+- Falta inspección completa de `publishToPublicDownloads` y del motor ONNX para confirmar atomicidad de publicación y cancelación dentro de inferencia. Prueba física con audio real en SM-A750G sigue pendiente.
+
+### P0-03 — segunda lectura de LanMediaServer
+- La clase cierra el socket de escucha, sockets activos y executor al cerrar; el hilo de aceptación llama a `close()` si falla el accept mientras el servidor sigue marcado como activo.
+- Para rutas de archivo ordinarias, convierte a ruta canónica y exige que pertenezca a raíces administradas por Plexoh (directorios de archivos privados/cache y carpetas públicas de Descargas/Películas/DCIM). Para `content://`, exige tamaño positivo y abre descriptor al servir; la validez de los permisos URI depende del llamador.
+- Se mantienen pendientes los llamadores completos de `start/close`, la exposición CORS `*` y pruebas físicas de receptores; no cambiar CORS ni restringir orígenes sin validar compatibilidad DLNA/Cast.
+
+### P0-06 — limitación de inventario
+- Se intentó localizar referencias de `FileProvider`/`getUriForFile` mediante el índice de búsqueda de código conectado, pero devolvió cero resultados no concluyentes. No cuenta como prueba de ausencia de llamadas. El inventario de callsites debe hacerse desde el árbol/código completo antes de tocar `file_paths.xml`.
+- No se aplicó cambio funcional en este pase: la evidencia disponible no permite una restricción segura de FileProvider/cleartext/CORS sin trazar todos los consumidores.
+- Próximo lote recomendado: obtener inventario verificable de URI grants y consumidores; añadir pruebas específicas de `DiagnosticLogger` para saneamiento de archivo heredado, JSON válido/malformado y concurrencia de escritura; luego ejecutar CI por lote. Mantener intacta la rama `main`, sin builds locales ni Release.
