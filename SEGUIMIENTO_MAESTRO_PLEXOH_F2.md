@@ -3,9 +3,10 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD funcional/documental revisado antes de esta actualización:** `7cbcd3c3b518e7a2b267d830a80957031a4302d0` (`docs: record CI 439 and cast lifecycle audit`), rama `Remejoras-Cambios`.
-- **Última CI revisada antes de esta actualización:** [CI #440 — run 51730357334](https://github.com/cdg3888/Plexoh-F2/actions/runs/51730357334), commit `7cbcd3c3b518e7a2b267d830a80957031a4302d0`: **success**.
-- **CI #440:** Pruebas JVM = **success**; Robolectric = **success**; Lint/análisis estático = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**. Es validación automatizada/debug, no prueba física ni Release.
+- **HEAD confirmado antes de esta actualización:** `66170f4285a89310a9163363a92f68c7a7448717` (`docs: update master tracking through CI 440`), rama `Remejoras-Cambios`.
+- **Última CI revisada antes de esta actualización:** [CI #441 — run 51733273768](https://github.com/cdg3888/Plexoh-F2/actions/runs/51733273768), commit `66170f4285a89310a9163363a92f68c7a7448717`: **success**.
+- **CI #441:** Pruebas JVM = **success**; Robolectric = **success**; Lint/análisis estático = **success**; APK Debug arm64-v8a = **success**; Release = **skipped**. Es validación automatizada/debug, no prueba física ni Release.
+- **CI #440:** [run 51730357334](https://github.com/cdg3888/Plexoh-F2/actions/runs/51730357334), success en JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release omitido.
 - **CI #439 — run 51729030154**, commit `b6c08d140486a61ee23054414c42c1e1f9a9528f`: **success**. JVM, Robolectric, análisis estático y APK Debug arm64-v8a = **success**.
 - **CI #436–#438:** completadas con **success**. No reabrir sus pruebas cubiertas sin regresión o evidencia nueva.
 - **CI #432–#435:** completadas con **success**; #433 valida redacción de claves JSON entrecomilladas y #434/#435 validan acciones en actividades de compartir. No reabrir sin regresión.
@@ -35,6 +36,26 @@
 - **No repetir** pruebas unitarias existentes de origen, esquema, host, puerto, iframes y política same-site sin regresión.
 - **Pendiente real:** integración en WebView Android real para navegación, redirecciones, ciclo de vida, Blob, reproducción, vuelta desde Sniffer y fallback cuando no se admite `WEB_MESSAGE_LISTENER`.
 - **Pendiente real:** revisar el flujo de `CookieManager.getCookie(targetUrl)` hasta Sniffer/proxy; demostrar que cookies no se filtran a otro origen y que un iframe no confiable no puede forzar el objetivo de inspección.
+
+#### Auditoría consolidada del navegador — 25 dic 2026 (HEAD auditado: `66170f4285a89310a9163363a92f68c7a7448717`)
+
+**Alcance inspeccionado en código:** `PlexohWebView.kt` (puente, cookies, configuración, navegación, descargas Blob, interceptación de red, ciclo de vida y fullscreen auxiliar), `BrowserScreen.kt`, `BrowserViewModel.kt`, `PlexohCookieManager.kt`, `LocalStreamHeaderProxy.kt`, `WebViewBridgeSecurityPolicyTest.kt`, manifiesto y `file_paths.xml`. Es auditoría estática de las fuentes actuales; no equivale a prueba instrumentada sobre WebView Android real.
+
+**Cobertura anterior que se conserva como validada:** puente basado en `WebMessageListener`, normalización de esquema/host/puerto, rechazo de orígenes cruzados, permisos reducidos para iframes y límites/backpressure de Blob ya tienen pruebas automatizadas/historial CI. No reabrir esas mismas pruebas sin regresión. Proxy: Range/HEAD, límites, token, redirecciones, downgrade HTTPS→HTTP y retirada de credenciales cross-origin ya constan como cubiertos en CI previas.
+
+**Hallazgos y límites nuevos de esta pasada:**
+- **Puente:** el registro usa `allowedOriginRules = setOf("*")`; la protección real depende de `dispatchMessage → isTrustedWebViewBridgeCaller`, que compara origen normalizado exacto y limita métodos de iframes. Los tests existentes cubren orígenes cruzados, puertos, esquemas y iframes. Mantener el control en cada mensaje; wildcard por sí solo no debe considerarse una allowlist.
+- **Compatibilidad del puente:** si `WEB_MESSAGE_LISTENER` no está disponible, el código registra diagnóstico y desactiva el puente privilegiado. El fallback funcional/UX necesita validación real en versiones de WebView antiguas; no reintroducir `addJavascriptInterface` como fallback sin un diseño seguro.
+- **Cookies:** hay más de una ruta de obtención: descarga directa por `getCookie(downloadUrl)`, metadatos de medios mediante `buildHeadersForUrl` con comprobación `isSameWebViewSite`, y `shouldInterceptRequest` que enriquece solicitudes observadas con `CookieManager.getCookie(reqUrl)`. La comprobación same-site protege algunas rutas, pero no gobierna todas las rutas de observación. Las cookies devueltas para `reqUrl` son las aplicables a ese destino, pero falta demostrar con integración que no se incorporen cabeceras sensibles a registros persistentes del Sniffer ni que un iframe controle objetivos ajenos. Revisar además el alcance de cabeceras capturadas de solicitudes cross-origin.
+- **Configuración de WebView:** JavaScript y DOM storage se habilitan (DOM storage se deshabilita en incógnito); cookies de terceros dependen del ajuste Shield/allowlist; `MIXED_CONTENT_COMPATIBILITY_MODE` y `setSupportMultipleWindows(true)` están activos. No cambiar automáticamente: hace falta probar compatibilidad de sitios y documentar riesgo/efecto del contenido mixto, ventanas emergentes y navegación.
+- **Navegación/redirects:** existe política de redirecciones y bloqueo de clics, con excepción temporal/persistente. La revisión estática no demuestra todos los caminos de redirección HTTP, navegación SPA, pestañas emergentes y retorno desde Sniffer. Falta matriz de integración que pruebe navegación principal, subframes, redirects encadenados, popup, back/forward y cambio rápido de pestaña.
+- **Blob/descargas:** transferencia por fragmentos limita número de transferencias y memoria, con confirmación de fragmentos y limpieza al destruir WebView. Se necesita probar cancelación/rotación/cambio de pestaña durante transferencia y validar que no queden reservas de memoria atascadas.
+- **Ciclo de vida:** el código limpia recursos en `onDispose` y ante `onRenderProcessGone`; queda por validar recomposición, volver Browser→Sniffer→Browser, restauración de pestañas, destrucción del renderer y no duplicación de listeners en dispositivo real.
+- **Reproductor interno/fullscreen:** la preferencia de reproductor interno existe y el fullscreen HTML5 se maneja por separado; faltan pruebas físicas 9:16/16:9 y de cabeceras autorizadas, DRM/MSE/blob y orientación. No afirmar que el comportamiento visual está validado por CI JVM.
+- **Privacidad de cookies:** `PlexohCookieManager` mantiene cookies importadas en un archivo privado y puede fusionarlas con cookies WebView para exportación/yt-dlp. Es comportamiento sensible existente; no se detectó en esta pasada evidencia suficiente para cambiarlo sin romper sesiones. Deben cubrirse exportación, borrado total, incógnito y separación de sesiones.
+- **Manifiesto:** `usesCleartextTraffic=true` global y `MIXED_CONTENT_COMPATIBILITY_MODE` amplían superficie de HTTP. No retirar a ciegas porque Cast/DLNA/servidor LAN y fuentes legítimas pueden depender de HTTP; auditar excepciones por flujo y documentar.
+
+**Estado del navegador después de esta pasada:** auditoría estática ampliada, no cerrada. Se conservan como pendientes reales: (1) instrumentación WebView real para cookies/orígenes/iframes/redirects/Blob/lifecycle; (2) trazado completo de cabeceras sensibles desde interceptación hasta Sniffer/proxy/persistencia; (3) matriz de navegación/ventanas/pestañas y fallback WebView; (4) fullscreen y reproductor interno en dispositivo; (5) compatibilidad HTTP/mixed content y política por origen para HLS/DASH. No se hizo cambio funcional en el navegador en esta auditoría porque faltan pruebas de regresión adecuadas para modificar rutas críticas sin riesgo.
 
 ### 2.2 Proxy multimedia, HLS y servidor LAN
 Cobertura automatizada ya registrada y validada en distintas CI (incluidas #372, #388, #393, #398, #400–#405, #411 y #422–#423):
@@ -86,8 +107,8 @@ Cobertura automatizada ya registrada y validada en distintas CI (incluidas #372,
 Los ítems siguientes son pendientes, no afirmaciones de defectos confirmados. Antes de editar, dividir cada ítem en subcasos concretos y marcar por separado los que ya tengan evidencia.
 
 ### P0 — Seguridad y privacidad
-- [ ] **P0-01 WebView:** prueba de integración en WebView real (navegación, redirecciones, iframes, Blob, ciclo de vida, reproducción, vuelta desde Sniffer y fallback). Auditar el flujo de cookies hasta Sniffer/proxy.
-- [ ] **P0-02 Proxy multimedia:** completar la política explícita de autorización de cabeceras por origen para segmentos/claves HLS/DASH; probar únicamente los casos multi-origen aún no cubiertos. Las redirecciones, downgrade HTTPS→HTTP, Range, cancelación y filtrado de credenciales ya tienen cobertura automatizada; no repetirlas sin regresión.
+- [ ] **P0-01 WebView (auditoría estática ampliada el 25 dic; integración aún abierta):** instrumentar navegación/redirects/iframes/Blob/ciclo de vida/fallback; trazar cabeceras y cookies desde interceptación hasta Sniffer/proxy/persistencia; verificar que iframe/SPA no controle objetivos ajenos. Reutilizar pruebas unitarias existentes; no repetirlas sin regresión.
+- [ ] **P0-02 Proxy multimedia (residual del navegador):** completar política explícita de autorización de cabeceras por origen para segmentos/claves HLS/DASH y probar proveedores multi-origen reales; no repetir pruebas automatizadas de Range/redirección/filtrado ya validadas. Las redirecciones, downgrade HTTPS→HTTP, Range, cancelación y filtrado de credenciales ya tienen cobertura automatizada; no repetirlas sin regresión.
 - [ ] **P0-03 LAN/Cast:** rastrear todos los puntos de inicio/compartición/cierre de URL tokenizada; verificar expiración práctica, limpieza en todos los resultados y que no aparezca el token en logs. Probar CORS y compatibilidad con receptores reales antes de modificar la política.
 - [ ] **P0-04 Respaldo:** validación previa de tipos/estructura anidada de `shield` y pruebas negativas/legacy implementadas en `d36344a5`, validadas en CI #427 y confirmadas por las CI posteriores verdes. Auditoría inicial: restauración secuencial no atómica entre preferencias, historial, Shield y tablas Room; allowlist superior se añade en vez de sustituirse; `headersJson` se exporta/importa en claro. Pendiente completar rastreo de persistencia y cobertura de fallos antes de modificar el diseño.
 - [ ] **P0-05 Logs/exportaciones:** barrido global de callsites, logs directos, mensajes de UI y exportaciones sigue abierto. Cambio parcial `8031a6cd`: sanea también archivos de diagnóstico heredados al inicializar; CI #431 verde. Falta test dirigido de migración y completar inventario de todos los callsites. No repetir casos ya cubiertos por el redactor.
@@ -126,10 +147,10 @@ Estas son propuestas que requieren inventario previo; no bloquearlas hasta termi
 - [ ] Definir categorías desde controles reales existentes, no desde una lista teórica.
 
 **Navegador**
-- [ ] Validar conservación de WebView, URL, historial, scroll, pestañas y estado al pasar Browser → Sniffer → Browser.
+- [ ] **Pendiente de validación física/instrumentada:** conservar WebView, URL, historial, scroll, pestañas y estado Browser → Sniffer → Browser; comprobar listeners duplicados, renderer perdido, popup/redirects, Blob interrumpido y fallback de WebView. La auditoría estática del 25 dic ya revisó las rutas relevantes.
 - [ ] Fullscreen de vídeo 9:16/16:9 desde navegador, Sniffer y biblioteca sin estirar/recortar ni forzar orientación incorrecta.
 - [ ] Preferencia persistente de reproductor interno para medios detectados, respetando cabeceras permitidas; documentar límites DRM/blob/MSE.
-- [ ] User-Agent, buscador, Shield/excepciones por sitio, popups/redirecciones, JavaScript/contenido mixto con advertencias, incógnito, descargas y restauración de pestañas/historial.
+- [ ] Matriz de integración de User-Agent, buscador, Shield/excepciones, popups/redirecciones, JavaScript/contenido mixto, incógnito, descargas y restauración de pestañas/historial; revisar cabeceras capturadas y cookies en el límite Sniffer/proxy.
 - [ ] Evitar listeners duplicados y recargas por recomposición o por abrir/cerrar Sniffer.
 
 **Plexoh Audio Studio**
