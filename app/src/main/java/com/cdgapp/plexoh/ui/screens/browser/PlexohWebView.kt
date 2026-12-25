@@ -1952,10 +1952,11 @@ private fun buildBridgeShimScript(): String = """
                     entry.resolve({ ok: false });
                 }, 15000);
                 pending[id] = { resolve: resolve, timer: timer };
-                var activeBridge = window.PlexohNativeBridge;
+                try {
+                    var activeBridge = window.PlexohNativeBridge;
                     if (!activeBridge || typeof activeBridge.postMessage !== 'function') throw new Error('Bridge unavailable');
                     activeBridge.postMessage(JSON.stringify({ id: id, method: method, args: args }));
-                catch (ignored) {
+                } catch (ignored) {
                     window.clearTimeout(timer);
                     delete pending[id];
                     resolve({ ok: false });

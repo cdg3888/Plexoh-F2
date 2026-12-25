@@ -480,3 +480,31 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **No reabrir:** las pruebas de redacción base del logger aprobadas en CI #449 y la corrección de URI file para renombrado aprobada en CI #450. La cobertura de concurrencia y los demás callers de rutas son brechas distintas, no repetición de las pruebas verdes.
 - **Próximo lote de trabajo:** (1) diseñar un punto de serialización único para escrituras y borrado del logger y agregar tests concurrentes deterministas; (2) añadir helper de ruta solo donde el contrato confirma filesystem/file URI, con tests para espacios/Unicode y preservación de content URI; (3) probar fallos parciales del importador de backup y definir la garantía esperada antes de alterar almacenes. Las pruebas físicas WebView, Cast/DLNA y Karaoke/ONNX en SM-A750G continúan pendientes.
 - **Estado de esta nota:** documentación de auditoría únicamente; no cambia código de aplicación ni tests. La CI que se active por este commit debe revisarse antes de cualquier commit posterior.
+
+
+## Auditoría adicional de WebView, miniaturas y servidor LAN — 25 dic 2026
+
+### Hallazgo reproducible corregido — puente JavaScript de WebView
+- En `PlexohWebView.kt`, `buildBridgeShimScript()` emitía una llamada a `catch (ignored)` sin el `try {` correspondiente en el bloque de envío `activeBridge.postMessage(...)`. El Java/Kotlin compilaba porque el código afectado es una cadena JavaScript, pero el parser JavaScript del WebView rechaza el script y puede impedir que se instale la fachada `PlexohShieldBridge`, afectando las comunicaciones nativas de protección, detección multimedia y descargas Blob.
+- **Corrección mínima aplicada en este lote:** agregar el `try {` que falta antes de recuperar y usar `window.PlexohNativeBridge`, conservando el catch de fallo y su resolución `ok: false`.
+- Se añade una prueba de regresión estática a `WebViewBridgeSecurityPolicyTest.kt` que comprueba que el envío está rodeado por try/catch. Esta prueba detecta la omisión exacta; no sustituye una prueba de ejecución con el motor JavaScript real de Android WebView.
+- El código queda pendiente de CI tras este commit. No afirmar validación hasta revisar los jobs.
+
+### WebView — límites de la cobertura
+- La política de origen normaliza esquema/host/puerto, rechaza credenciales y limita los eventos de iframes a una lista pasiva. El listener se registra con regla de origen `*`, pero la validación nativa compara el origen con la URL vigente antes de despachar cada método; no se cambia esta configuración sin una prueba E2E del ciclo de navegación.
+- La revisión estática no verifica comportamiento real de cookies/cabeceras entre CDN y origen, HLS/DASH con múltiples dominios, descargas Blob grandes, pestañas emergentes, recuperación tras cierre del proceso de renderizado ni restauración de navegación. Estas siguen siendo pruebas Android físicas pendientes.
+- La prueba nueva inspecciona el texto generado y no valida sintaxis JavaScript completa; agregar ejecución real del script con WebView en dispositivo o un motor JS de test compatible sigue siendo una tarea abierta.
+
+### P0-06 — miniaturas y escáner de Descargas
+- Confirmado en `VideoThumbnailExtractor.isImageFileReadable/isImageFileMostlyBlack`: ambas funciones aplican `removePrefix("file://")` y luego `File(...)`, sin decodificar escapes de URI. Rutas codificadas con espacios o caracteres Unicode pueden apuntar a un nombre literal distinto y fallar en validación/detección de imagen.
+- Confirmado en `PlexohDownloadsFolderScanner.extractVideoResolutionLabel/extractAudioDurationSeconds`: los caminos `content://` usan `ContentResolver`, pero las demás entradas se pasan a `setDataSource(pathOrUri.removePrefix("file://"))`. Para URI `file:` codificadas falta decodificación explícita. No se hace reemplazo global porque las URI SAF/MediaStore deben seguir en ContentResolver.
+- Las pruebas actuales de miniaturas cubren JPEG válido/inválido y separación de carpetas, pero no las entradas URI `file:` codificadas. Añadir pruebas unitarias para espacios/Unicode y preservar el comportamiento de `content://` antes de corregir estos callers.
+
+### Cast/DLNA — revisión estática complementaria
+- El servidor LAN limita línea/cantidad/tamaño de cabeceras, valida método y ruta tokenizada, usa token aleatorio de 24 bytes, sanea MIME y valida que archivos filesystem estén dentro de raíces administradas; hay pruebas para MIME malicioso, EOF de cabeceras y token de proxy.
+- El servidor se enlaza a `0.0.0.0` y habilita CORS `*` para OPTIONS sobre la ruta tokenizada. Esto parece orientado al acceso desde dispositivos de la LAN y no se marca como defecto confirmado; mantener la comprobación física de que el receptor DLNA reproduce/solicita rangos y que el servidor se cierra al detener o reemplazar la reproducción.
+- Las pruebas automatizadas no demuestran compatibilidad de cada TV/receptor con audio, vídeo, cabeceras de rango ni la red real del teléfono. Cast/DLNA físico sigue abierto.
+
+### Estado de ejecución
+- Antes de preparar este cambio, HEAD era `c0ab64429e3954b1fcd9907dab71a8f503d46a74`; no había ejecuciones de Actions activas y #451 estaba en success.
+- No se hizo build local ni Release. Próximo paso: verificar CI de este cambio; si falla, inspeccionar logs y corregir solo el fallo reproducible. No iniciar otro commit mientras haya CI activa.

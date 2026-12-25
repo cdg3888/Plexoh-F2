@@ -44,4 +44,30 @@ class WebViewBridgeSecurityPolicyTest {
         assertFalse(isTrustedWebViewBridgeCaller("https://user:pass@example.com/", "https://example.com", true, "onInternalVideoPlayRequested"))
         assertFalse(isTrustedWebViewBridgeCaller("https://example.com/", "javascript://example.com", true, "onInternalVideoPlayRequested"))
     }
+
+    @Test
+    fun bridgeShimGuardsNativePostMessageWithMatchingTryCatch() {
+        val script = buildDocumentStartShieldScript(
+            blockAds = false,
+            blockPopups = false,
+            blockBgTabs = false,
+            blockVideoAds = false,
+            blockStrictNetwork = false,
+            blockTrackers = false,
+            blockFingerprinting = false
+        )
+
+        assertTrue(
+            "Native bridge call must be inside a try block",
+            script.contains(
+                "try {\n                    var activeBridge = window.PlexohNativeBridge;"
+            )
+        )
+        assertTrue(
+            "Native bridge failure handler must match the try block",
+            script.contains(
+                "activeBridge.postMessage(JSON.stringify({ id: id, method: method, args: args }));\n                } catch (ignored) {"
+            )
+        )
+    }
 }
