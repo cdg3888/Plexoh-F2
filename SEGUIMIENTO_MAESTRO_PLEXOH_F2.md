@@ -291,3 +291,32 @@ El historial completo de Actions permanece en GitHub. Esta sección conserva hit
 - Se intentó localizar referencias de `FileProvider`/`getUriForFile` mediante el índice de búsqueda de código conectado, pero devolvió cero resultados no concluyentes. No cuenta como prueba de ausencia de llamadas. El inventario de callsites debe hacerse desde el árbol/código completo antes de tocar `file_paths.xml`.
 - No se aplicó cambio funcional en este pase: la evidencia disponible no permite una restricción segura de FileProvider/cleartext/CORS sin trazar todos los consumidores.
 - Próximo lote recomendado: obtener inventario verificable de URI grants y consumidores; añadir pruebas específicas de `DiagnosticLogger` para saneamiento de archivo heredado, JSON válido/malformado y concurrencia de escritura; luego ejecutar CI por lote. Mantener intacta la rama `main`, sin builds locales ni Release.
+
+
+## Registro de continuidad — CI #438 y auditoría dirigida (25 dic 2026)
+
+### CI #438 confirmada
+- Run `51727843240`, commit `6926f8a915757e2cf6dd8200d1b76e6b92bcbef4`, rama `Remejoras-Cambios`: **success**.
+- Jobs: JVM success, Robolectric success, Lint/análisis estático success, APK Debug Test arm64-v8a success; APK Release skipped.
+- No es una prueba física del dispositivo ni una validación de Release.
+- Última consulta de ejecuciones de la rama: #438, #437, #436, #435 y #434 completadas con success; no se mostró una ejecución activa en esa consulta.
+
+### P0-06 — lectura directa de configuración FileProvider
+- Confirmado en `app/src/main/AndroidManifest.xml`: provider `android:exported=false`, `grantUriPermissions=true`, autoridad `${applicationId}.fileprovider`.
+- Confirmado en `app/src/main/res/xml/file_paths.xml`: `external-path` limitado a `Download/`, pero `external-files-path` y `files-path` usan `path="."`; este último cubre el directorio privado de archivos completo.
+- Aún falta el inventario completo de emisores URI y flags/grants. La búsqueda indexada por `getUriForFile` devolvió cero resultados, no evidencia ausencia; no restringir paths hasta inspeccionar el árbol y todos los emisores.
+
+### P0-05 — carrera potencial del logger, confirmada en implementación
+- Nueva lectura de `DiagnosticLogger.log`: el camino `flushSynchronously=true` ejecuta `logFile.writeText(snapshot)` sin `fileMutex`; el camino normal usa `fileMutex.withLock` y `appendText`/reescritura por límite.
+- Esto confirma una falta de serialización entre dos rutas de escritura; todavía no demuestra pérdida/corrupción reproducible. Próximo paso: test dirigido de concurrencia y solución que mantenga flush de crash razonablemente síncrono sin bloquearse indefinidamente. No declarar corregido hasta prueba.
+
+### P1 — publicación de salida Karaoke
+- Inspección de `publishToPublicDownloads`: en Android Q+ inserta una fila MediaStore con `IS_PENDING=1`, copia contenido y comprueba bytes > 0 antes de publicar con `IS_PENDING=0`; si falla esa secuencia, intenta borrar la fila insertada. Esto reduce el riesgo de archivos incompletos visibles en esa ruta.
+- Para Android anterior a Q, copia a destino público y verifica existencia/tamaño, pero no usa escritura temporal + renombrado atómico; un fallo durante la copia podría dejar un destino parcial. El fallback final usa almacenamiento externo privado de la app y copia directa. Diseñar prueba/recuperación sin borrar una salida válida publicada si falla la indexación posterior.
+- El worker publica antes de indexar en biblioteca; la posible discrepancia entre salida publicada y estado del trabajo sigue abierta.
+
+### Próximas tareas — sin cierre prematuro
+1. Inventario verificable de `FileProvider`/URI grants en todos los archivos fuente; mapear consumidores antes de cambiar rutas.
+2. Añadir pruebas de `DiagnosticLogger` para saneamiento heredado, JSON válido/malformado y concurrencia de escrituras.
+3. Revisar callers de `LanMediaServer.start/close` y matriz de cancelación/reintentos de descargas/Karaoke.
+4. Mantener las pruebas físicas de WebView multi-origen, Cast/DLNA y separación ONNX en SM-A750G como pendientes explícitos.
