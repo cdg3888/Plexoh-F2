@@ -27,6 +27,7 @@ import com.cdgapp.plexoh.domain.model.YouTubeEnginePreference
 import com.cdgapp.plexoh.data.url.SocialUrlNormalizer
 import com.cdgapp.plexoh.domain.contracts.ShieldFilterProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.math.BigDecimal
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -477,6 +478,13 @@ internal object PlexohBackupImportValidator {
         }
     }
 
+    private fun isNonNegativeLong(value: Number): Boolean = runCatching {
+        val decimal = BigDecimal(value.toString()).stripTrailingZeros()
+        decimal.scale() <= 0 &&
+            decimal >= BigDecimal.ZERO &&
+            decimal <= BigDecimal.valueOf(Long.MAX_VALUE)
+    }.getOrDefault(false)
+
     private fun validateObjectFields(
         section: String,
         index: Int,
@@ -504,8 +512,7 @@ internal object PlexohBackupImportValidator {
         numberFields.forEach { field ->
             val value = item.opt(field)
             if (value != null && value !== JSONObject.NULL &&
-                (value !is Number || !value.toDouble().isFinite() ||
-                    value.toDouble() % 1.0 != 0.0 || value.toLong() < 0L)
+                (value !is Number || !isNonNegativeLong(value))
             ) {
                 throw IllegalArgumentException(
                     "El campo '$field' de la entrada $index en '$section' debe ser un entero no negativo."

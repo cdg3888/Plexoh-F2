@@ -196,6 +196,18 @@ class PlexohBackupImportValidatorTest {
         PlexohBackupImportValidator.validate(
             JSONObject("""{"version":2,"favorites":[{"createdAtMillis":0}],"watchLater":[{"addedAtMillis":1,"durationSeconds":0}],"capturedLinks":[{"capturedAtMillis":2}]}""")
         )
+    } 
+
+    @Test
+    fun rejectsRecordNumbersOutsideLongRangeAndAcceptsLongMaxValue() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(
+                JSONObject("""{"favorites":[{"createdAtMillis":9223372036854775808}]}""")
+            )
+        }
+        PlexohBackupImportValidator.validate(
+            JSONObject("""{"favorites":[{"createdAtMillis":9223372036854775807}]}""")
+        )
     }
 
 }

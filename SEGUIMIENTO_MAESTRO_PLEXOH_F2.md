@@ -654,3 +654,12 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - Límite de arquitectura confirmado: `PlexohBackupManager` importa preferencias, historial, Shield y DAOs de forma secuencial sin transacción común. No se añadió rollback porque las mutaciones cruzan preferencias y varias fuentes persistentes y un rollback improvisado podría sobrescribir cambios concurrentes.
 - Exportación: se escribe directamente al `Uri` del proveedor con `openOutputStream`; no existe garantía genérica de escritura atómica para todos los proveedores SAF. No se cambió el protocolo de exportación sin un contrato fiable de reemplazo/renombrado del proveedor. Queda pendiente prueba física con proveedor de documentos y fallo de escritura.
 - Prueba de fallo por etapa del manager: no existe test específico del gestor en el directorio de backup y sus dependencias concretas no están abstraídas como una única transacción. No se agregó un test falso ni un refactor amplio; la cobertura de fallos parciales queda pendiente de diseñar inyección/fakes específicos.
+
+
+## Auditoría de límites Long en registros de backup — 26 dic 2026
+
+- CI #468 (run 51878221726) terminó en `success`; rama `Remejoras-Cambios` verificada y sin ejecuciones activas antes de este cambio.
+- La revisión de la validación numérica encontró un borde: comparar solo `Number.toLong()` no demuestra que el valor original quepa en un `Long`; conversiones de valores enormes pueden saturarse. Se ajusta el validador de campos numéricos de registros para comprobar el valor exacto con `BigDecimal`, que debe ser entero, no negativo y como máximo `Long.MAX_VALUE`.
+- Se añade una prueba para rechazar `9223372036854775808` y aceptar `9223372036854775807`. Validación pendiente de CI; no se hicieron builds locales ni Release.
+- Los números de ajustes tienen un validador separado y se revisarán después de confirmar el alcance de este cambio. Siguen abiertos la importación parcial entre almacenes y la exportación no atómica genérica; no se improvisa rollback.
+- Mantener la rama `Remejoras-Cambios`; no tocar `main`, no crear ramas y no hacer otro commit mientras la CI de este cambio esté activa.
