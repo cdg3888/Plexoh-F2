@@ -72,20 +72,29 @@ object KaraokeWorkScheduler {
             .addTag(uniqueName)
             .build()
 
-        // Wait until WorkManager has persisted the enqueue operation before returning the ID.
-        // Callers can immediately observe this ID in WorkManager without racing the enqueue transaction.
-        withContext(Dispatchers.IO) {
+        // KEEP may intentionally discard this request if another caller enqueues the same
+        // unique work between the initial lookup and this transaction. In that case request.id
+        // is NOT the ID WorkManager retained, so query the unique chain after enqueue completes.
+        val retainedWork = withContext(Dispatchers.IO) {
             workManager.enqueueUniqueWork(
                 uniqueName,
                 ExistingWorkPolicy.KEEP,
                 request
             ).result.get()
+            workManager.getWorkInfosForUniqueWork(uniqueName).get()
+                .firstOrNull { !it.state.isFinished }
         }
 
+        val retainedId = retainedWork?.id ?: request.id
+        val wasEnqueued = retainedId == request.id
         return KaraokeEnqueueResult(
             uniqueWorkName = uniqueName,
-            outcome = KaraokeEnqueueOutcome.ENQUEUED_NEW,
-            workId = request.id
+            outcome = if (wasEnqueued) {
+                KaraokeEnqueueOutcome.ENQUEUED_NEW
+            } else {
+                KaraokeEnqueueOutcome.ALREADY_ACTIVE
+            },
+            workId = retainedId
         )
     }
 
