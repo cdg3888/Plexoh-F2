@@ -721,3 +721,27 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **Pendiente de auditoría exhaustiva:** inventario global de callsites de logs/exportaciones y de emisores/grants FileProvider; pruebas de fallo por etapa del manager de backup; matriz de migraciones Room; pruebas dirigidas de carrera/estado Worker.
 - **Pruebas físicas pendientes y no sustituibles por CI:** WebView Android real (redirects, cookies, Blob, ciclo de vida y fullscreen), proveedores HLS/DASH reales, Cast/DLNA con receptor, instalación APK/ABI y rendimiento/memoria ONNX con audio real en SM-A750G. D-pad/TalkBack/Android TV también requieren dispositivo o pruebas UI instrumentadas.
 - **CI al inicio de esta actualización:** últimas 10 ejecuciones consultadas, #471–#462, todas completadas; #471 success y #462 failure histórico ya corregido en ejecuciones posteriores. No había CI activa antes de registrar este informe. Esperar a que termine la CI de este commit documental antes de otro commit.
+
+
+## Auditoría de seguimiento — 2026-12-26 (segunda pasada)
+
+Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrastó los hallazgos contra los archivos actuales; no se modificó código funcional ni se ejecutaron builds locales.
+
+### Hallazgos confirmados con ubicación
+
+1. **P0 — Redirecciones de Media3 con cabeceras sensibles.** En `app/src/main/java/com/cdgapp/plexoh/data/playback/PlexohMediaCache.kt`, tanto `buildCacheDataSourceFactory` como `DynamicHeaderHttpDataSource.open` activan `setAllowCrossProtocolRedirects(true)`. `sanitizePlaybackHeaders` elimina cabeceras de transporte, pero no elimina `Cookie`, `Authorization`, `Referer` ni `Origin`. La ruta directa Media3 no usa el control de origen de `LocalStreamHeaderProxy`. Confirmado por lectura del archivo actual; todavía no se ha reproducido en una prueba HTTP. No quitar cabeceras indiscriminadamente porque podría romper streams autenticados/HLS/DASH. Próximo paso seguro: pruebas de redirección same-scheme cross-host y HTTPS→HTTP, y política de reenvío por origen antes de cambiar el comportamiento.
+
+2. **P0 — Mensajes de error de descarga se persisten y escriben sin redacción previa.** En `app/src/main/java/com/cdgapp/plexoh/data/worker/MediaDownloadWorker.kt`, las líneas vigentes que procesan `progress.errorMessage` asignan ese texto a `lastFailureMessage`, lo pasan a `downloadDao.updateProgress` y lo escriben directamente en `Log.e` y `DiagnosticLogger.record`. El `catch(Throwable)` también persiste `t.message` mediante `downloadDao.updateStatus`; Logcat recibe el mensaje junto con el throwable. Aunque `DiagnosticLogger` redacta sus propias entradas, eso no protege el Logcat directo ni los campos de error guardados en Room. Corrección mínima propuesta: redactar el texto antes de Logcat y persistencia; no registrar el throwable completo en Logcat cuando pueda contener URL/cabeceras sensibles; mantener el tipo de excepción y contexto de etapa.
+
+3. **P1 — Carrera residual de ID en el scheduler de Karaoke.** En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/worker/KaraokeWorkScheduler.kt`, el método sí espera `enqueueUniqueWork(...).result.get()`, pero devuelve siempre `request.id` con `ENQUEUED_NEW`. Si `ExistingWorkPolicy.KEEP` conserva un trabajo que otra llamada encoló primero, el ID devuelto puede no representar el trabajo efectivo. La espera garantiza que la operación se complete, no que ese request haya sido el aceptado. Falta prueba concurrente; la corrección debe consultar el trabajo efectivo por nombre único y devolver su ID/resultado real.
+
+4. **P1 — Redactor central con cobertura finita de claves.** `DiagnosticRedactor.kt` redacta credenciales de URL, cabeceras conocidas y una lista de parámetros/alias sensibles; los tests cubren firmas y varias variantes. Esto no demuestra que se eliminen todos los parámetros opacos o específicos de proveedores. Los callsites de Logcat/Room descritos arriba además pueden evitar el redactor por completo. Mantener el redactor central y añadir pruebas con parámetros de URL desconocidos/firmados sólo tras definir una estrategia que no borre parámetros inocuos útiles.
+
+5. **P1 — Pruebas pendientes de cola de captura.** `app/src/main/java/com/cdgapp/plexoh/capture/CaptureQueueRepository.kt` marca elementos como `ANALYZING`; falta prueba dirigida que fuerce una excepción inesperada de la implementación de análisis y verifique un estado terminal recuperable. No se afirma todavía que la excepción ocurra en producción.
+
+### Evidencia y límites de esta pasada
+
+- Archivos releídos: `PlexohMediaCache.kt`, `DiagnosticRedactor.kt`, `DiagnosticRedactorTest.kt`, `MediaDownloadWorker.kt`, `DiagnosticLogger.kt`, `KaraokeWorkScheduler.kt` y `CaptureQueueRepository.kt`.
+- HEAD de referencia al comenzar: `1d885d67cbfd289b26562c1e3bed6b689abfa994`; rama `Remejoras-Cambios`.
+- GitHub Actions #472 (`51894690474`) estaba `completed/success`; las ocho ejecuciones más recientes consultadas no incluían estados activos. No se inició build local, Release ni prueba física.
+- En esta pasada no se hizo corrección funcional. Siguiente lote recomendado: corrección y tests de redacción en `MediaDownloadWorker`; después, pruebas y control de origen para redirects Media3. No cambiar simultáneamente los dos subsistemas ni afirmar que el riesgo de redirecciones está corregido hasta que los tests lo demuestren.
