@@ -1060,3 +1060,46 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - Estado: cambio enviado a CI; no declarar validado hasta que pasen JVM/Robolectric, análisis estático y APK Debug arm64-v8a.
 - No se afirma que estén cubiertos todos los fallos del DAO/extractor; la prueba de integración del ciclo completo de CaptureQueue continúa pendiente.
 - Siguiente: después de esta CI, abordar una única auditoría funcional por commit. Media3 sigue pendiente de pruebas controladas de redirección (mismo origen, cambio de host y HTTPS→HTTP); no cambiar a ciegas las cabeceras ni la compatibilidad de streams autenticados. La importación de respaldos continúa sin atomicidad global entre preferencias, Shield y Room. Las pruebas físicas de navegador, Cast y Karaoke siguen separadas de CI.
+
+## Auditoría consolidada de pendientes — 26-12-2026
+
+### Estado CI y cambios recientes
+- CI #503 (4b743887fc5897bd5fb6fa5c146bd915e499d2c9) terminó en success: JVM, Robolectric Mobile/TV, Android Lint, detekt, ktlint, Kover y APK Debug Test arm64-v8a. Release fue omitido.
+- Revisión posterior de CaptureQueueRepository detectó que la rama catch (error: Exception) todavía persistía error.message sin pasar por CaptureAnalysisFailurePolicy. La misma rama también podía tragarse una CancellationException ocurrida al intentar persistir el fallo.
+- Corrección posterior en 0bae97365b713f9b22dc54e67218e4c1d544a317: el error capturado se sanea con CaptureAnalysisFailurePolicy.message; la cancelación al persistir se vuelve a propagar. Esta corrección posterior aún no tiene CI confirmada; no declarar validada. La integración GitHub no devolvió una ejecución asociada al commit durante esta auditoría, por lo que queda pendiente comprobar/ejecutar CI desde GitHub Actions.
+
+### Hallazgos de Media3 y proxy local
+- PlexohMediaCache.kt contiene dos fábricas DefaultHttpDataSource.Factory con setAllowCrossProtocolRedirects(true) y cabeceras predeterminadas filtradas. La inspección confirma riesgo de conservar cabeceras de reproducción en redirecciones; el filtro de cabeceras no equivale a una política de origen.
+- No se cambió la fábrica Media3 a ciegas: deshabilitar todas las redirecciones entre protocolos podría romper URLs HTTP que redirigen a HTTPS, y no resolvería por sí solo las redirecciones a otro host.
+- LocalStreamHeaderProxy.kt usa redirecciones manuales, bloquea HTTPS→HTTP y elimina cabeceras sensibles cuando cambia el origen. CastAndProxyTest.kt ya contiene pruebas de redirección cross-origin y downgrade para el proxy local; CI #499 pasó. Estas pruebas no cubren las fábricas Media3.
+- Falta una prueba controlada específica para Media3 que verifique cabeceras recibidas en mismo origen, host distinto y downgrade, además de reproducción autenticada. Mantener el cambio de Media3 pendiente hasta disponer de una prueba que ejercite la implementación real, no solo una función auxiliar.
+
+### Auditoría de CaptureQueue
+- La política CaptureAnalysisFailurePolicy cubre redacción de token, Cookie y propagación de cancelación; CI #503 valida el primer cambio.
+- La rama de excepciones lanzadas ahora usa la misma política, pero la última modificación no está validada por CI.
+- Persisten riesgos funcionales que requieren pruebas del ciclo completo: fallo de extractMetadata, excepción del DAO al marcar/guardar el resultado, cancelación real de la coroutine durante extracción y cancelación al persistir. Los tests unitarios de la política no sustituyen esas pruebas. No refactorizar la cola ni sus dependencias sin diseñar dobles de prueba que mantengan el comportamiento actual.
+
+### Auditoría de respaldos
+- El exportador valida el JSON serializado UTF-8 (1 byte a 10 MiB) antes de abrir el destino; la prueba de límites está en PlexohBackupImportValidatorTest.kt y CI #502 pasó.
+- La importación valida tamaño, versión y estructura antes de cambiar datos. Después modifica en secuencia preferencias/historial, Shield/allowlist y varias tablas Room.
+- No existe atomicidad global entre DataStore/Preferences, Shield y Room. Si una operación de persistencia falla a mitad, parte de la restauración puede quedar aplicada. No se debe prometer rollback ni simularlo solo con runCatching.
+- watchLater.headersJson se exporta y restaura para conservar reproducción autenticada; puede contener cookies/tokens. El aviso de privacidad ya existente es una mitigación informativa, no cifrado. Siguen pendientes una opción explícita para excluir cabeceras y un diseño de compatibilidad para restauración parcial. No cambiar el formato del backup ni quitar cabeceras automáticamente en esta pasada.
+
+### Diagnóstico
+- DiagnosticLogger sanea origen, ubicación, mensaje, texto de excepción y stack trace antes de almacenar/exportar; al cargar historial anterior también reescribe los logs saneados. El toggle está condicionado por BuildConfig.DEBUG; los errores graves con source Crash siguen admitidos aunque el diagnóstico detallado esté desactivado.
+- La política de redacción cubre credenciales comunes y parámetros sensibles conocidos, pero no puede garantizar que cualquier secreto arbitrario o codificado sea detectado. No incluir URLs privadas ni datos del usuario en nuevos mensajes de diagnóstico.
+- DiagnosticLoggerTest cubre redacción en memoria/archivo, exportación sin duplicados y persistencia/eliminación de incidencias. La corrección de generación para no reinsertar incidencias fue validada en CI #503.
+
+### Pendientes que requieren el dispositivo físico
+- Navegador: cerrar pestaña con X, volver a inicio y abrir otra pestaña en Android 10.
+- Sniffer → Chromecast: obtener el diagnóstico del crash real; CI no reproduce la sesión ni la red del teléfono.
+- Karaoke ONNX: medir tiempo, RAM y progreso en Samsung Galaxy A7 2018 (SM-A750G). No usar FFmpeg para separación y no extrapolar las pruebas de audio de 20 segundos a todos los archivos.
+- Sin conexión ADB remota ni archivo de diagnóstico transferido, no es posible recuperar automáticamente el Logcat físico desde GitHub/Codespaces.
+
+### Orden operativo actualizado
+1. Confirmar CI de 0bae97365b713f9b22dc54e67218e4c1d544a317 antes de apilar cambios.
+2. Diseñar/añadir prueba de red Media3 que ejercite las cabeceras reales y preserve reproducción autenticada; corregir según evidencia.
+3. Añadir pruebas de ciclo completo de CaptureQueue, incluidos fallos del DAO y cancelación; luego CI.
+4. Probar los límites de restauración parcial y diseñar opción de exclusión de cabeceras sin romper compatibilidad.
+5. Completar navegador, Chromecast y Karaoke en el teléfono cuando haya acceso físico.
+6. Mantener todo en Remejoras-Cambios; no tocar main, no publicar Release ni integrar herramientas nuevas hasta cerrar las auditorías prioritarias.
