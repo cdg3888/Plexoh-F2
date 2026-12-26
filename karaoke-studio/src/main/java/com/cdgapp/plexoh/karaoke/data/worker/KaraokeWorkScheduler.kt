@@ -75,18 +75,22 @@ object KaraokeWorkScheduler {
         // KEEP may intentionally discard this request if another caller enqueues the same
         // unique work between the initial lookup and this transaction. In that case request.id
         // is NOT the ID WorkManager retained, so query the unique chain after enqueue completes.
-        val retainedWork = withContext(Dispatchers.IO) {
+        val retainedWorkInfos = withContext(Dispatchers.IO) {
             workManager.enqueueUniqueWork(
                 uniqueName,
                 ExistingWorkPolicy.KEEP,
                 request
             ).result.get()
             workManager.getWorkInfosForUniqueWork(uniqueName).get()
-                .firstOrNull { !it.state.isFinished }
         }
 
+        // Prefer our request if it is present; otherwise KEEP retained a competing request.
+        // Looking at all states also handles a very short job that finishes before this query.
+        val retainedWork = retainedWorkInfos.firstOrNull { it.id == request.id }
+            ?: retainedWorkInfos.firstOrNull { !it.state.isFinished }
+            ?: retainedWorkInfos.firstOrNull()
         val retainedId = retainedWork?.id ?: request.id
-        val wasEnqueued = retainedId == request.id
+        val wasEnqueued = retainedWork == null || retainedWork.id == request.id
         return KaraokeEnqueueResult(
             uniqueWorkName = uniqueName,
             outcome = if (wasEnqueued) {
