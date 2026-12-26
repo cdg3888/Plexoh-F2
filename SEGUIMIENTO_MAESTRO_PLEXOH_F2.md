@@ -890,3 +890,37 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - Se agregaron pruebas Robolectric para historial previo + eventos de la sesión actual sin duplicados.
 - Se detectó y corrigió una carrera adicional: el escritor asíncrono espera a que la carga inicial finalice antes de persistir el buffer actual.
 - **Validación:** CI #481 (`51989969045`) pasó APK Debug arm64-v8a, JVM, Robolectric y análisis estático. Release omitido. Prueba física pendiente.
+
+
+## Auditoría global — segunda fase y corrección de estado WebView (2026-12-26)
+
+### Validación de la pasada anterior
+- CI #488 / run `51997249832` finalizó con `success` para el commit `36ccf3d6044f6cd1e9d9b8b0694859b21ec5427b`. Esto valida los controles automatizados de esa revisión, pero no la prueba física del navegador.
+- La inspección posterior confirmó que `WebPageState` conservaba `currentUrl`, `currentHost`, `currentTitle` y `currentThumbnailUrl` cuando el WebView cargaba `about:blank`. Esos metadatos podían identificar la página anterior después de cerrar la pestaña. No se afirma que se haya explotado; es un riesgo de estado obsoleto.
+
+### Corrección mínima añadida
+- En `PlexohWebView.kt`, `WebPageState.clearCurrentPage()` limpia URL, host, título, miniatura y caché de directorios de segmentos, preservando `currentUserAgent` porque corresponde a la configuración del WebView.
+- En `onPageStarted`, cuando la URL es un placeholder (`about:blank` o vacía), se limpia el estado de página antes de retornar y sincronizar los controles. Así se evita mantener identidad del sitio anterior al mostrar la página inicial.
+- Nuevo test `BrowserPageStateTest.kt`: verifica limpieza de metadatos y de la caché de segmentos.
+- Commits: `9f80d3b38fb48727510a8e7e6977a0b891ebf7a1` y `14de8aac3b2a886b79318d1ab2b9ade1b7ff1b72`.
+- Estado: corrección enviada a `Remejoras-Cambios`; pendiente CI de estos commits y prueba física en Android 10. No declarar el bug cerrado hasta completar ambas.
+
+### Auditoría global — clasificación de hallazgos
+- Confirmado por inspección estática: `detekt` y `ktlint` tienen `ignoreFailures = true`; revisar si las infracciones deben bloquear la CI, sin desactivar controles ni convertir todas las advertencias en errores de golpe.
+- Confirmado por flujo de datos: `PlexohBackupManager` exporta `WatchLaterEntity.headersJson`; definir tratamiento de cabeceras sensibles antes de cambiar compatibilidad o eliminar cabeceras.
+- Confirmado por estructura de importación: el backup aplica secciones en pasos; no se encontró evidencia de una transacción global entre preferencias, proveedores Shield y tablas Room. Añadir prueba de fallo intermedio y definir consistencia esperada.
+- Confirmado por estructura: `CaptureQueueRepository` no tiene test dedicado en el árbol inspeccionado; probar excepciones del extractor/DAO y cancelación, preservando la propagación de `CancellationException`.
+- Confirmado por estructura: `KaraokeWorkScheduler` hace consulta de trabajo existente y encolado en operaciones separadas; falta prueba de invocaciones simultáneas para el mismo nombre único.
+- Media3 redirects/cabeceras: sigue como riesgo pendiente de pruebas de red controlada para mismo origen, cambio de host y HTTPS→HTTP. No retirar cabeceras globalmente sin prueba que preserve reproducción.
+- Privacidad de logs: la inspección de `MediaDownloadWorker` confirma redacción central en los caminos principales; cualquier sospecha previa de filtrado general debe considerarse acotada, no un fallo confirmado. Revisar específicamente rutas de timeout y excepciones antes de corregir.
+- Cobertura: el árbol revisado tiene pruebas JVM/Robolectric, pero no se localizó una suite `src/androidTest`; esto no invalida CI, pero deja pendientes los escenarios de WebView/Cast y rendimiento ONNX en dispositivo real.
+- Workflows: se identificaron varios workflows de build/publicación; antes de Release hay que revisar sus triggers, permisos y condiciones de publicación. No ejecutar Release en esta fase.
+
+### Orden de trabajo
+1. Esperar CI para la limpieza del estado WebView y revisar cualquier fallo antes de nuevos cambios.
+2. Si CI pasa, validar cierre de pestaña en dispositivo Android 10; probar también volver atrás, nueva pestaña y navegación HTTP/HTTPS normal.
+3. Añadir pruebas de CaptureQueue y concurrencia de Karaoke.
+4. Añadir pruebas de backup para cabeceras sensibles y fallo intermedio, definiendo primero el contrato de seguridad/compatibilidad.
+5. Crear pruebas controladas de red para redirecciones Media3; corregir solo el comportamiento que se demuestre inseguro.
+6. Auditar triggers/permisos de workflows y hacer que las comprobaciones de calidad críticas fallen de forma explícita.
+7. Mantener separados: defectos reproducidos, riesgos estáticos y validaciones físicas pendientes.
