@@ -285,6 +285,12 @@ internal fun SecurityAndBackupSettingsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = PlexohColors.TextSecondary
             )
+
+            Text(
+                text = "Aviso de privacidad: el respaldo puede incluir cabeceras de reproducción (por ejemplo, cookies o tokens) necesarias para medios autenticados. Guarda el JSON en un lugar privado y no lo compartas; restaurarlas puede conservar el acceso a esos medios.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

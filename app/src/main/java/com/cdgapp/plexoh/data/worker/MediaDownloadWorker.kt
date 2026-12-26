@@ -305,7 +305,8 @@ class MediaDownloadWorker @AssistedInject constructor(
             }
         } catch (timeout: TimeoutCancellationException) {
             lastFailureMessage = "La descarga no reportó progreso durante el tiempo límite."
-            Log.e(TAG, "Descarga ${item.id}: $lastFailureMessage", timeout)
+            // Do not send the exception/causal chain directly to Logcat; it may contain sensitive URLs.
+            Log.e(TAG, "Descarga ${item.id}: $lastFailureMessage (${timeout.javaClass.simpleName})")
             DiagnosticLogger.record("MediaDownloadWorker", "Descarga ${item.id}: $lastFailureMessage", timeout)
             withContext(NonCancellable) {
                 val latest = downloadDao.getById(item.id)

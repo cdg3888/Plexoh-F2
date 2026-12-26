@@ -1007,3 +1007,28 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - Causa identificada en la prueba: se consultaba `insecureServer.url(...)` antes de iniciar explícitamente el servidor. MockWebServer puede iniciarse automáticamente al obtener una URL, causando `IllegalArgumentException: start() already called` al volver a llamar `start()`.
 - Corrección: iniciar el servidor HTTP antes de construir la cabecera `Location` y eliminar el segundo inicio. No cambia el código funcional del proxy.
 - Estado: pendiente de nueva validación CI; no considerar aprobada hasta que pasen las pruebas Mobile, TV y análisis estático.
+
+
+## Estado consolidado de tareas y CI #499 (26-12-2026)
+
+### Validación automatizada confirmada
+- CI [#499 / run 52015172958](https://github.com/cdg3888/Plexoh-F2/actions/runs/52015172958), commit `a6f9d708357efb5a535ac2faeba4b29356e46acb`, terminó en `success`.
+- Aprobados: pruebas JVM, Robolectric Mobile y TV, Android Lint, detekt, ktlint, Kover y compilación del APK Debug Test arm64-v8a. Release quedó omitido.
+- Esto sustituye el estado histórico “pendiente de CI” de la prueba HTTPS→HTTP: el test `localProxyRejectsHttpsToHttpDowngradeRedirect` ya pasó en esa ejecución.
+- La prueba concurrente `concurrentSameFileAndOperationReturnsTheRetainedWorkId` está presente en `KaraokeStudioWorkerAndSchedulerTest.kt`; CI #499 confirma que la suite actual pasó, pero no reemplaza una prueba en dispositivo ni garantiza todos los patrones posibles de concurrencia.
+
+### Acciones adicionales de esta pasada
+- Se añadirá en Ajustes una advertencia explícita de que el respaldo JSON puede contener cabeceras de reproducción con cookies/tokens. El respaldo sigue conservando las cabeceras para no romper medios autenticados; la advertencia no cifra el archivo ni elimina secretos.
+- Se evita escribir el objeto de excepción de timeout de descarga directamente en Logcat, porque una cadena de causas podría contener URLs o datos sensibles. El diagnóstico central sigue registrando el error mediante su ruta de saneamiento.
+- La importación del respaldo sigue sin atomicidad global entre preferencias, Shield y Room. No se promete rollback. La advertencia de exportación es mitigación informativa; la opción de exportar sin cabeceras requiere un diseño de compatibilidad separado.
+- Media3: la fábrica de caché todavía permite redirecciones entre protocolos y aplica cabeceras predeterminadas. No se modificó ese comportamiento sin una prueba de red controlada que demuestre el manejo de cabeceras cross-origin; sigue pendiente.
+- CaptureQueue: el código conserva el `catch` local que registra `FAILED` y vuelve a propagar `CancellationException`. Sigue faltando una suite dedicada que provoque fallos del extractor y del DAO; no se declara esa cobertura completada.
+- Pruebas físicas pendientes: cerrar pestaña con X y volver al inicio en Android 10; probar Cast desde Sniffer y recoger diagnóstico real del crash; medir rendimiento/RAM del Karaoke IA en el dispositivo. CI no cubre esos escenarios físicos.
+
+### Próxima secuencia
+1. Revisar CI del commit que contiene estas mitigaciones y corregir cualquier fallo antes de nuevos cambios.
+2. Añadir prueba controlada de red para redirecciones Media3, comprobando mismo origen, cambio de host y HTTPS→HTTP y preservando reproducción autenticada.
+3. Añadir pruebas aisladas de CaptureQueue para excepción de extractor, fallo de persistencia y cancelación.
+4. Diseñar pruebas del gestor de respaldos con fallo intermedio. No implementar una falsa atomicidad: el rollback entre DataStore, Shield y Room requiere interfaces/arquitectura compatibles.
+5. Probar la advertencia de respaldo y decidir, en una iteración posterior, si se añade una opción explícita “incluir cabeceras de reproducción”.
+6. Completar pruebas físicas de navegador, Cast y Karaoke; mantener Debug y Release separados.
