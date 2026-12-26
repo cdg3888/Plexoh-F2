@@ -967,3 +967,26 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 3. Añadir pruebas de integración de `PlexohBackupManager` para fallo intermedio y manejo explícito de cabeceras sensibles sin romper restauración de medios.
 4. Revisar `executeWithSafeRedirects` junto con pruebas MockWebServer para mismo origen, cambio de host, downgrade HTTPS→HTTP y no reenvío de Cookie/Authorization.
 5. Mantener la prueba física de navegador y el diagnóstico real de Cast como pendientes separados de CI.
+
+
+## Auditoría de seguimiento — backups y redirecciones del proxy (2026-12-26)
+
+### Estado CI revisado
+- CI #496, run `52003851985`, commit `e077dcac13c46b66ceab9f13216be347bab4feea`, rama `Remejoras-Cambios`: terminó `success`. Incluye análisis estático, APK Debug, pruebas JVM y Robolectric; Release quedó omitido. No equivale a prueba física.
+
+### Backup — límites confirmados
+- Relectura directa de `PlexohBackupManager.kt`: `importBackupJson` ejecuta `PlexohBackupImportValidator.validate(root)` antes de cualquier escritura; después aplica ajustes, historial, Shield, allowlist y tablas por etapas. Un fallo de etapa posterior puede dejar cambios previos aplicados.
+- Las operaciones `upsertAll` de los DAO de Favoritos, Ver Después y Captured Links no están coordinadas con DataStore ni con `ShieldFilterProvider` por una transacción global. No debe prometerse restauración atómica ni rollback con la arquitectura actual.
+- Exportación e importación conservan `watchLater[].headersJson` sin filtrar. La inspección confirma el flujo del campo, no que todos los respaldos incluyan credenciales. No se cambió el formato: antes de hacerlo hay que definir si la interfaz advertirá que puede contener cookies/tokens o si ofrecerá una opción explícita sin cabeceras.
+- La suite `PlexohBackupImportValidatorTest.kt` cubre validación y límites del archivo, pero no prueba el gestor completo ni los fallos intermedios. No se añadió una prueba artificial que simule atomicidad que las interfaces no ofrecen.
+
+### Proxy de reproducción / redirecciones
+- Revisión de `LocalStreamHeaderProxy.kt` y `CastAndProxyTest.kt`: el proxy desactiva redirecciones automáticas de OkHttp, sigue redirecciones manualmente, bloquea downgrade HTTPS→HTTP y elimina cabeceras de credenciales al cambiar de origen. Hay pruebas existentes de credenciales en URLs registradas y redirecciones cross-origin, tanto con token como sin token.
+- No se localizó un caso de prueba dedicado que fuerce explícitamente el downgrade HTTPS→HTTP; las pruebas de redirección revisadas usan servidores MockWebServer HTTP. Esto queda como brecha de cobertura, no como fallo de implementación confirmado.
+- Siguiente prueba útil: servidor HTTPS de prueba con certificado de MockWebServer, redirección a HTTP y aserción de que no se solicita el destino inseguro; conservar también los casos de credenciales cross-origin ya existentes. No se tocó la implementación del proxy.
+
+### Próximos pasos
+1. Añadir prueba HTTPS→HTTP con infraestructura TLS de MockWebServer y ejecutar CI.
+2. Diseñar prueba del gestor de backups con dependencias falsas/fallas por etapa; si no es viable sin refactor amplio, documentar el límite y no fingir rollback.
+3. Definir advertencia/opción explícita para cabeceras potencialmente sensibles sin romper la restauración actual.
+4. Mantener pendientes las pruebas físicas del navegador y el diagnóstico del crash de Chromecast.
