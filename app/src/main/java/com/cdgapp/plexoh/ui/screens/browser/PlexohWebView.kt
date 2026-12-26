@@ -898,6 +898,14 @@ fun PlexohWebView(
                         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                             super.onPageStarted(view, url, favicon)
                             val safeUrl = url.orEmpty()
+                            // closeCurrentPage() uses about:blank only to clear WebView content.
+                            // Do not publish that internal placeholder as a navigated page:
+                            // BrowserScreen would otherwise render a white WebView instead of
+                            // the browser start page after the user taps the X button.
+                            if (isBrowserPlaceholderUrl(safeUrl)) {
+                                controller.syncNavigationFlags()
+                                return
+                            }
                             if (safeUrl != pageState.currentUrl) {
                                 pageState.currentThumbnailUrl = null
                                 pageState.clearProbedSegmentDirs()
