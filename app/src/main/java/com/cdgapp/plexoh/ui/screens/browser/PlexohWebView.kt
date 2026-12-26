@@ -70,6 +70,18 @@ internal class WebPageState {
         }
     }
 
+    /**
+     * Clears page-specific identity when the browser returns to its start page.
+     * Keep currentUserAgent intact because it reflects the WebView configuration.
+     */
+    fun clearCurrentPage() {
+        currentUrl = null
+        currentHost = null
+        currentTitle = null
+        currentThumbnailUrl = null
+        clearProbedSegmentDirs()
+    }
+
     fun markSegmentDirOnce(url: String): Boolean {
         val dirKey = runCatching {
             val uri = java.net.URI(url)
@@ -903,6 +915,10 @@ fun PlexohWebView(
                             // BrowserScreen would otherwise render a white WebView instead of
                             // the browser start page after the user taps the X button.
                             if (isBrowserPlaceholderUrl(safeUrl)) {
+                                // The page is being cleared, not navigated. Remove stale
+                                // origin/title metadata so the JS bridge cannot trust the
+                                // previous page while the browser start screen is shown.
+                                pageState.clearCurrentPage()
                                 controller.syncNavigationFlags()
                                 return
                             }
