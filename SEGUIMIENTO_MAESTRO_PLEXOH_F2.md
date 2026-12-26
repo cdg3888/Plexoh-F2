@@ -745,3 +745,28 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - HEAD de referencia al comenzar: `1d885d67cbfd289b26562c1e3bed6b689abfa994`; rama `Remejoras-Cambios`.
 - GitHub Actions #472 (`51894690474`) estaba `completed/success`; las ocho ejecuciones más recientes consultadas no incluían estados activos. No se inició build local, Release ni prueba física.
 - En esta pasada no se hizo corrección funcional. Siguiente lote recomendado: corrección y tests de redacción en `MediaDownloadWorker`; después, pruebas y control de origen para redirects Media3. No cambiar simultáneamente los dos subsistemas ni afirmar que el riesgo de redirecciones está corregido hasta que los tests lo demuestren.
+
+## Auditoría de seguimiento — 2026-12-26 (tercera pasada)
+
+### Estado de CI previo
+- CI #474, run `51898923188`, commit `dc80c4fd5354c1f14b86d80713963a326314d2aa`: **success**. Lint/análisis estático, APK Debug Test arm64-v8a, JVM y Robolectric pasaron; Release fue omitido. Esto valida el cambio del worker de descarga, no el resto de hallazgos de esta auditoría.
+- Auditoría realizada sobre la rama `Remejoras-Cambios`. No se ejecutó build local ni prueba física.
+
+### P0-07 — Redirecciones de reproducción directa Media3: riesgo confirmado por configuración
+- En `app/src/main/java/com/cdgapp/plexoh/data/playback/PlexohMediaCache.kt`, `buildCacheDataSourceFactory` y `DynamicHeaderHttpDataSource.open` construyen `DefaultHttpDataSource.Factory`, aplican `setDefaultRequestProperties(filteredHeaders)` y activan `setAllowCrossProtocolRedirects(true)`.
+- `sanitizePlaybackHeaders` filtra cabeceras hop-by-hop/transport y algunas de seguridad, pero conserva explícitamente cabeceras de credenciales como `Cookie`, `Authorization`, `Referer` y `Origin`. La fábrica directa no aplica la política manual de redirecciones por origen implementada en `LocalStreamHeaderProxy.executeWithSafeRedirects`.
+- **Hallazgo:** la política de redirección de la reproducción directa no queda limitada por la misma revisión explícita de origen que el proxy. La inspección estática confirma la diferencia de control; todavía no confirma mediante reproducción de prueba que una cabecera concreta se filtre en cada variante de redirección.
+- **Acción segura pendiente:** añadir pruebas de red local controlada para redirect same-origin, cross-host HTTP→HTTP, HTTPS→HTTP y redirección a un origen que no debe recibir credenciales; comprobar por separado la fábrica estática y la dinámica. Luego diseñar el cambio mínimo que preserve HLS/DASH y proveedores que legítimamente requieren cabeceras por segmento. No quitar cabeceras globalmente ni desactivar redirecciones sin esa matriz.
+
+### P1-07 — Carrera en KaraokeWorkScheduler: confirmada por estructura del flujo
+- En `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/worker/KaraokeWorkScheduler.kt` se consulta el trabajo activo por nombre único y, después, se llama a `enqueueUniqueWork(..., ExistingWorkPolicy.KEEP, request)`. La consulta y el enqueue son operaciones separadas.
+- Después de esperar `Operation.result`, el método devuelve siempre `request.id` con `ENQUEUED_NEW`. En dos llamadas concurrentes, WorkManager puede conservar un trabajo existente por `KEEP` y descartar la nueva solicitud; el ID devuelto por la segunda llamada podría no corresponder al trabajo que realmente se ejecuta.
+- No se encontró un test `KaraokeWorkSchedulerTest.kt` en la ruta consultada (404). Esto solo confirma que no existe ese archivo con ese nombre/ruta; no demuestra que no haya cobertura indirecta en otra suite.
+- **Acción pendiente:** revisar el árbol de tests de karaoke y añadir cobertura determinista para dos enqueues concurrentes/KEEP, comprobando que el resultado siempre apunta al trabajo efectivo. No cambiar el scheduler hasta confirmar API de WorkManager de prueba disponible y el contrato de UI para `ALREADY_ACTIVE`.
+
+### Alcance de esta pasada
+- `LocalStreamHeaderProxy.executeWithSafeRedirects` vuelve a evaluar origen por salto, elimina cabeceras sensibles al cruzar origen y bloquea downgrade HTTPS→HTTP. Es un control existente; no se reabren sus pruebas previas sin regresión.
+- `PlexohMediaCacheTest.kt` no existe en la ruta consultada; la carpeta de pruebas de playback solo mostró `SmartPlayerStrategyTest.kt`. No es evidencia de que falten todas las pruebas de integración de playback en otras carpetas.
+- No se modificó código funcional en esta pasada. Los dos hallazgos quedan abiertos hasta añadir pruebas dirigidas y validarlos en CI.
+- **Siguiente orden:** (1) construir pruebas controladas de red para Media3 redirects y cabeceras; (2) inventariar los tests existentes de Karaoke y añadir test de carrera; (3) solo entonces aplicar cambios mínimos por separado y esperar CI entre commits.
+
