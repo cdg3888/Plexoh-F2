@@ -1,7 +1,6 @@
 package com.cdgapp.plexoh.capture
 
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
-import com.cdgapp.plexoh.data.diagnostics.DiagnosticRedactor
 import com.cdgapp.plexoh.data.local.CapturedLinkDao
 import com.cdgapp.plexoh.data.local.CapturedLinkEntity
 import com.cdgapp.plexoh.data.local.DownloadDao
@@ -353,11 +352,18 @@ class CaptureQueueRepository @Inject constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    val failureMessage = error.message
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "Error inesperado al analizar el enlace"
+                    val exhausted = synchronized(analysisAttempts) {
+                        (analysisAttempts[id] ?: attempt) >= MAX_ANALYSIS_ATTEMPTS
+                    }
+                    val failureMessage = CaptureAnalysisFailurePolicy.message(
+                        error = error,
+                        exhausted = exhausted,
+                        maxAttempts = MAX_ANALYSIS_ATTEMPTS
+                    )
                     try {
                         capturedLinkDao.updateAnalysisFailure(id, failureMessage)
+                    } catch (persistCancelled: CancellationException) {
+                        throw persistCancelled
                     } catch (persistError: Exception) {
                         DiagnosticLogger.record(
                             "CaptureQueue",
