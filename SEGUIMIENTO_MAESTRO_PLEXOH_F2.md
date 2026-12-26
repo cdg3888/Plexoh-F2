@@ -858,9 +858,9 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 ### P1 — CaptureQueue: DAO confirma transición explícita a FAILED
 - `CapturedLinkDao` está declarado en `app/src/main/java/com/cdgapp/plexoh/data/local/Daos.kt`, no en un archivo independiente llamado `CapturedLinkDao.kt`.
 - `markAnalyzing(id)` cambia `analysisStatus` a `ANALYZING` y limpia `analysisError`; `updateAnalysisFailure(id, error)` cambia el estado a `FAILED`. Existe una transición persistente para fallos ordinarios.
-- En `CaptureQueueRepository.launchLinkAnalysis`, extracción y actualizaciones se ejecutan dentro de la corrutina, pero no hay manejo local que convierta una excepción inesperada del extractor/DAO en una transición de fallo. El `CoroutineExceptionHandler` de ámbito solo registra la excepción.
-- El árbol Git completo no contiene pruebas dedicadas a `CaptureQueueRepository`. Esto confirma que no hay un archivo de test específico en el árbol consultado, no que no exista cobertura indirecta.
-- Pruebas pendientes: extractor que lanza excepción, extractor que devuelve `Result.failure`, excepción durante la persistencia y cancelación. Verificar estado persistido y que `CancellationException` se propague sin convertirse en fallo normal. Hallazgo abierto; no se afirma reproducción en ejecución.
+- **Corrección de auditoría:** la revisión directa posterior de `launchLinkAnalysis` encontró que sí existe un `catch (error: Exception)` local que intenta guardar `analysisStatus = FAILED` mediante `updateAnalysisFailure` y registra errores de persistencia/diagnóstico. Por tanto, la afirmación anterior de ausencia de manejo local era incorrecta y queda reemplazada.
+- La cobertura sigue pendiente: no hay archivo de test dedicado a `CaptureQueueRepository` en el árbol consultado.
+- Pruebas recomendadas: extractor que lanza excepción, excepción durante la persistencia y cancelación; comprobar que se propaga `CancellationException` y que una falla de DAO al registrar el error no se confunde con un fallo de extracción. El riesgo ahora es de cobertura/robustez, no de ausencia del `catch`.
 
 ### P1 — Karaoke scheduler: falta prueba de llamadas simultáneas
 - `KaraokeWorkScheduler.enqueueOrObserveExisting` consulta trabajos activos por nombre único y luego ejecuta `enqueueUniqueWork(..., ExistingWorkPolicy.KEEP, request)`: son operaciones separadas.
@@ -924,3 +924,12 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 5. Crear pruebas controladas de red para redirecciones Media3; corregir solo el comportamiento que se demuestre inseguro.
 6. Auditar triggers/permisos de workflows y hacer que las comprobaciones de calidad críticas fallen de forma explícita.
 7. Mantener separados: defectos reproducidos, riesgos estáticos y validaciones físicas pendientes.
+
+
+## Estado actualizado tras CI de la corrección WebView (2026-12-26)
+
+- CI #489, run `51998617098`, terminó en `success` para el commit `e2901f6ce9fc149cc2b7bc100f798b662b1ce847`.
+- Jobs aprobados: lint/análisis estático, compilación APK Debug, pruebas JVM y Robolectric. Release fue omitido.
+- La corrección `WebPageState.clearCurrentPage()` y `BrowserPageStateTest` están incluidas en el historial validado por esa ejecución.
+- El bug del navegador no se considera completamente cerrado hasta probar en el Samsung Galaxy A7 2018 / Android 10: cerrar X, volver atrás, abrir una pestaña nueva y navegar normalmente.
+- Próxima auditoría de código: revisar cobertura y robustez real de `CaptureQueueRepository` (sin repetir el hallazgo ya corregido en este documento), después concurrencia de `KaraokeWorkScheduler`, pruebas de backup y redirecciones Media3.
