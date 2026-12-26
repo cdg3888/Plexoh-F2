@@ -990,3 +990,12 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 2. Diseñar prueba del gestor de backups con dependencias falsas/fallas por etapa; si no es viable sin refactor amplio, documentar el límite y no fingir rollback.
 3. Definir advertencia/opción explícita para cabeceras potencialmente sensibles sin romper la restauración actual.
 4. Mantener pendientes las pruebas físicas del navegador y el diagnóstico del crash de Chromecast.
+
+
+## Prueba de regresión — redirección HTTPS → HTTP del proxy (2026-12-26)
+
+- Rama: `Remejoras-Cambios`.
+- Se añadió `localProxyRejectsHttpsToHttpDowngradeRedirect` a `CastAndProxyTest.kt`: servidor HTTPS de prueba con certificado local confiable para el cliente de prueba, redirección a un servidor HTTP separado y aserción de que el proxy devuelve la respuesta de redirección sin contactar el destino HTTP.
+- Se declara `okhttp-tls` en la misma versión 4.12.0 de OkHttp, solo como dependencia de pruebas; no se añade a la app de producción.
+- No se modificó `LocalStreamHeaderProxy`: la inspección ya mostraba el bloqueo del downgrade; este cambio añade cobertura de regresión.
+- Validación: pendiente de GitHub Actions. No se ejecutaron builds locales ni Release. La prueba física de Cast sigue pendiente.

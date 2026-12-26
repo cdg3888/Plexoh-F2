@@ -8,6 +8,8 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
@@ -275,6 +277,61 @@ class CastAndProxyTest {
         } finally {
             proxy.close()
             server.shutdown()
+        }
+    }
+
+    @Test
+    fun localProxyRejectsHttpsToHttpDowngradeRedirect() {
+        val heldCertificate = HeldCertificate.Builder()
+            .addSubjectAlternativeName("localhost")
+            .build()
+        val serverCertificates = HandshakeCertificates.Builder()
+            .heldCertificate(heldCertificate)
+            .build()
+        val clientCertificates = HandshakeCertificates.Builder()
+            .addTrustedCertificate(heldCertificate.certificate)
+            .build()
+
+        val secureServer = MockWebServer()
+        secureServer.useHttps(serverCertificates.sslSocketFactory(), false)
+        val insecureServer = MockWebServer()
+        insecureServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("MUST_NOT_BE_REQUESTED")
+        )
+        secureServer.enqueue(
+            MockResponse()
+                .setResponseCode(302)
+                .setHeader("Location", insecureServer.url("/insecure.mp4").toString())
+        )
+        secureServer.start()
+        insecureServer.start()
+
+        val trustedClient = OkHttpClient.Builder()
+            .sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager)
+            .build()
+        val proxy = LocalStreamHeaderProxy(
+            baseHeaders = emptyMap(),
+            baseClient = trustedClient
+        )
+
+        try {
+            val proxiedUrl = proxy.registerUrl(secureServer.url("/redirect.mp4").toString())
+            OkHttpClient().newCall(Request.Builder().url(proxiedUrl).get().build()).execute().use { response ->
+                assertEquals("HTTPS-to-HTTP downgrade must not be followed", 302, response.code)
+            }
+
+            assertEquals("HTTPS redirect source should receive one request", 1, secureServer.requestCount)
+            assertEquals(
+                "The insecure HTTP destination must never receive a request",
+                0,
+                insecureServer.requestCount
+            )
+        } finally {
+            proxy.close()
+            secureServer.shutdown()
+            insecureServer.shutdown()
         }
     }
 
