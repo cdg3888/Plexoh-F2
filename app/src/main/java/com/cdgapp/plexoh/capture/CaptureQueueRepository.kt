@@ -277,72 +277,95 @@ class CaptureQueueRepository @Inject constructor(
     private fun launchLinkAnalysis(id: String, normalizedUrl: String, platform: String) {
         scope.launch {
             analysisSemaphore.withPermit {
-                capturedLinkDao.markAnalyzing(id)
-                val attempt = synchronized(analysisAttempts) {
-                    if ((analysisAttempts[id] ?: 0) >= MAX_ANALYSIS_ATTEMPTS) {
-                        -1
-                    } else {
-                        val next = (analysisAttempts[id] ?: 0) + 1
-                        analysisAttempts[id] = next
-                        next
-                    }
-                }
-                if (attempt == -1) {
-                    capturedLinkDao.updateAnalysisFailure(
-                        id = id,
-                        error = "Análisis agotado después de $MAX_ANALYSIS_ATTEMPTS intentos"
-                    )
-                    return@launch
-                }
-                val runExtract: suspend () -> Result<MediaMetadata> = {
-                    withTimeoutOrNull(35_000L) {
-                        mediaExtractorEngine.extractMetadata(normalizedUrl)
-                    } ?: Result.failure(IllegalStateException("Tiempo de espera agotado al analizar"))
-                }
-                val result = if (platform == "YOUTUBE" || platform == "WEB") {
-                    runExtract()
-                } else {
-                    socialExtractionMutex.withLock {
-                        val elapsed = System.currentTimeMillis() - lastSocialExtractionAtMillis
-                        val targetCooldownMs = META_EXTRACTION_COOLDOWN_MS + Random.nextLong(0L, 701L)
-                        val waitMs = targetCooldownMs - elapsed
-                        if (lastSocialExtractionAtMillis > 0L && waitMs > 0L) {
-                            delay(waitMs)
-                        }
-                        try {
-                            runExtract()
-                        } finally {
-                            lastSocialExtractionAtMillis = System.currentTimeMillis()
-                        }
-                    }
-                }
-                result.onSuccess { metadata ->
-                    synchronized(analysisAttempts) {
-                        analysisAttempts.remove(id)
-                    }
-                    val maxQuality = resolveMaxQualityLabel(metadata)
-                    val encodedOptions = encodeQualitiesJson(metadata.videoOptions)
-                    capturedLinkDao.updateAnalysisResult(
-                        id = id,
-                        title = metadata.title.takeIf { it.isNotBlank() } ?: "$platform Video",
-                        thumbnailUrl = metadata.thumbnailUrl,
-                        author = metadata.authorOrSite.takeIf { it.isNotBlank() },
-                        durationSeconds = metadata.durationSeconds.coerceAtLeast(0L),
-                        maxQualityLabel = maxQuality,
-                        availableQualitiesJson = encodedOptions
-                    )
-                    _socialDetectionEvents.emit(metadata)
-                }.onFailure { err ->
-                    val exhausted = synchronized(analysisAttempts) {
-                        (analysisAttempts[id] ?: attempt) >= MAX_ANALYSIS_ATTEMPTS
-                    }
-                    capturedLinkDao.updateAnalysisFailure(
-                        id = id,
-                        error = if (exhausted) {
-                            "Análisis agotado después de $MAX_ANALYSIS_ATTEMPTS intentos: ${err.message ?: "No se pudieron obtener metadatos"}"
+                var attempt = 0
+                try {
+                    capturedLinkDao.markAnalyzing(id)
+                    attempt = synchronized(analysisAttempts) {
+                        if ((analysisAttempts[id] ?: 0) >= MAX_ANALYSIS_ATTEMPTS) {
+                            -1
                         } else {
-                            err.message ?: "No se pudieron obtener metadatos"
+                            val next = (analysisAttempts[id] ?: 0) + 1
+                            analysisAttempts[id] = next
+                            next
                         }
+                    }
+                    if (attempt == -1) {
+                        capturedLinkDao.updateAnalysisFailure(
+                            id = id,
+                            error = "Análisis agotado después de $MAX_ANALYSIS_ATTEMPTS intentos"
+                        )
+                        return@withPermit
+                    }
+                    val runExtract: suspend () -> Result<MediaMetadata> = {
+                        withTimeoutOrNull(35_000L) {
+                            mediaExtractorEngine.extractMetadata(normalizedUrl)
+                        } ?: Result.failure(IllegalStateException("Tiempo de espera agotado al analizar"))
+                    }
+                    val result = if (platform == "YOUTUBE" || platform == "WEB") {
+                        runExtract()
+                    } else {
+                        socialExtractionMutex.withLock {
+                            val elapsed = System.currentTimeMillis() - lastSocialExtractionAtMillis
+                            val targetCooldownMs = META_EXTRACTION_COOLDOWN_MS + Random.nextLong(0L, 701L)
+                            val waitMs = targetCooldownMs - elapsed
+                            if (lastSocialExtractionAtMillis > 0L && waitMs > 0L) {
+                                delay(waitMs)
+                            }
+                            try {
+                                runExtract()
+                            } finally {
+                                lastSocialExtractionAtMillis = System.currentTimeMillis()
+                            }
+                        }
+                    }
+                    result.onSuccess { metadata ->
+                        synchronized(analysisAttempts) {
+                            analysisAttempts.remove(id)
+                        }
+                        val maxQuality = resolveMaxQualityLabel(metadata)
+                        val encodedOptions = encodeQualitiesJson(metadata.videoOptions)
+                        capturedLinkDao.updateAnalysisResult(
+                            id = id,
+                            title = metadata.title.takeIf { it.isNotBlank() } ?: "$platform Video",
+                            thumbnailUrl = metadata.thumbnailUrl,
+                            author = metadata.authorOrSite.takeIf { it.isNotBlank() },
+                            durationSeconds = metadata.durationSeconds.coerceAtLeast(0L),
+                            maxQualityLabel = maxQuality,
+                            availableQualitiesJson = encodedOptions
+                        )
+                        _socialDetectionEvents.emit(metadata)
+                    }.onFailure { err ->
+                        val exhausted = synchronized(analysisAttempts) {
+                            (analysisAttempts[id] ?: attempt) >= MAX_ANALYSIS_ATTEMPTS
+                        }
+                        capturedLinkDao.updateAnalysisFailure(
+                            id = id,
+                            error = if (exhausted) {
+                                "Análisis agotado después de $MAX_ANALYSIS_ATTEMPTS intentos: ${err.message ?: "No se pudieron obtener metadatos"}"
+                            } else {
+                                err.message ?: "No se pudieron obtener metadatos"
+                            }
+                        )
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    val failureMessage = error.message
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Error inesperado al analizar el enlace"
+                    try {
+                        capturedLinkDao.updateAnalysisFailure(id, failureMessage)
+                    } catch (persistError: Exception) {
+                        DiagnosticLogger.record(
+                            "CaptureQueue",
+                            "No se pudo guardar el estado de fallo del análisis",
+                            persistError
+                        )
+                    }
+                    DiagnosticLogger.record(
+                        "CaptureQueue",
+                        "Excepción durante el análisis de un enlace",
+                        error
                     )
                 }
             }
