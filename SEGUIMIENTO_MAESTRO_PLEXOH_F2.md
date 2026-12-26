@@ -770,3 +770,42 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - No se modificó código funcional en esta pasada. Los dos hallazgos quedan abiertos hasta añadir pruebas dirigidas y validarlos en CI.
 - **Siguiente orden:** (1) construir pruebas controladas de red para Media3 redirects y cabeceras; (2) inventariar los tests existentes de Karaoke y añadir test de carrera; (3) solo entonces aplicar cambios mínimos por separado y esperar CI entre commits.
 
+## Auditoría de seguimiento — 2026-12-26 (cuarta pasada)
+
+### Estado CI previo a esta actualización
+- Debug Test #475, commit `5bdc55a69abee2471507c4ef4462a89d97f0e10b`: `completed/success`.
+- Se consultaron las ocho ejecuciones más recientes visibles; ninguna estaba `queued`, `waiting`, `pending` ni `in_progress` antes de actualizar este documento.
+- Esta actualización es documental; debe verificarse la ejecución de CI que genere el commit.
+
+### Corrección del inventario de pruebas de Karaoke
+- La búsqueda anterior por `karaoke-studio/src/test/.../KaraokeWorkSchedulerTest.kt` devolvió 404, pero el árbol completo contiene cobertura del scheduler en `app/src/test/java/com/cdgapp/plexoh/karaoke/KaraokeStudioWorkerAndSchedulerTest.kt`.
+- La suite prueba tareas activas duplicadas en secuencia, tareas distintas, cancelación y fallos; no se encontró prueba que invoque simultáneamente dos llamadas para el mismo trabajo.
+- `app/build.gradle.kts` ya declara `androidx.work:work-testing:2.10.0`, Robolectric y OkHttp MockWebServer. No hace falta agregar dependencias para iniciar pruebas dirigidas.
+- Acción pendiente: diseñar una prueba determinista concurrente que valide el ID real persistido y el resultado de ambas llamadas bajo `ExistingWorkPolicy.KEEP`. El hallazgo de carrera sigue abierto; no se ha reproducido en ejecución.
+
+### P1 — CaptureQueueRepository: análisis que puede quedar en ANALYZING
+- Archivo: `app/src/main/java/com/cdgapp/plexoh/capture/CaptureQueueRepository.kt`.
+- `launchLinkAnalysis` marca el registro como `ANALYZING` antes de ejecutar la extracción. Los manejadores de éxito y fallo están encadenados al `Result` devuelto por el extractor.
+- Si `mediaExtractorEngine.extractMetadata`, una operación DAO o el flujo de extracción lanza una excepción en vez de devolver `Result.failure`, la corrutina sale al `CoroutineExceptionHandler` de la clase, que solo registra el error. No se ve un `finally` local que restablezca el estado del registro.
+- La inicialización vuelve a considerar registros `PENDING` cuyo `analysisStatus` sea `ANALYZING`, así que puede recuperarse al recrear el repositorio/proceso; no garantiza reintento inmediato dentro de la misma instancia.
+- Riesgo: el elemento puede seguir mostrando análisis en curso hasta que ocurra recuperación. La duración del impacto depende de la persistencia y ciclo de vida del repositorio.
+- Acción pendiente: pruebas para excepción lanzada por el extractor, cancelación y excepción DAO; definir transición terminal/reintentable sin tragarse `CancellationException`. No se cambió código.
+
+### P1 — Backup: exportación de cabeceras de Ver Después
+- Archivo: `app/src/main/java/com/cdgapp/plexoh/data/backup/PlexohBackupManager.kt`.
+- La exportación serializa `WatchLaterEntity.headersJson` directamente al JSON del respaldo; la importación vuelve a aceptar ese campo.
+- Si ese JSON contiene `Cookie`, `Authorization` u otras credenciales usadas para reproducir streams autenticados, el archivo de respaldo puede transportar esas credenciales en texto legible. La auditoría confirma el camino de datos, no que todos los registros contengan secretos.
+- No eliminar el campo a ciegas: puede ser necesario para restaurar streams autenticados y cambiarlo puede afectar la funcionalidad. Definir primero contrato de respaldo (exportación con advertencia/omisión selectiva o tratamiento explícito de secretos), y añadir pruebas de exportación/importación con cabeceras sensibles y no sensibles.
+- No se encontró una transacción global que abarque todas las secciones importadas; la importación valida la estructura antes de mutar, pero aplica preferencias, reglas y tablas en pasos secuenciales. Si un paso posterior falla, podría quedar una importación parcial. Confirmar límites transaccionales de cada DAO/proveedor y diseñar prueba de fallo intermedio antes de corregir.
+
+### DiagnosticLogger — revisión actualizada
+- Sí existen `DiagnosticLoggerTest.kt` y `DiagnosticRedactorTest.kt`; la suite de logger cubre redacción en memoria/archivo, persistencia de incidencias y carreras con `clear()`.
+- La revisión actual confirma que tanto la escritura asíncrona como `flushSynchronously` usan `fileMutex`; por tanto, la sospecha anterior de que el flush síncrono escribía fuera del mutex queda descartada para la versión examinada.
+- Cobertura pendiente: concurrencia de varios escritores, JSON de incidencias malformado/heredado y límite de tamaño del archivo de incidencias. No se declara fallo reproducido.
+
+### Estado y orden recomendado
+1. Preparar pruebas para excepciones de extracción en CaptureQueue y para concurrencia de Karaoke.
+2. Añadir pruebas de exportación/importación de backups con cabeceras sensibles y fallo intermedio.
+3. Crear pruebas de red controlada para redirecciones Media3 antes de tocar sus cabeceras.
+4. Aplicar correcciones mínimas solo después de que las pruebas demuestren el fallo; ejecutar y revisar CI entre cambios.
+- En esta pasada no se modificó código funcional ni se ejecutaron pruebas locales o en dispositivo físico.
