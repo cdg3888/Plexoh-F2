@@ -123,8 +123,11 @@ class PlexohBackupManager @Inject constructor(
                 )
             }
 
+            val backupBytes = root.toString(2).toByteArray(Charsets.UTF_8)
+            PlexohBackupImportValidator.validateExportSize(backupBytes.size)
+
             context.contentResolver.openOutputStream(uri)?.use { stream ->
-                stream.write(root.toString(2).toByteArray(Charsets.UTF_8))
+                stream.write(backupBytes)
                 stream.flush()
             } ?: error("No se pudo abrir el archivo de respaldo para escritura")
 
@@ -241,6 +244,14 @@ class PlexohBackupManager @Inject constructor(
  */
 internal object PlexohBackupImportValidator {
     const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
+
+    fun validateExportSize(sizeBytes: Int) {
+        if (sizeBytes !in 1..MAX_BACKUP_BYTES) {
+            throw IllegalArgumentException(
+                "El respaldo supera el límite compatible de 10 MiB o está vacío."
+            )
+        }
+    }
 
     private val objectArrays = setOf("favorites", "watchLater", "capturedLinks")
     private val stringArrays = setOf("musicSearchHistory", "shieldAllowlist")

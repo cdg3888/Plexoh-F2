@@ -1040,3 +1040,12 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - Causa probable inspeccionada: una carga inicial de `plexoh_pending_issues.json` puede conservar un snapshot anterior; si se elimina una incidencia durante esa carga, el merge de inicialización podría reinsertarla porque `removeIssue` no invalidaba `issueGeneration`. Esta hipótesis se corrige incrementando la generación al eliminar una incidencia.
 - Estado de la corrección: cambio acotado en `DiagnosticLogger.removeIssue`; pendiente de CI. No afirmar resuelto hasta que la prueba y el workflow completo pasen.
 - No se ejecutaron builds locales ni pruebas físicas. Mantener pendientes las auditorías de respaldos, redirecciones Media3, CaptureQueueRepository y validación física.
+
+
+## Auditoría de respaldos — coherencia de límites de exportación (2026-12-26)
+
+- Rama: `Remejoras-Cambios`; auditoría dirigida de `PlexohBackupManager.kt` y `PlexohBackupImportValidatorTest.kt`.
+- Hallazgo reproducible por inspección: la importación rechazaba archivos mayores de 10 MiB, pero la exportación escribía el JSON sin comprobar su tamaño. Si la colección de enlaces/capturas crecía lo suficiente, la app podía generar un respaldo que luego ella misma no aceptaba restaurar.
+- Corrección acotada: serializar una sola vez a UTF-8, validar que el tamaño exportado esté entre 1 byte y el límite de 10 MiB y solo entonces abrir/escribir el destino. Se añadieron pruebas para el límite exacto, el tamaño cero y el exceso de un byte.
+- No se modificó la estructura del respaldo ni el campo `headersJson`; se conserva compatibilidad con elementos autenticados. La protección/exclusión de credenciales y la importación parcialmente aplicada siguen pendientes.
+- Estado de esta corrección: enviada a CI; no declarar validada hasta que pase.

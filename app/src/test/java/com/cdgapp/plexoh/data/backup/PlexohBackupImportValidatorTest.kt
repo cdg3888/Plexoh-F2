@@ -171,6 +171,21 @@ class PlexohBackupImportValidatorTest {
     }
 
     @Test
+    fun exportSizeMustStayWithinImportLimit() {
+        PlexohBackupImportValidator.validateExportSize(1)
+        PlexohBackupImportValidator.validateExportSize(PlexohBackupImportValidator.MAX_BACKUP_BYTES)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validateExportSize(0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validateExportSize(
+                PlexohBackupImportValidator.MAX_BACKUP_BYTES + 1
+            )
+        }
+    }
+
+    @Test
     fun boundedReaderAcceptsInputWithinLimit() {
         val result = PlexohBackupImportValidator.readBoundedUtf8(
             ByteArrayInputStream("""{"favorites":[]}""".toByteArray(Charsets.UTF_8))
