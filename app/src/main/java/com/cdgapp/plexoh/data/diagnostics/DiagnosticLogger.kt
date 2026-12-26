@@ -259,6 +259,8 @@ class DiagnosticLogger @Inject constructor(
             }
         } else {
             ioScope.launch {
+                // Prevent a queued runtime write from replacing persisted history before init merges it.
+                initialLoadComplete.await()
                 fileMutex.withLock {
                     runCatching {
                         val currentSnapshot = synchronized(lock) {

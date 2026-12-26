@@ -1,5 +1,16 @@
 # Plexoh-F2 — Seguimiento maestro único
 
+## Auditoría CI #480 — carrera en la carga inicial del diagnóstico (2026-12-26)
+
+- Rama: Remejoras-Cambios; HEAD auditado: d99328007f668e88fe0b107596bac8739d68e1c4.
+- APK Debug arm64-v8a: correcto. Job de pruebas JVM: correcto. Job Robolectric: correcto. Android Lint: correcto. Release: omitido, como corresponde.
+- El fallo real de CI #480 aparece en el job combinado de análisis estático: al ejecutar otra vez :app:testTvDebugUnitTest, falla de forma intermitente DiagnosticLoggerTest.immediateExportSnapshotIncludesPersistedHistoryAndRuntimeLogsExactlyOnce. El job JVM separado pasa; no debe atribuirse a un fallo constante ni a ktlint.
+- Causa probable por inspección: el escritor asíncrono de log() podía obtener fileMutex antes de la carga inicial y sobrescribir el archivo persistido con el buffer de la sesión actual; la carga inicial podía leer entonces un archivo sin el historial previo. Esto explica el carácter intermitente.
+- Corrección aplicada: el escritor asíncrono espera initialLoadComplete antes de adquirir fileMutex y persistir el buffer. La carga inicial continúa completándose en finally, incluso si falla la lectura.
+- Validación obligatoria: CI Debug completa en este commit. No cerrar la tarea hasta que APK arm64, JVM, Robolectric, Lint y análisis estático pasen. Release debe seguir omitido. No se ha validado en dispositivo físico.
+- Pendiente posterior: reproducir y capturar el crash al transmitir desde Sniffer a Chromecast con diagnóstico Debug activado; no afirmar que está resuelto solo por añadir captura de excepciones.
+
+
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
