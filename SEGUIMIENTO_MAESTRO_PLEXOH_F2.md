@@ -614,3 +614,12 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **Pendiente después de esta corrección:** CI de este commit; pruebas deterministas adicionales de carreras entre `clear()`, escritura síncrona/asíncrona e inicialización del logger; revisar el costo de reescribir el snapshot completo por cada log.
 - **Backup:** el validador ya rechaza tipos inválidos, pero aún debe auditarse la validación de valores enum admitidos en preferencias antes de mutar estado. La restauración global sigue sin ser transaccional; no declarar atomicidad.
 - **Regla de ejecución:** no hacer más commits mientras la CI del nuevo commit esté activa. Mantenerse en `Remejoras-Cambios`; sin build local ni Release.
+
+
+## Seguimiento de concurrencia de DiagnosticLogger — 26 dic 2026
+
+- CI #464 (run 51871264640) terminó en success para el padre 03adac3a9d0e503e9ebd692eaa7118fa280d43e4: JVM, Robolectric, lint/análisis y APK Debug arm64-v8a correctos; Release omitida.
+- La auditoría estática detectó que el borrado asíncrono de clear() podía eliminar un registro o una incidencia creados inmediatamente después de limpiar. La inicialización también podía mezclar datos antiguos leídos de disco después de un clear() concurrente.
+- Corrección mínima preparada en DiagnosticLogger.kt: generación de incidencias, comprobación de generación y estado vacío antes de borrar cada archivo, y comprobación de generación antes de mezclar el estado leído al inicializar. Se mantiene el flush síncrono para errores críticos.
+- Se agregaron pruebas Robolectric para que clear() no elimine logs ni incidencias nuevos. Validación pendiente de CI; no se considera cerrado hasta que la ejecución termine en verde.
+- Sigue pendiente revisar el coste de reescribir el snapshot completo por cada log y auditar valores enum del respaldo. No hacer otro commit mientras haya CI activa. Mantenerse en Remejoras-Cambios; sin build local ni Release.

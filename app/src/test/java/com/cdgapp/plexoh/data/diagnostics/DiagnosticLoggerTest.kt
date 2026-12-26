@@ -73,6 +73,42 @@ class DiagnosticLoggerTest {
     }
 
     @Test
+    fun clearDoesNotDeleteLogWrittenAfterClear() {
+        val context = isolatedContext()
+        val logFile = File(context.filesDir, DiagnosticLogger.FILE_NAME)
+        val logger = DiagnosticLogger(context)
+        try {
+            logger.clear()
+            logger.log("UnitTest", "written-after-clear")
+            awaitCondition { logFile.exists() && logFile.readText().contains("written-after-clear") }
+            assertTrue(logger.logs.value.contains("written-after-clear"))
+        } finally {
+            logger.release()
+        }
+    }
+
+    @Test
+    fun clearDoesNotDeleteIssueCreatedAfterClear() {
+        val context = isolatedContext()
+        val issuesFile = File(context.filesDir, DiagnosticLogger.ISSUES_FILE_NAME)
+        val logger = DiagnosticLogger(context)
+        try {
+            logger.clear()
+            logger.log("UnitTest", "issue-after-clear", IllegalStateException("after-clear"))
+            awaitCondition {
+                runCatching {
+                    val issues = org.json.JSONArray(issuesFile.readText())
+                    (0 until issues.length()).any {
+                        issues.getJSONObject(it).optString("message").contains("issue-after-clear")
+                    }
+                }.getOrDefault(false)
+            }
+            assertTrue(logger.pendingIssues.value.any { it.message.contains("issue-after-clear") })
+        } finally {
+            logger.release()
+        }
+    }
+    @Test
     fun removingIssuePersistsLatestIssueState() {
         val context = isolatedContext()
         val issuesFile = File(context.filesDir, DiagnosticLogger.ISSUES_FILE_NAME)

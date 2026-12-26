@@ -46,6 +46,7 @@ class DiagnosticLogger @Inject constructor(
     private val lock = Any()
     private val issueLock = Any()
     private var logGeneration = 0L
+    private var issueGeneration = 0L
     private val fileMutex = Mutex()
     private val ioScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
@@ -59,6 +60,8 @@ class DiagnosticLogger @Inject constructor(
 
     init {
         instance = this
+        val initializationLogGeneration = synchronized(lock) { logGeneration }
+        val initializationIssueGeneration = synchronized(issueLock) { issueGeneration }
         ioScope.launch {
             val (initialLogs, initialIssues) = fileMutex.withLock {
                 val logsText = runCatching {
@@ -105,7 +108,7 @@ class DiagnosticLogger @Inject constructor(
                 Pair(logsText, issuesList)
             }
 
-            if (initialLogs.isNotEmpty()) {
+            if (initialLogs.isNotEmpty() && initializationLogGeneration == synchronized(lock) { logGeneration }) {
                 synchronized(lock) {
                     val runtimeTail = inMemoryBuffer.toString()
                     inMemoryBuffer.setLength(0)
@@ -118,10 +121,12 @@ class DiagnosticLogger @Inject constructor(
                 }
             }
             synchronized(issueLock) {
-                val runtimeIssues = _pendingIssues.value
-                val merged = (runtimeIssues + initialIssues).distinctBy { it.id }.take(25)
-                _pendingIssues.value = merged
-                if (merged != initialIssues) saveIssuesToDisk()
+                if (initializationIssueGeneration == issueGeneration) {
+                    val runtimeIssues = _pendingIssues.value
+                    val merged = (runtimeIssues + initialIssues).distinctBy { it.id }.take(25)
+                    _pendingIssues.value = merged
+                    if (merged != initialIssues) saveIssuesToDisk()
+                }
             }
         }
     }
@@ -290,19 +295,28 @@ class DiagnosticLogger @Inject constructor(
     }
 
     fun clear() {
-        synchronized(lock) {
+        val clearedLogGeneration = synchronized(lock) {
             logGeneration++
             inMemoryBuffer.setLength(0)
             _logs.value = ""
+            logGeneration
         }
-        synchronized(issueLock) {
+        val clearedIssueGeneration = synchronized(issueLock) {
+            issueGeneration++
             _pendingIssues.value = emptyList()
+            issueGeneration
         }
         ioScope.launch {
             fileMutex.withLock {
                 runCatching {
-                    if (logFile.exists()) logFile.delete()
-                    if (issuesFile.exists()) issuesFile.delete()
+                    val logsStillCleared = synchronized(lock) {
+                        logGeneration == clearedLogGeneration && inMemoryBuffer.isEmpty()
+                    }
+                    if (logsStillCleared && logFile.exists()) logFile.delete()
+                    val issuesStillCleared = synchronized(issueLock) {
+                        issueGeneration == clearedIssueGeneration && _pendingIssues.value.isEmpty()
+                    }
+                    if (issuesStillCleared && issuesFile.exists()) issuesFile.delete()
                 }
             }
         }
