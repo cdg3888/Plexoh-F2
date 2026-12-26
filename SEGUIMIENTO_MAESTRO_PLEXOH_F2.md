@@ -604,3 +604,13 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - El log de CI identifica reglas de formato ktlint en la firma de `DiagnosticLogger.log`, un bloque `ifBlank` y una línea vacía extra en `DiagnosticLoggerTest`. Además, una prueba de persistencia agotó el tiempo de espera con archivos de diagnóstico compartidos por el contexto Robolectric.
 - Corrección preparada: aplicar formato Kotlin y aislar el directorio `filesDir` de cada prueba para impedir interferencias entre pruebas concurrentes. Se conserva la cobertura de persistencia.
 - Estado: la corrección requiere validación de CI; DiagnosticLogger no se marca cerrado hasta obtener CI verde.
+
+
+## Seguimiento actualizado — 26 dic 2026 (CI #463)
+
+- **HEAD comprobado:** `5d1059340394d5f7690da8ad8b008178f6c56fdd`, rama `Remejoras-Cambios`.
+- **CI #463 / run 51868988234:** `success`. Lint/análisis estático, JVM, Robolectric y APK Debug arm64-v8a correctos; Release omitido. [Ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/51868988234).
+- **Corrección mínima de esta actualización:** el test `clearInvalidatesQueuedLogWrites` también usa `isolatedContext()`, evitando compartir el directorio de archivos de la aplicación Robolectric con otras pruebas.
+- **Pendiente después de esta corrección:** CI de este commit; pruebas deterministas adicionales de carreras entre `clear()`, escritura síncrona/asíncrona e inicialización del logger; revisar el costo de reescribir el snapshot completo por cada log.
+- **Backup:** el validador ya rechaza tipos inválidos, pero aún debe auditarse la validación de valores enum admitidos en preferencias antes de mutar estado. La restauración global sigue sin ser transaccional; no declarar atomicidad.
+- **Regla de ejecución:** no hacer más commits mientras la CI del nuevo commit esté activa. Mantenerse en `Remejoras-Cambios`; sin build local ni Release.

@@ -57,7 +57,7 @@ class DiagnosticLoggerTest {
 
     @Test
     fun clearInvalidatesQueuedLogWrites() {
-        val context = RuntimeEnvironment.getApplication()
+        val context = isolatedContext()
         val logFile = File(context.filesDir, DiagnosticLogger.FILE_NAME)
         logFile.delete()
         val logger = DiagnosticLogger(context)
