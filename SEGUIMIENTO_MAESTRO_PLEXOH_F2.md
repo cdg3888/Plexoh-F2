@@ -3,7 +3,7 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD auditado antes de esta actualización:** `b0ca465921363bd979d257df2612baeb9d93c1c6` (`fix: preserve repository tree in master status update`), rama `Remejoras-Cambios`. CI #458 terminó `success`: APK Debug arm64-v8a, JVM, Robolectric, Android Lint, Detekt, KtLint y Kover correctos; Release omitido.
+- **HEAD de código validado:** `4f88d1a0f73a7f60bebfc2b66e7b7fcdc44a35fb` (`fix: validate backup enum values before import`), rama `Remejoras-Cambios`. CI #466 terminó `success`: APK Debug arm64-v8a, JVM, Robolectric y Lint/análisis estático correctos; Release omitido. La última actualización documental se registra al final de este archivo.
 - **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
@@ -632,3 +632,14 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - **Cambio siguiente preparado:** el validador de backup verifica ahora que los campos enum conocidos de preferencias correspondan a valores reales de sus enums, además de validar tipos. También valida `shield.globalConfig.dohMode` contra `ShieldDohMode`. Se agregaron pruebas para enums desconocidos y se ampliaron los casos válidos.
 - Esto evita que una copia con un enum desconocido cambie algunos ajustes y omita silenciosamente otros. No aporta atomicidad global: preferencias, Shield e importación de DAOs siguen ejecutándose por etapas; no se declara rollback ni transacción global.
 - Validación de este cambio queda pendiente de CI. No se hizo build local ni Release. Mantener rama `Remejoras-Cambios`; no crear ramas y no hacer otro commit mientras CI esté activa.
+
+
+## Seguimiento CI #466 y auditoría de restauración parcial — 26 dic 2026
+
+- CI #466 ([run 51875295755](https://github.com/cdg3888/Plexoh-F2/actions/runs/51875295755)) terminó en **success**. Jobs: Lint y análisis estático = success; APK Debug = success; Robolectric = success; JVM = success; Release = skipped.
+- Confirmado en código: `importBackupJson` valida el JSON antes de mutar datos, pero después aplica secciones secuencialmente: ajustes, historial musical, Shield, allowlist, favoritos, Ver Después y enlaces capturados. No existe una transacción global; un fallo en una etapa posterior puede dejar etapas anteriores aplicadas.
+- Confirmado en código: la importación de Shield combina ciertos mapas/listas con el estado existente; los DAOs usan `upsertAll` para los registros importados. No asumir que el backup reemplaza por completo el estado actual.
+- Riesgo funcional pendiente: la función envuelve el proceso en `runCatching`; si una etapa falla después de otras mutaciones, devuelve fallo sin deshacer lo ya aplicado. No implementar rollback improvisado, porque podría borrar datos previos o concurrentes.
+- Próxima auditoría: identificar pruebas de `PlexohBackupManager` existentes y diseñar cobertura de fallo por etapa con dependencias controladas. El intento de localizar `PlexohBackupManagerTest.kt` en la ruta convencional devolvió 404; eso no demuestra que no existan pruebas en otra ruta/nombre. Inventariarlas antes de crear nuevas.
+- Revisar además validación semántica de campos de registros importados (por ejemplo URL vacía que se descarta y campos opcionales), y exportación interrumpida: el export actual escribe directamente en el URI elegido y puede dejar un archivo incompleto si falla la escritura. Tratar esto como riesgo pendiente, no como defecto corregido.
+- No se ha añadido rollback, no se han hecho builds locales ni Release. Rama obligatoria: `Remejoras-Cambios`. Antes de otro commit, verificar que la CI iniciada por esta actualización documental haya terminado.
