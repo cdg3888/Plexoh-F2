@@ -21,13 +21,13 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD de código validado:** `99f93fe4db783593bcfc9dc2066d9c529cf7e889` (`fix: bound backup setting numbers to Int range`), rama `Remejoras-Cambios`. CI #470 (run `51880788329`) terminó `success`: APK Debug arm64-v8a, JVM, Robolectric y Lint/análisis estático correctos; Release omitido. La validación de límites `Int` de los ajustes de backup queda validada por esta CI.
+- **HEAD funcional validado:** `0831532339cadc19efea913b85b4ebaab98fb0fd` (`fix: serialize diagnostic writes after initial history load`), rama `Remejoras-Cambios`. CI #481 (run `51989969045`) terminó `success`: APK Debug arm64-v8a, JVM, Robolectric y Lint/detekt/ktlint/Kover correctos; Release omitido. La validación cubre la corrección de sincronización del diagnóstico, no la prueba física de Chromecast.
 - **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
 - **CI #444 valida la corrección automatizada**, pero no valida compartir archivos en dispositivo físico ni cierra el inventario completo de emisores URI y grants.
 - **CI #458 — run 51844724395:** `success`, HEAD `b0ca465921363bd979d257df2612baeb9d93c1c6`. Árbol del commit reparado verificado con 335 entradas tras el incidente temporal del commit `631a5f4bbe811177b832598773fb1785d7277326`, cuyo árbol contenía solo el archivo maestro; el commit `b0ca465` restauró el árbol completo y la CI lo validó.
-- **CI activas antes de esta actualización:** ninguna en las últimas 20 ejecuciones consultadas. Tras el commit documental, esperar a que termine la nueva CI antes de cualquier otro commit.
+- **Última comprobación de CI:** #481 (`51989969045`) success. El commit documental `2f8a1a61873ae3b7d8cbc16d4bdf554f99f58243` actualiza el estado y la auditoría Chromecast; no hay evidencia de una CI nueva asociada a ese commit en la consulta actual. No hay cambios funcionales pendientes de validar por ese commit documental.
 - **Alcance de CI:** validación automatizada Debug; no equivale a prueba física ni Release.
 - **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
 
