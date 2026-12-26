@@ -1,6 +1,9 @@
 package com.cdgapp.plexoh.data.diagnostics
 
+import android.content.Context
+import android.content.ContextWrapper
 import java.io.File
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,7 +16,7 @@ import org.robolectric.RuntimeEnvironment
 class DiagnosticLoggerTest {
     @Test
     fun logRedactsSecretsFromMemoryAndPersistedFile() {
-        val context = RuntimeEnvironment.getApplication()
+        val context = isolatedContext()
         val logFile = File(context.filesDir, DiagnosticLogger.FILE_NAME)
         logFile.delete()
         val logger = DiagnosticLogger(context)
@@ -36,7 +39,7 @@ class DiagnosticLoggerTest {
 
     @Test
     fun errorLogCreatesRedactedPendingIssue() {
-        val context = RuntimeEnvironment.getApplication()
+        val context = isolatedContext()
         File(context.filesDir, DiagnosticLogger.ISSUES_FILE_NAME).delete()
         val logger = DiagnosticLogger(context)
 
@@ -51,7 +54,6 @@ class DiagnosticLoggerTest {
             logger.release()
         }
     }
-
 
     @Test
     fun clearInvalidatesQueuedLogWrites() {
@@ -72,7 +74,7 @@ class DiagnosticLoggerTest {
 
     @Test
     fun removingIssuePersistsLatestIssueState() {
-        val context = RuntimeEnvironment.getApplication()
+        val context = isolatedContext()
         val issuesFile = File(context.filesDir, DiagnosticLogger.ISSUES_FILE_NAME)
         issuesFile.delete()
         val logger = DiagnosticLogger(context)
@@ -86,6 +88,14 @@ class DiagnosticLoggerTest {
             }
         } finally {
             logger.release()
+        }
+    }
+
+    private fun isolatedContext(): Context {
+        val application = RuntimeEnvironment.getApplication()
+        val directory = File(application.cacheDir, "diagnostic-test-" + UUID.randomUUID()).apply { mkdirs() }
+        return object : ContextWrapper(application) {
+            override fun getFilesDir(): File = directory
         }
     }
 

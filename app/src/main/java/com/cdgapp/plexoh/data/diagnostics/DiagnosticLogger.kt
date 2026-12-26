@@ -157,7 +157,12 @@ class DiagnosticLogger @Inject constructor(
         return "Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT}), App v${BuildConfig.VERSION_NAME}, RAM: ${usedMb}MB/${maxMb}MB"
     }
 
-    fun log(source: String, message: String, error: Throwable? = null, flushSynchronously: Boolean = false) {
+    fun log(
+        source: String,
+        message: String,
+        error: Throwable? = null,
+        flushSynchronously: Boolean = false
+    ) {
         val safeSource = DiagnosticRedactor.redact(source)
         val exactLocation = DiagnosticRedactor.redact(extractAppLocation(error))
         val safeMessage = DiagnosticRedactor.redact(message)
@@ -199,7 +204,9 @@ class DiagnosticLogger @Inject constructor(
                 exactLocation = exactLocation,
                 exceptionClass = DiagnosticRedactor.redact(error?.javaClass?.name ?: "Exception"),
                 message = safeMessage + if (error != null) ": $safeErrorMessage" else "",
-                stackTrace = stackTrace.ifBlank { DiagnosticRedactor.redact(Thread.currentThread().stackTrace.joinToString("\n")) },
+                stackTrace = stackTrace.ifBlank {
+                    DiagnosticRedactor.redact(Thread.currentThread().stackTrace.joinToString("\n"))
+                },
                 deviceSummary = getDeviceSummary()
             )
             synchronized(issueLock) {

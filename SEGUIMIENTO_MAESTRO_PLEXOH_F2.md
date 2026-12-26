@@ -597,3 +597,10 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - Se añadieron pruebas Robolectric para que `clear()` no permita resucitar una escritura encolada y para que la eliminación de una incidencia quede reflejada en disco.
 - El cambio **no se considera cerrado hasta que CI termine en verde**. El flush de crash permanece síncrono; no se introduce FFmpeg ni se cambia ningún flujo ajeno al diagnóstico.
 - Próximas tareas: auditar valores válidos de campos enum de preferencias antes de ampliar validación del backup; luego recuperación de descargas parciales y matriz de pruebas físicas WebView/Cast/DLNA/ONNX. No declarar pruebas físicas como realizadas sin ejecutarlas.
+
+
+## Seguimiento de CI #462 y corrección del test de diagnósticos (26 dic 2026)
+- CI #462 (`51867026471`, commit `5152aab3`) falló: compilación Debug arm64-v8a y Robolectric pasaron; fallaron la suite JVM/TV y la tarea conjunta de análisis estático.
+- El log de CI identifica reglas de formato ktlint en la firma de `DiagnosticLogger.log`, un bloque `ifBlank` y una línea vacía extra en `DiagnosticLoggerTest`. Además, una prueba de persistencia agotó el tiempo de espera con archivos de diagnóstico compartidos por el contexto Robolectric.
+- Corrección preparada: aplicar formato Kotlin y aislar el directorio `filesDir` de cada prueba para impedir interferencias entre pruebas concurrentes. Se conserva la cobertura de persistencia.
+- Estado: la corrección requiere validación de CI; DiagnosticLogger no se marca cerrado hasta obtener CI verde.
