@@ -24,6 +24,8 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +74,66 @@ class KaraokeStudioWorkerAndSchedulerTest {
         }
         drainMainLooperIfNeeded()
         sampleAudioFile.delete()
+    }
+
+    @Test
+    fun concurrentSameFileAndOperationReturnsTheRetainedWorkId() {
+        runBlocking {
+            TestKaraokeEnvironment.ffmpegDelegate.blockOnFirstCommand = true
+            val startTogether = CompletableDeferred<Unit>()
+
+            suspend fun enqueueConcurrently() = KaraokeWorkScheduler.enqueueOrObserveExisting(
+                workManager = workManager,
+                inputPath = sampleAudioFile.absolutePath,
+                outputType = "instrumental",
+                format = "flac",
+                title = "Mi Cancion"
+            )
+
+            val first = async(Dispatchers.IO) {
+                startTogether.await()
+                enqueueConcurrently()
+            }
+            val second = async(Dispatchers.IO) {
+                startTogether.await()
+                enqueueConcurrently()
+            }
+            startTogether.complete(Unit)
+
+            val results = listOf(first.await(), second.await())
+            assertEquals(
+                "Las dos llamadas deben observar el mismo trabajo único retenido",
+                results[0].workId,
+                results[1].workId
+            )
+            assertNotNull(results[0].workId)
+            assertEquals(
+                "Una sola llamada debe reportar que creó el trabajo",
+                1,
+                results.count { it.outcome == KaraokeEnqueueOutcome.ENQUEUED_NEW }
+            )
+            assertEquals(
+                "La otra llamada debe reportar que ya existía un trabajo",
+                1,
+                results.count { it.outcome == KaraokeEnqueueOutcome.ALREADY_ACTIVE }
+            )
+
+            val retainedId = results.first().workId!!
+            awaitWorkState(
+                retainedId,
+                setOf(WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED)
+            )
+            val activeUniqueWork = workManager.getWorkInfosForUniqueWork(results[0].uniqueWorkName).get()
+                .filter { !it.state.isFinished }
+            assertEquals("Debe existir una sola tarea activa para la operación", 1, activeUniqueWork.size)
+            assertEquals(retainedId, activeUniqueWork.single().id)
+
+            TestKaraokeEnvironment.ffmpegDelegate.releaseBlocker()
+            awaitWorkState(
+                retainedId,
+                setOf(WorkInfo.State.SUCCEEDED, WorkInfo.State.FAILED, WorkInfo.State.CANCELLED)
+            )
+        }
     }
 
     @Test
