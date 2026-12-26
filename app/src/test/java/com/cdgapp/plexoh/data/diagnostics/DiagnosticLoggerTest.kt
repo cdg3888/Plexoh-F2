@@ -164,6 +164,68 @@ class DiagnosticLoggerTest {
         }
     }
 
+
+    @Test
+    fun diagnosticToggleControlsRoutineEventsWhileCrashEventsRemainVisible() {
+        val context = isolatedContext()
+        File(context.filesDir, DiagnosticLogger.FILE_NAME).delete()
+        val logger = DiagnosticLogger(context)
+
+        try {
+            logger.setEnabled(true)
+            logger.log("Runtime", "event-before-disable")
+            assertTrue(logger.logs.value.contains("event-before-disable"))
+
+            logger.setEnabled(false)
+            assertFalse(logger.enabled.value)
+            logger.log("Runtime", "event-while-disabled")
+            assertFalse(logger.logs.value.contains("event-while-disabled"))
+
+            logger.log("Crash", "fatal-event-while-disabled", IllegalStateException("fatal-test"))
+            assertTrue(logger.logs.value.contains("fatal-event-while-disabled"))
+            assertTrue(logger.pendingIssues.value.any { it.source == "Crash" })
+
+            logger.setEnabled(true)
+            assertTrue(logger.enabled.value)
+            logger.log("Runtime", "event-after-enable")
+            assertTrue(logger.logs.value.contains("event-after-enable"))
+        } finally {
+            logger.release()
+        }
+    }
+
+    @Test
+    fun liveLogFlowAndExportSnapshotIncludeRuntimeFailuresWithoutSecrets() = runBlocking {
+        val context = isolatedContext()
+        File(context.filesDir, DiagnosticLogger.FILE_NAME).delete()
+        val logger = DiagnosticLogger(context)
+
+        try {
+            logger.setEnabled(true)
+            logger.log(
+                "Sniffer-Cast",
+                "Request https://example.com/video?access_token=diagnostic-secret&quality=720",
+                IllegalStateException("token=diagnostic-secret")
+            )
+
+            // StateFlow is the same live stream observed by the settings screen.
+            val liveView = logger.logs.value
+            assertTrue(liveView.contains("Sniffer-Cast"))
+            assertTrue(liveView.contains("IllegalStateException"))
+            assertTrue(liveView.contains("access_token=[REDACTED]"))
+            assertFalse(liveView.contains("diagnostic-secret"))
+
+            val exportedTxt = logger.snapshotForExport()
+            assertTrue(exportedTxt.contains("Sniffer-Cast"))
+            assertTrue(exportedTxt.contains("IllegalStateException"))
+            assertTrue(exportedTxt.contains("access_token=[REDACTED]"))
+            assertFalse(exportedTxt.contains("diagnostic-secret"))
+            assertEquals(1, Regex("Sniffer-Cast").findAll(exportedTxt).count())
+        } finally {
+            logger.release()
+        }
+    }
+
     private fun isolatedContext(): Context {
         val application = RuntimeEnvironment.getApplication()
         val directory = File(application.cacheDir, "diagnostic-test-" + UUID.randomUUID()).apply { mkdirs() }

@@ -1103,3 +1103,12 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 4. Probar los límites de restauración parcial y diseñar opción de exclusión de cabeceras sin romper compatibilidad.
 5. Completar navegador, Chromecast y Karaoke en el teléfono cuando haya acceso físico.
 6. Mantener todo en Remejoras-Cambios; no tocar main, no publicar Release ni integrar herramientas nuevas hasta cerrar las auditorías prioritarias.
+
+
+## Diagnóstico en tiempo real — pruebas de interruptor, errores y exportación TXT (2026-12-26)
+
+- Revisión de la UI existente: `SettingsScreen.kt` ya contiene el interruptor Debug-only “Diagnóstico detallado”, una vista viva alimentada por `diagnosticLogs`, y las acciones Copiar, Exportar .txt y Limpiar. No se creó un segundo panel ni se duplicó el mecanismo existente.
+- Se añadieron pruebas en `DiagnosticLoggerTest.kt` para verificar: (1) los eventos normales dejan de añadirse al apagar el diagnóstico y vuelven al encenderlo; (2) los eventos de tipo `Crash` siguen registrados aunque el diagnóstico detallado esté apagado; (3) el flujo vivo incluye errores y clase de excepción; (4) el snapshot de exportación incluye el evento una sola vez y redacta tokens tanto en la vista como en el TXT.
+- La vista en tiempo real refleja eventos que llegan a `DiagnosticLogger`; esto no garantiza por sí solo capturar fallos de cualquier módulo si sus rutas de error nunca llaman al registrador. Sigue pendiente una auditoría de emisores/catch/logging para localizar esos caminos sin instrumentación.
+- Estado de esta modificación: commit de pruebas y maestro pendiente de CI. No declarar las pruebas aprobadas hasta que pase la CI Debug completa (JVM, Robolectric Mobile/TV, Lint, detekt, ktlint, Kover y APK arm64-v8a). Release continúa omitido y no se ejecutan builds locales.
+- Restricciones: rama `Remejoras-Cambios`; no modificar `main`, no publicar Release, evitar secretos en registros y mantener el buffer acotado para no aumentar innecesariamente el uso de RAM.
