@@ -295,6 +295,8 @@ class CastAndProxyTest {
         val secureServer = MockWebServer()
         secureServer.useHttps(serverCertificates.sslSocketFactory(), false)
         val insecureServer = MockWebServer()
+        // MockWebServer.url() starts the server automatically; start it before building Location.
+        insecureServer.start()
         insecureServer.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -306,7 +308,6 @@ class CastAndProxyTest {
                 .setHeader("Location", insecureServer.url("/insecure.mp4").toString())
         )
         secureServer.start()
-        insecureServer.start()
 
         val trustedClient = OkHttpClient.Builder()
             .sslSocketFactory(clientCertificates.sslSocketFactory(), clientCertificates.trustManager)

@@ -999,3 +999,11 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - Se declara `okhttp-tls` en la misma versión 4.12.0 de OkHttp, solo como dependencia de pruebas; no se añade a la app de producción.
 - No se modificó `LocalStreamHeaderProxy`: la inspección ya mostraba el bloqueo del downgrade; este cambio añade cobertura de regresión.
 - Validación: pendiente de GitHub Actions. No se ejecutaron builds locales ni Release. La prueba física de Cast sigue pendiente.
+
+
+## Validación CI — prueba de redirección HTTPS → HTTP (26-12-2026)
+
+- La ejecución [Debug Test #498](https://github.com/cdg3888/Plexoh-F2/actions/runs/52011029647) terminó en fallo: la APK Debug arm64-v8a compiló, pero falló `localProxyRejectsHttpsToHttpDowngradeRedirect` en Mobile y TV.
+- Causa identificada en la prueba: se consultaba `insecureServer.url(...)` antes de iniciar explícitamente el servidor. MockWebServer puede iniciarse automáticamente al obtener una URL, causando `IllegalArgumentException: start() already called` al volver a llamar `start()`.
+- Corrección: iniciar el servidor HTTP antes de construir la cabecera `Location` y eliminar el segundo inicio. No cambia el código funcional del proxy.
+- Estado: pendiente de nueva validación CI; no considerar aprobada hasta que pasen las pruebas Mobile, TV y análisis estático.
