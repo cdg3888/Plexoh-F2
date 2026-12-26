@@ -42,6 +42,11 @@ class DiagnosticLogger @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val logFile = File(context.filesDir, FILE_NAME)
+    private val diagnosticPreferences = context.getSharedPreferences("plexoh_diagnostics", Context.MODE_PRIVATE)
+    private val _enabled = kotlinx.coroutines.flow.MutableStateFlow(
+        BuildConfig.DEBUG && diagnosticPreferences.getBoolean(KEY_ENABLED, true)
+    )
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
     private val issuesFile = File(context.filesDir, ISSUES_FILE_NAME)
     private val lock = Any()
     private val issueLock = Any()
@@ -131,6 +136,14 @@ class DiagnosticLogger @Inject constructor(
         }
     }
 
+    fun setEnabled(enabled: Boolean) {
+        // Detailed diagnostics are Debug-only. Release retains uncaught-crash capture.
+        val effective = BuildConfig.DEBUG && enabled
+        diagnosticPreferences.edit().putBoolean(KEY_ENABLED, effective).apply()
+        _enabled.value = effective
+        if (effective) log("Diagnóstico", "Diagnóstico detallado activado")
+    }
+
     fun installCrashHandler() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -168,6 +181,8 @@ class DiagnosticLogger @Inject constructor(
         error: Throwable? = null,
         flushSynchronously: Boolean = false
     ) {
+        // Release keeps only uncaught fatal exceptions; detailed events are Debug-only.
+        if (!_enabled.value && source != "Crash") return
         val safeSource = DiagnosticRedactor.redact(source)
         val exactLocation = DiagnosticRedactor.redact(extractAppLocation(error))
         val safeMessage = DiagnosticRedactor.redact(message)
@@ -339,6 +354,7 @@ class DiagnosticLogger @Inject constructor(
     companion object {
         const val FILE_NAME = "plexoh_diagnostico.txt"
         const val ISSUES_FILE_NAME = "plexoh_pending_issues.json"
+        private const val KEY_ENABLED = "detailed_enabled"
         private const val MAX_LOG_CHARS = 256_000
         private const val MAX_DISK_BYTES = 512_000L
 

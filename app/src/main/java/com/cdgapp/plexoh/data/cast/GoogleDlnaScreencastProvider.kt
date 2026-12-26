@@ -317,6 +317,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
                 pendingCast = null
                 throw cancelled
             } catch (error: Exception) {
+                DiagnosticLogger.record("Chromecast", "Falló castMedia al preparar o iniciar la transmisión", error)
                 castLocalServer?.close()
                 castLocalServer = null
                 castHeaderProxy?.close()
@@ -395,6 +396,7 @@ class GoogleDlnaScreencastProvider @Inject constructor(
             pendingCast = null
             throw cancelled
         } catch (error: Exception) {
+            DiagnosticLogger.record("Chromecast", "Falló castToChromecastDevice al conectar o preparar la transmisión", error)
             castLocalServer?.close()
             castLocalServer = null
             castHeaderProxy?.close()

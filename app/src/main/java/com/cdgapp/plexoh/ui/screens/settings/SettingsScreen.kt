@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cdgapp.plexoh.data.preferences.DefaultSearchEngine
+import com.cdgapp.plexoh.BuildConfig
 import com.cdgapp.plexoh.domain.model.*
 import com.cdgapp.plexoh.ui.theme.PlexohColors
 import com.cdgapp.plexoh.ui.theme.plexohPalettePreview
@@ -114,6 +115,7 @@ fun SettingsScreen(
     val clipboard = LocalClipboardManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
+    val diagnosticEnabled by viewModel.diagnosticEnabled.collectAsStateWithLifecycle()
     val cookieSessions by viewModel.cookieSessions.collectAsStateWithLifecycle()
 
     val cookieFileLauncher = rememberLauncherForActivityResult(
@@ -1043,7 +1045,15 @@ fun SettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val logLines = remember(diagnosticLogs) {
+                        if (BuildConfig.DEBUG) {
+                            SettingsSwitchRow(
+                                title = "Diagnóstico detallado",
+                                subtitle = if (diagnosticEnabled) "Encendido: registra eventos y errores para auditoría. Consume algo más de memoria." else "Apagado: reduce el registro y el uso de recursos.",
+                                checked = diagnosticEnabled,
+                                onCheckedChange = viewModel::setDiagnosticEnabled
+                            )
+                            HorizontalDivider(color = PlexohColors.BorderSubtle)
+                            val logLines = remember(diagnosticLogs) {
                             if (diagnosticLogs.isBlank()) listOf("Sin eventos registrados.")
                             else diagnosticLogs.trimEnd().lines()
                         }
@@ -1116,6 +1126,13 @@ fun SettingsScreen(
                             )
                         )
 
+                        } else {
+                            Text(
+                                text = "Release: el diagnóstico detallado está desactivado. Solo se conservan los fallos fatales no capturados.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PlexohColors.TextSecondary
+                            )
+                        }
                         val pendingIssues by viewModel.pendingDiagnosticIssues.collectAsStateWithLifecycle()
                         if (pendingIssues.isNotEmpty()) {
                             Text(

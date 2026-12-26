@@ -66,6 +66,7 @@ class SettingsViewModel @Inject constructor(
     val libraryComponents: StateFlow<List<LibraryComponentInfo>> = libraryUpdateManager.components
     val isCheckingUpdates: StateFlow<Boolean> = libraryUpdateManager.isCheckingAll
     val diagnosticLogs: StateFlow<String> = diagnosticLogger.logs
+    val diagnosticEnabled: StateFlow<Boolean> = diagnosticLogger.enabled
     val pendingDiagnosticIssues: StateFlow<List<DiagnosticIssueReport>> = diagnosticLogger.pendingIssues
     val cookieSessions: StateFlow<CookieSessionSummary> = cookieManager.sessionState
 
@@ -491,17 +492,22 @@ class SettingsViewModel @Inject constructor(
 
     fun exportDiagnosticLog(context: Context, uri: Uri) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { diagnosticLogger.exportTo(context, uri) }
-            }.onSuccess {
+            try {
+                withContext(Dispatchers.IO) {
+                    diagnosticLogger.exportTo(context, uri)
+                }
                 _uiState.update { it.copy(feedbackMessage = "Log de diagnóstico exportado") }
-            }.onFailure { error ->
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
                 _uiState.update {
                     it.copy(feedbackMessage = error.message ?: "No se pudo exportar el log")
                 }
             }
         }
     }
+
+    fun setDiagnosticEnabled(enabled: Boolean) = diagnosticLogger.setEnabled(enabled)
 
     fun clearDiagnosticLog() {
         runCatching { diagnosticLogger.clear() }
