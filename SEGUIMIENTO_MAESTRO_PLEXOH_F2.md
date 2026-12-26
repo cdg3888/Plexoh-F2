@@ -844,3 +844,10 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 3. Diseñar pruebas de backup para secretos y fallo intermedio, definiendo antes el contrato.
 4. Añadir pruebas controladas de red para Media3 redirects y después aplicar corrección mínima.
 5. Ejecutar CI después de cada cambio funcional y registrar evidencia. No declarar validación física hasta probar en dispositivo real.
+
+## Corrección — exportación de diagnóstico espera la carga inicial (2026-12-26)
+
+- Se añadió una señal de finalización de la carga inicial del historial. La exportación espera esa señal antes de capturar el búfer en memoria, por lo que no debe exportar vacío/incompleto si se solicita inmediatamente tras iniciar el logger.
+- Se conserva una única fuente para el contenido exportado (búfer fusionado), sin concatenar archivo y memoria por separado; así se evita duplicar eventos que ya hayan sido persistidos y estén también en memoria.
+- Se agregaron pruebas Robolectric para historial previo + eventos de la sesión actual y para exportación inmediata sin duplicados.
+- **Validación pendiente:** ejecutar la CI Debug Test sobre el commit de esta corrección. No se ejecutó build local ni prueba física.

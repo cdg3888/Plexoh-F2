@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,6 +33,42 @@ class DiagnosticLoggerTest {
             val persisted = logFile.readText()
             assertFalse(persisted.contains("private-token"))
             assertTrue(persisted.contains("access_token=[REDACTED]"))
+        } finally {
+            logger.release()
+        }
+    }
+
+    @Test
+    fun immediateExportSnapshotIncludesPersistedHistoryAndRuntimeLogsExactlyOnce() = runBlocking {
+        val context = isolatedContext()
+        val logFile = File(context.filesDir, DiagnosticLogger.FILE_NAME)
+        logFile.writeText("persisted-history-entry\n")
+        val logger = DiagnosticLogger(context)
+        try {
+            logger.log("UnitTest", "runtime-entry")
+            val exported = logger.snapshotForExport()
+            assertTrue(exported.contains("persisted-history-entry"))
+            assertTrue(exported.contains("runtime-entry"))
+            assertEquals(1, Regex("persisted-history-entry").findAll(exported).count())
+            assertEquals(1, Regex("runtime-entry").findAll(exported).count())
+        } finally {
+            logger.release()
+        }
+    }
+
+    @Test
+    fun immediateExportSnapshotWaitsForInitialLoadAndIncludesNewEvents() = runBlocking {
+        val context = isolatedContext()
+        val logFile = File(context.filesDir, DiagnosticLogger.FILE_NAME)
+        logFile.writeText("previous-session-entry\n")
+        val logger = DiagnosticLogger(context)
+        try {
+            logger.log("UnitTest", "new-session-entry")
+            val exported = logger.snapshotForExport()
+            assertTrue(exported.contains("previous-session-entry"))
+            assertTrue(exported.contains("new-session-entry"))
+            assertEquals(1, Regex("previous-session-entry").findAll(exported).count())
+            assertEquals(1, Regex("new-session-entry").findAll(exported).count())
         } finally {
             logger.release()
         }

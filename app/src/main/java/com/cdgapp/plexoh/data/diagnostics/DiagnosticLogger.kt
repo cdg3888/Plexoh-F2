@@ -11,6 +11,7 @@ import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +54,7 @@ class DiagnosticLogger @Inject constructor(
     private var logGeneration = 0L
     private var issueGeneration = 0L
     private val fileMutex = Mutex()
+    private val initialLoadComplete = CompletableDeferred<Unit>()
     private val ioScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> }
     )
@@ -68,7 +70,8 @@ class DiagnosticLogger @Inject constructor(
         val initializationLogGeneration = synchronized(lock) { logGeneration }
         val initializationIssueGeneration = synchronized(issueLock) { issueGeneration }
         ioScope.launch {
-            val (initialLogs, initialIssues) = fileMutex.withLock {
+            try {
+                val (initialLogs, initialIssues) = fileMutex.withLock {
                 val logsText = runCatching {
                     if (logFile.exists()) {
                         val original = logFile.readText()
@@ -125,13 +128,16 @@ class DiagnosticLogger @Inject constructor(
                     _logs.value = inMemoryBuffer.toString()
                 }
             }
-            synchronized(issueLock) {
-                if (initializationIssueGeneration == issueGeneration) {
-                    val runtimeIssues = _pendingIssues.value
-                    val merged = (runtimeIssues + initialIssues).distinctBy { it.id }.take(25)
-                    _pendingIssues.value = merged
-                    if (merged != initialIssues) saveIssuesToDisk()
+                synchronized(issueLock) {
+                    if (initializationIssueGeneration == issueGeneration) {
+                        val runtimeIssues = _pendingIssues.value
+                        val merged = (runtimeIssues + initialIssues).distinctBy { it.id }.take(25)
+                        _pendingIssues.value = merged
+                        if (merged != initialIssues) saveIssuesToDisk()
+                    }
                 }
+            } finally {
+                initialLoadComplete.complete(Unit)
             }
         }
     }
@@ -341,8 +347,15 @@ class DiagnosticLogger @Inject constructor(
         ioScope.cancel()
     }
 
-    fun exportTo(context: Context, uri: android.net.Uri) {
-        val snapshot = synchronized(lock) { inMemoryBuffer.toString() }
+    internal suspend fun snapshotForExport(): String {
+        // Wait for the persisted history to be merged before taking one in-memory snapshot.
+        // Do not concatenate disk + memory: runtime entries may already be in both.
+        initialLoadComplete.await()
+        return synchronized(lock) { inMemoryBuffer.toString() }
+    }
+
+    suspend fun exportTo(context: Context, uri: android.net.Uri) {
+        val snapshot = snapshotForExport()
         context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use {
             it.write(snapshot)
         } ?: error("No se pudo exportar el archivo de diagnóstico")
