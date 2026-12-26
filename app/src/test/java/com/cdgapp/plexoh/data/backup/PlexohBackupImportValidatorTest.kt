@@ -158,6 +158,19 @@ class PlexohBackupImportValidatorTest {
     }
 
     @Test
+    fun rejectsSettingsNumbersOutsideIntRange() {
+        val invalidSettings = listOf(
+            """{"settings":{"maxConcurrentDownloads":2147483648}}""",
+            """{"settings":{"simpleCacheMaxMb":-2147483649}}"""
+        )
+        invalidSettings.forEach { backup ->
+            assertThrows(IllegalArgumentException::class.java) {
+                PlexohBackupImportValidator.validate(JSONObject(backup))
+            }
+        }
+    }
+
+    @Test
     fun boundedReaderAcceptsInputWithinLimit() {
         val result = PlexohBackupImportValidator.readBoundedUtf8(
             ByteArrayInputStream("""{"favorites":[]}""".toByteArray(Charsets.UTF_8))
@@ -196,7 +209,7 @@ class PlexohBackupImportValidatorTest {
         PlexohBackupImportValidator.validate(
             JSONObject("""{"version":2,"favorites":[{"createdAtMillis":0}],"watchLater":[{"addedAtMillis":1,"durationSeconds":0}],"capturedLinks":[{"capturedAtMillis":2}]}""")
         )
-    } 
+    }
 
     @Test
     fun rejectsRecordNumbersOutsideLongRangeAndAcceptsLongMaxValue() {

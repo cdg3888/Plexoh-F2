@@ -3,7 +3,7 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD de código validado:** `4f88d1a0f73a7f60bebfc2b66e7b7fcdc44a35fb` (`fix: validate backup enum values before import`), rama `Remejoras-Cambios`. CI #466 terminó `success`: APK Debug arm64-v8a, JVM, Robolectric y Lint/análisis estático correctos; Release omitido. La última actualización documental se registra al final de este archivo.
+- **HEAD de código validado:** `a67312b0f96a15a71294f7f6e0e8ab4a530f8cd1` (`fix: bound backup record numbers to Long range`), rama `Remejoras-Cambios`. CI #469 (run `51879721395`) terminó `success`: APK Debug arm64-v8a, JVM, Robolectric y Lint/análisis estático correctos; Release omitido. La siguiente corrección de validación numérica de ajustes queda pendiente de su propia CI.
 - **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
 - **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
 - **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
@@ -663,3 +663,11 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - Se añade una prueba para rechazar `9223372036854775808` y aceptar `9223372036854775807`. Validación pendiente de CI; no se hicieron builds locales ni Release.
 - Los números de ajustes tienen un validador separado y se revisarán después de confirmar el alcance de este cambio. Siguen abiertos la importación parcial entre almacenes y la exportación no atómica genérica; no se improvisa rollback.
 - Mantener la rama `Remejoras-Cambios`; no tocar `main`, no crear ramas y no hacer otro commit mientras la CI de este cambio esté activa.
+
+## Auditoría de límites Int en ajustes de backup — 26 dic 2026
+
+- CI #469 (run 51879721395) validó con éxito el límite Long de los campos numéricos de registros; no se hicieron builds locales ni Release.
+- La revisión confirmó que maxConcurrentDownloads, turboThreadsPerDownload y simpleCacheMaxMb se validaban como enteros finitos, pero sin exigir rango Int; luego importSettingsJson los lee con JSONObject.optInt.
+- Corrección mínima: comprobar el valor exacto con BigDecimal, exigiendo un entero dentro de Int.MIN_VALUE..Int.MAX_VALUE, con pruebas negativas para valores fuera del rango.
+- La importación secuencial no atómica y la escritura directa al URI SAF siguen pendientes; no implementar rollback global sin un diseño de recuperación seguro.
+- Rama obligatoria Remejoras-Cambios; no tocar main, no crear ramas, no builds locales ni Release. Esperar a la CI del próximo commit antes de hacer cualquier otro commit.

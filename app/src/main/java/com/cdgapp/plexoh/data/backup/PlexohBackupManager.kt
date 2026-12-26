@@ -383,13 +383,19 @@ internal object PlexohBackupImportValidator {
         numberFields.forEach { field ->
             val value = settings.opt(field)
             if (settings.has(field) &&
-                (value !is Number || !value.toDouble().isFinite() ||
-                    value.toDouble() % 1.0 != 0.0)
+                (value !is Number || !isIntegerWithinIntRange(value))
             ) {
                 throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser un entero.")
             }
         }
     }
+
+    private fun isIntegerWithinIntRange(value: Number): Boolean = runCatching {
+        val decimal = BigDecimal(value.toString()).stripTrailingZeros()
+        decimal.scale() <= 0 &&
+            decimal >= BigDecimal.valueOf(Int.MIN_VALUE.toLong()) &&
+            decimal <= BigDecimal.valueOf(Int.MAX_VALUE.toLong())
+    }.getOrDefault(false)
 
     private inline fun <reified T : Enum<T>> validateEnumField(
         settings: JSONObject,
