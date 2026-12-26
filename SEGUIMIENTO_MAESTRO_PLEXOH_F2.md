@@ -643,3 +643,14 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - Próxima auditoría: identificar pruebas de `PlexohBackupManager` existentes y diseñar cobertura de fallo por etapa con dependencias controladas. El intento de localizar `PlexohBackupManagerTest.kt` en la ruta convencional devolvió 404; eso no demuestra que no existan pruebas en otra ruta/nombre. Inventariarlas antes de crear nuevas.
 - Revisar además validación semántica de campos de registros importados (por ejemplo URL vacía que se descarta y campos opcionales), y exportación interrumpida: el export actual escribe directamente en el URI elegido y puede dejar un archivo incompleto si falla la escritura. Tratar esto como riesgo pendiente, no como defecto corregido.
 - No se ha añadido rollback, no se han hecho builds locales ni Release. Rama obligatoria: `Remejoras-Cambios`. Antes de otro commit, verificar que la CI iniciada por esta actualización documental haya terminado.
+
+
+## Auditoría adicional de validación semántica del backup — 26 dic 2026
+
+- CI #467/run 51877005484 se verificó como success; no había ejecuciones activas al iniciar esta pasada. Rama única: `Remejoras-Cambios`.
+- Hallazgo reproducible por inspección: el validador comprobaba que marcas temporales/duración fueran números finitos, pero admitía fracciones y valores negativos; la importación posterior usa `optLong`, lo que puede truncar fracciones y aceptar marcas temporales inválidas.
+- Corrección mínima preparada en `PlexohBackupImportValidator`: los campos numéricos de registros (`createdAtMillis`, `addedAtMillis`, `durationSeconds`, `capturedAtMillis`) deben ser enteros finitos no negativos.
+- Cobertura añadida para fracciones/negativos y para valores cero/enteros válidos. La validación de CI aún debe confirmar compilación y tests; no se ejecutaron builds locales.
+- Límite de arquitectura confirmado: `PlexohBackupManager` importa preferencias, historial, Shield y DAOs de forma secuencial sin transacción común. No se añadió rollback porque las mutaciones cruzan preferencias y varias fuentes persistentes y un rollback improvisado podría sobrescribir cambios concurrentes.
+- Exportación: se escribe directamente al `Uri` del proveedor con `openOutputStream`; no existe garantía genérica de escritura atómica para todos los proveedores SAF. No se cambió el protocolo de exportación sin un contrato fiable de reemplazo/renombrado del proveedor. Queda pendiente prueba física con proveedor de documentos y fallo de escritura.
+- Prueba de fallo por etapa del manager: no existe test específico del gestor en el directorio de backup y sus dependencias concretas no están abstraídas como una única transacción. No se agregó un test falso ni un refactor amplio; la cobertura de fallos parciales queda pendiente de diseñar inyección/fakes específicos.

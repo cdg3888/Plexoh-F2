@@ -174,4 +174,28 @@ class PlexohBackupImportValidatorTest {
             PlexohBackupImportValidator.readBoundedUtf8(ByteArrayInputStream(oversized))
         }
     }
+
+    @Test
+    fun rejectsFractionalOrNegativeRecordTimestampsAndDurations() {
+        val invalidRecords = listOf(
+            """{"favorites":[{"createdAtMillis":1.5}]}""",
+            """{"favorites":[{"createdAtMillis":-1}]}""",
+            """{"watchLater":[{"durationSeconds":-3}]}""",
+            """{"watchLater":[{"addedAtMillis":2.25}]}""",
+            """{"capturedLinks":[{"capturedAtMillis":-1}]}"""
+        )
+        invalidRecords.forEach { backup ->
+            assertThrows(IllegalArgumentException::class.java) {
+                PlexohBackupImportValidator.validate(JSONObject(backup))
+            }
+        }
+    }
+
+    @Test
+    fun acceptsIntegerNonNegativeRecordTimestampsAndDurations() {
+        PlexohBackupImportValidator.validate(
+            JSONObject("""{"version":2,"favorites":[{"createdAtMillis":0}],"watchLater":[{"addedAtMillis":1,"durationSeconds":0}],"capturedLinks":[{"capturedAtMillis":2}]}""")
+        )
+    }
+
 }

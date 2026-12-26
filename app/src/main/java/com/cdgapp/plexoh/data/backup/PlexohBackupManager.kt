@@ -504,10 +504,11 @@ internal object PlexohBackupImportValidator {
         numberFields.forEach { field ->
             val value = item.opt(field)
             if (value != null && value !== JSONObject.NULL &&
-                (value !is Number || !value.toDouble().isFinite())
+                (value !is Number || !value.toDouble().isFinite() ||
+                    value.toDouble() % 1.0 != 0.0 || value.toLong() < 0L)
             ) {
                 throw IllegalArgumentException(
-                    "El campo '$field' de la entrada $index en '$section' no es válido."
+                    "El campo '$field' de la entrada $index en '$section' debe ser un entero no negativo."
                 )
             }
         }
