@@ -1,3 +1,13 @@
+## Corrección — navegador vuelve a página en blanco al cerrar (2026-12-26)
+
+- Evidencia del usuario: al pulsar la X en una página abierta, la barra muestra `about:blank` y el área de contenido queda completamente blanca, en vez de mostrar la página inicial del navegador.
+- Causa identificada en el flujo: `BrowserViewModel.closePage()` limpia la URL de la pestaña y `PlexohWebViewController.closeCurrentPage()` carga `about:blank` para vaciar el WebView. El callback `WebViewClient.onPageStarted()` publicaba ese placeholder a través de `onUrlChanged`, que podía volver a marcarlo como página activa y hacer que `BrowserScreen` mostrara el WebView blanco en vez de `BrowserStartLanding`.
+- Corrección aplicada en `PlexohWebView.kt`: ignorar URLs placeholder (vacías o `about:blank`, sin distinguir mayúsculas) en `onPageStarted` y sincronizar los controles de navegación. El estado vacío de la pestaña queda intacto para que se muestre la página inicial.
+- Añadido `BrowserNavigationPolicy.kt` y prueba unitaria `BrowserNavigationPolicyTest.kt` para placeholders y URLs HTTP/HTTPS reales.
+- Commits funcionales: `099d88295f13a7f846760a4ef7bc490293b628d3`, `16fdcff1f8bd37c864c7f589eb20e1e61f7bf36f`, `2e1ed933e791aa8cca197687d228a320d58f9c5d`.
+- Estado: cambio enviado a `Remejoras-Cambios`; pendiente CI Debug. La validación física en Android 10 queda pendiente. No declarar el bug cerrado hasta que CI pase y el usuario confirme que la X vuelve a la página inicial.
+- Alcance intencionalmente limitado: no se modificaron pestañas, historial, reglas Shield, Sniffer, Cast ni navegación normal de páginas HTTP/HTTPS.
+
 # Plexoh-F2 — Seguimiento maestro único
 
 ## Auditoría adicional dirigida — descargas, caché de reproducción y cola Karaoke (2026-12-26)
