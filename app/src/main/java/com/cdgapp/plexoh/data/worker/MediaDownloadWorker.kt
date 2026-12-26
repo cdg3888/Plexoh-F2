@@ -21,6 +21,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.cdgapp.plexoh.R
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
+import com.cdgapp.plexoh.data.diagnostics.DiagnosticRedactor
 import com.cdgapp.plexoh.data.local.DownloadDao
 import com.cdgapp.plexoh.data.local.BulkBatchDao
 import com.cdgapp.plexoh.data.local.HeaderJsonCodec
@@ -248,7 +249,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                                     lastStatusName = statusName
                                     lastDbUpdateTimeMs = nowMs
                                     lastFailureMessage = if (failed) {
-                                        progress.errorMessage ?: "El motor de descarga informó un fallo sin detalle."
+                                        DiagnosticRedactor.redact(progress.errorMessage ?: "El motor de descarga informó un fallo sin detalle.")
                                     } else {
                                         null
                                     }
@@ -349,8 +350,9 @@ class MediaDownloadWorker @AssistedInject constructor(
                     }
                 }
             } else {
-                val errorMessage = t.message ?: t.javaClass.simpleName
-                Log.e(TAG, "Fallo en la descarga ${item.id}: $errorMessage", t)
+                val errorMessage = DiagnosticRedactor.redact(t.message ?: t.javaClass.simpleName)
+                // Exception messages can contain signed URLs or request metadata; keep Logcat sanitized.
+                Log.e(TAG, "Fallo en la descarga ${item.id}: $errorMessage")
                 DiagnosticLogger.record("MediaDownloadWorker", "Fallo en la descarga ${item.id}", t)
                 lastFailureMessage = errorMessage
                 withContext(NonCancellable) {
