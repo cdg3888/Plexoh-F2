@@ -281,6 +281,9 @@ class DiagnosticLogger @Inject constructor(
 
     fun removeIssue(issueId: String) {
         synchronized(issueLock) {
+            // Invalidate the startup snapshot so an issue removed during initial disk loading
+            // cannot be merged back into the active pending-issues list.
+            issueGeneration++
             _pendingIssues.value = _pendingIssues.value.filterNot { it.id == issueId }
             saveIssuesToDisk()
         }

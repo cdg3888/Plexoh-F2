@@ -1032,3 +1032,11 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 4. Diseñar pruebas del gestor de respaldos con fallo intermedio. No implementar una falsa atomicidad: el rollback entre DataStore, Shield y Room requiere interfaces/arquitectura compatibles.
 5. Probar la advertencia de respaldo y decidir, en una iteración posterior, si se añade una opción explícita “incluir cabeceras de reproducción”.
 6. Completar pruebas físicas de navegador, Cast y Karaoke; mantener Debug y Release separados.
+
+## Seguimiento CI #500 — fallo de persistencia de diagnóstico (2026-12-26)
+
+- Commit probado: `ea4f8e812f5dd2e871d9879cce1432d79cb67136`; rama `Remejoras-Cambios`.
+- CI #500: falló el job `Lint y Analisis Estatico`; 174 pruebas de TV completadas, 1 fallo: `DiagnosticLoggerTest.removingIssuePersistsLatestIssueState` en la línea 180. Pruebas JVM generales, Robolectric Mobile/TV y compilación APK Debug arm64-v8a finalizaron correctamente. Android Lint y ktlint también finalizaron correctamente; el job falló al ejecutar pruebas de TV.
+- Causa probable inspeccionada: una carga inicial de `plexoh_pending_issues.json` puede conservar un snapshot anterior; si se elimina una incidencia durante esa carga, el merge de inicialización podría reinsertarla porque `removeIssue` no invalidaba `issueGeneration`. Esta hipótesis se corrige incrementando la generación al eliminar una incidencia.
+- Estado de la corrección: cambio acotado en `DiagnosticLogger.removeIssue`; pendiente de CI. No afirmar resuelto hasta que la prueba y el workflow completo pasen.
+- No se ejecutaron builds locales ni pruebas físicas. Mantener pendientes las auditorías de respaldos, redirecciones Media3, CaptureQueueRepository y validación física.
