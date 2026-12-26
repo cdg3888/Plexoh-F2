@@ -933,3 +933,37 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - La corrección `WebPageState.clearCurrentPage()` y `BrowserPageStateTest` están incluidas en el historial validado por esa ejecución.
 - El bug del navegador no se considera completamente cerrado hasta probar en el Samsung Galaxy A7 2018 / Android 10: cerrar X, volver atrás, abrir una pestaña nueva y navegar normalmente.
 - Próxima auditoría de código: revisar cobertura y robustez real de `CaptureQueueRepository` (sin repetir el hallazgo ya corregido en este documento), después concurrencia de `KaraokeWorkScheduler`, pruebas de backup y redirecciones Media3.
+
+
+## Auditorías siguientes — scheduler Karaoke, backup, proxy y workflows (2026-12-26)
+
+### 1. KaraokeWorkScheduler — defecto de concurrencia corregido, prueba pendiente
+- Revisión directa confirmó que el flujo primero consulta trabajo activo y después llama a `enqueueUniqueWork(..., ExistingWorkPolicy.KEEP, request)`. Dos invocaciones simultáneas pueden superar la consulta inicial; con `KEEP`, WorkManager puede conservar la solicitud de la otra invocación y descartar la nueva, pero el código anterior devolvía siempre `request.id`.
+- Esto era un defecto de consistencia del ID retornado: la UI podía observar un UUID que no correspondía al trabajo retenido por WorkManager.
+- Cambio enviado a la rama: tras esperar el enqueue, vuelve a consultar el trabajo único y devuelve el ID retenido, distinguiendo `ENQUEUED_NEW` de `ALREADY_ACTIVE`. La consulta contempla también que el trabajo termine muy rápido antes de leer su estado.
+- Commits funcionales: `278b158e3da778152c3880c969ad360be64403ce`, `83fc85a91d1e06b7af0555870406849f5c730595`.
+- Pendiente: CI y prueba de concurrencia con WorkManager Test/ejecutor controlado. No declarar validado hasta que pasen.
+
+### 2. Backup — alcance real de la auditoría
+- Existe `PlexohBackupImportValidatorTest.kt` (Robolectric) con cobertura de versión, estructura, tipos, configuración Shield y límite de 10 MiB. La afirmación anterior de que no había pruebas de backup era incorrecta; el vacío está en pruebas de integración del gestor completo y en fallos a mitad de importación.
+- `PlexohBackupManager.exportBackupJson` exporta `WatchLaterEntity.headersJson` sin transformación. Estas cabeceras pueden incluir cookies/tokens para streams autenticados. No es una fuga automática a un servidor: el archivo es elegido por el usuario, pero quien obtenga el backup podría leerlas.
+- Antes de cambiar el formato, definir compatibilidad: advertir que el backup contiene credenciales, ofrecer exportación sin cabeceras sensibles o redacción reversible solo si se diseña un contrato explícito. No quitar cabeceras silenciosamente porque rompería reproducción restaurada.
+- La importación valida el documento completo primero, pero luego aplica ajustes, historial, Shield y tablas de forma secuencial. No hay una transacción única que abarque DataStore, Shield y Room; un fallo posterior puede dejar una restauración parcial. Diseñar pruebas de fallo por etapa y documentar/implementar rollback solo si las interfaces lo permiten de forma segura.
+
+### 3. LocalStreamHeaderProxy / Cast
+- Hay cobertura existente en `CastAndProxyTest.kt` para token de acceso, cabeceras HTTP truncadas, reescritura HLS, límites de tamaño y otras condiciones del proxy. No afirmar ausencia general de pruebas de proxy.
+- La implementación desactiva redirecciones automáticas de OkHttp y usa `executeWithSafeRedirects`; mantiene filtro de cabeceras sensibles después de combinar cabeceras base y por URL cuando cambia el origen de confianza. Falta revisar en detalle las pruebas de redirección entre orígenes y HTTPS→HTTP para confirmar qué combinaciones se bloquean y cuáles conservan compatibilidad.
+- No se hizo prueba física de Chromecast ni se recibió el stacktrace del cierre reportado; ese defecto sigue sin causa confirmada.
+
+### 4. Workflows y política de publicación
+- `release-apk.yml` publica únicamente si `github.ref == refs/heads/main`; su permiso `contents: write` se limita al job de publicación. Esto es una barrera positiva, no una publicación ocurrida en esta auditoría.
+- `Validación completa sin publicar.yml` es manual, tiene `contents: read`, compila Debug y, si hay secretos de firma, compila un Release como artefacto sin publicarlo. Por tanto, no usar ese workflow durante la fase actual sin autorización explícita para la validación Release.
+- `app/build.gradle.kts` configura `detekt.ignoreFailures = true` y `ktlint.ignoreFailures = true`. Hoy esos dos controles no son barreras obligatorias; decidir reglas críticas y aplicarlas por etapas, sin desactivar el resto de CI.
+- El valor predeterminado `plexohGithubRepo` sigue siendo `cdg3888/Plexoh-Update`; el repositorio final de distribución no está confirmado. No cambiarlo hasta decisión explícita del usuario.
+
+### 5. Próximos pasos actualizados
+1. Esperar CI de los dos commits del scheduler y revisar logs/jobs.
+2. Añadir prueba de regresión para dos llamadas concurrentes al scheduler; si la infraestructura de prueba no soporta el caso, registrar esa limitación y probar el contrato de consulta/retorno de ID.
+3. Añadir pruebas de integración de `PlexohBackupManager` para fallo intermedio y manejo explícito de cabeceras sensibles sin romper restauración de medios.
+4. Revisar `executeWithSafeRedirects` junto con pruebas MockWebServer para mismo origen, cambio de host, downgrade HTTPS→HTTP y no reenvío de Cookie/Authorization.
+5. Mantener la prueba física de navegador y el diagnóstico real de Cast como pendientes separados de CI.
