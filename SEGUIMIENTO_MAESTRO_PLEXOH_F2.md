@@ -1,15 +1,22 @@
 # Plexoh-F2 — Seguimiento maestro único
 
-## Auditoría CI #480 — carrera en la carga inicial del diagnóstico (2026-12-26)
+## Corrección y validación — exportación de diagnóstico (2026-12-26)
 
-- Rama: Remejoras-Cambios; HEAD auditado: d99328007f668e88fe0b107596bac8739d68e1c4.
-- APK Debug arm64-v8a: correcto. Job de pruebas JVM: correcto. Job Robolectric: correcto. Android Lint: correcto. Release: omitido, como corresponde.
-- El fallo real de CI #480 aparece en el job combinado de análisis estático: al ejecutar otra vez :app:testTvDebugUnitTest, falla de forma intermitente DiagnosticLoggerTest.immediateExportSnapshotIncludesPersistedHistoryAndRuntimeLogsExactlyOnce. El job JVM separado pasa; no debe atribuirse a un fallo constante ni a ktlint.
-- Causa probable por inspección: el escritor asíncrono de log() podía obtener fileMutex antes de la carga inicial y sobrescribir el archivo persistido con el buffer de la sesión actual; la carga inicial podía leer entonces un archivo sin el historial previo. Esto explica el carácter intermitente.
-- Corrección aplicada: el escritor asíncrono espera initialLoadComplete antes de adquirir fileMutex y persistir el buffer. La carga inicial continúa completándose en finally, incluso si falla la lectura.
-- Validación obligatoria: CI Debug completa en este commit. No cerrar la tarea hasta que APK arm64, JVM, Robolectric, Lint y análisis estático pasen. Release debe seguir omitido. No se ha validado en dispositivo físico.
-- Pendiente posterior: reproducir y capturar el crash al transmitir desde Sniffer a Chromecast con diagnóstico Debug activado; no afirmar que está resuelto solo por añadir captura de excepciones.
+- Rama: `Remejoras-Cambios`.
+- Commit validado: `0831532339cadc19efea913b85b4ebaab98fb0fd` (`fix: serialize diagnostic writes after initial history load`).
+- CI #481, run `51989969045`: **success**. APK Debug Test arm64-v8a, pruebas JVM, Robolectric y Lint/detekt/ktlint/Kover pasaron. Release quedó omitido, como corresponde.
+- CI #480 falló de forma intermitente en `DiagnosticLoggerTest.immediateExportSnapshotIncludesPersistedHistoryAndRuntimeLogsExactlyOnce` durante la tarea Robolectric TV del job estático; el job separado de tests JVM pasó. Se identificó una carrera probable: un escritor asíncrono podía guardar el buffer de la sesión antes de que la carga inicial fusionara el historial persistido.
+- Corrección aplicada: las escrituras asíncronas esperan `initialLoadComplete` antes de tomar `fileMutex` y persistir el búfer. La carga inicial siempre completa la señal en `finally`.
+- **Estado:** corrección validada por CI Debug; falta validación física. No ejecutar Release ni build local.
+- **Pendiente:** reproducir y capturar el crash al transmitir desde Sniffer a Chromecast con diagnóstico Debug activado. Añadir capturas de excepción no demuestra por sí solo que el crash esté resuelto.
 
+## Auditoría estática inicial — Sniffer → Chromecast (2026-12-26)
+
+- Archivos inspeccionados: `GoogleDlnaScreencastProvider.kt`, `SnifferScreen.kt`, `PlexohActivityCoordinator.kt` y `CastAndProxyTest.kt` en `Remejoras-Cambios`.
+- La acción de Sniffer valida la solicitud y la deposita en `PlexohActivityCoordinator`; el proveedor realiza la preparación del stream y conexión/carga en Chromecast. Hay registros de diagnóstico en los caminos de `castMedia`, `castToChromecastDevice` y `loadPendingCast`, incluidos fallos asíncronos del callback de carga.
+- Riesgo de observabilidad: un fallo puede producirse antes de llegar al proveedor o en la transición de UI/coordinador; los registros existentes en el proveedor no prueban que se capture el ciclo completo. La auditoría estática no reproduce ni identifica la excepción real del dispositivo.
+- No cambiar el flujo de Cast sin el stacktrace real: activar diagnósticos Debug, reproducir desde Sniffer y exportar inmediatamente el historial junto con las incidencias pendientes. Registrar dispositivo/receptor, tipo de stream y momento de la caída sin publicar URLs firmadas, cookies ni cabeceras sensibles.
+- Estado: auditoría parcial; prueba física pendiente. No declarar el crash corregido hasta identificar la causa y verificar reproducción.
 
 ## Estado operativo vigente
 
@@ -860,5 +867,6 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 
 - Se añadió una señal de finalización de la carga inicial del historial. La exportación espera esa señal antes de capturar el búfer en memoria, por lo que no debe exportar vacío/incompleto si se solicita inmediatamente tras iniciar el logger.
 - Se conserva una única fuente para el contenido exportado (búfer fusionado), sin concatenar archivo y memoria por separado; así se evita duplicar eventos que ya hayan sido persistidos y estén también en memoria.
-- Se agregaron pruebas Robolectric para historial previo + eventos de la sesión actual y para exportación inmediata sin duplicados.
-- **Validación pendiente:** ejecutar la CI Debug Test sobre el commit de esta corrección. No se ejecutó build local ni prueba física.
+- Se agregaron pruebas Robolectric para historial previo + eventos de la sesión actual sin duplicados.
+- Se detectó y corrigió una carrera adicional: el escritor asíncrono espera a que la carga inicial finalice antes de persistir el buffer actual.
+- **Validación:** CI #481 (`51989969045`) pasó APK Debug arm64-v8a, JVM, Robolectric y análisis estático. Release omitido. Prueba física pendiente.
