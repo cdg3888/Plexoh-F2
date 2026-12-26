@@ -1049,3 +1049,14 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - Corrección acotada: serializar una sola vez a UTF-8, validar que el tamaño exportado esté entre 1 byte y el límite de 10 MiB y solo entonces abrir/escribir el destino. Se añadieron pruebas para el límite exacto, el tamaño cero y el exceso de un byte.
 - No se modificó la estructura del respaldo ni el campo `headersJson`; se conserva compatibilidad con elementos autenticados. La protección/exclusión de credenciales y la importación parcialmente aplicada siguen pendientes.
 - Estado de esta corrección: enviada a CI; no declarar validada hasta que pase.
+
+
+## Auditoría dirigida — errores de análisis de CaptureQueue (2026-12-26)
+
+- Rama: `Remejoras-Cambios`.
+- Hallazgo confirmado por inspección: el extractor devuelve `Result<MediaMetadata>`; si el propio `Result` contiene una `CancellationException`, el antiguo bloque `onFailure` la persistía como error de análisis en lugar de propagar la cancelación. Además, el texto de error podía incluir URL/cabeceras y se guardaba directamente en la base de datos.
+- Corrección acotada: nueva política `CaptureAnalysisFailurePolicy` propaga `CancellationException`, redacta el texto con `DiagnosticRedactor` antes de persistirlo y mantiene el mensaje de agotamiento de intentos.
+- Pruebas nuevas: redacción de token en URL, redacción de Cookie y propagación de cancelación.
+- Estado: cambio enviado a CI; no declarar validado hasta que pasen JVM/Robolectric, análisis estático y APK Debug arm64-v8a.
+- No se afirma que estén cubiertos todos los fallos del DAO/extractor; la prueba de integración del ciclo completo de CaptureQueue continúa pendiente.
+- Siguiente: después de esta CI, abordar una única auditoría funcional por commit. Media3 sigue pendiente de pruebas controladas de redirección (mismo origen, cambio de host y HTTPS→HTTP); no cambiar a ciegas las cabeceras ni la compatibilidad de streams autenticados. La importación de respaldos continúa sin atomicidad global entre preferencias, Shield y Room. Las pruebas físicas de navegador, Cast y Karaoke siguen separadas de CI.

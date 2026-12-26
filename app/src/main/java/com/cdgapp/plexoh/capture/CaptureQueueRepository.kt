@@ -1,6 +1,7 @@
 package com.cdgapp.plexoh.capture
 
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
+import com.cdgapp.plexoh.data.diagnostics.DiagnosticRedactor
 import com.cdgapp.plexoh.data.local.CapturedLinkDao
 import com.cdgapp.plexoh.data.local.CapturedLinkEntity
 import com.cdgapp.plexoh.data.local.DownloadDao
@@ -335,16 +336,18 @@ class CaptureQueueRepository @Inject constructor(
                         )
                         _socialDetectionEvents.emit(metadata)
                     }.onFailure { err ->
+                        // A Result can carry CancellationException without throwing it. Propagate
+                        // it rather than recording cancellation as an extraction failure.
                         val exhausted = synchronized(analysisAttempts) {
                             (analysisAttempts[id] ?: attempt) >= MAX_ANALYSIS_ATTEMPTS
                         }
                         capturedLinkDao.updateAnalysisFailure(
                             id = id,
-                            error = if (exhausted) {
-                                "Análisis agotado después de $MAX_ANALYSIS_ATTEMPTS intentos: ${err.message ?: "No se pudieron obtener metadatos"}"
-                            } else {
-                                err.message ?: "No se pudieron obtener metadatos"
-                            }
+                            error = CaptureAnalysisFailurePolicy.message(
+                                error = err,
+                                exhausted = exhausted,
+                                maxAttempts = MAX_ANALYSIS_ATTEMPTS
+                            )
                         )
                     }
                 } catch (cancelled: CancellationException) {
