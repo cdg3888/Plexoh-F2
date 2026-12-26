@@ -1,5 +1,15 @@
 # Plexoh-F2 — Seguimiento maestro único
 
+## Auditoría adicional dirigida — descargas, caché de reproducción y cola Karaoke (2026-12-26)
+
+- Rama inspeccionada: `Remejoras-Cambios`. Solo auditoría estática; no se modificó código funcional ni se ejecutaron builds locales.
+- `MediaDownloadWorker.kt`: el camino general de excepción redacta el mensaje antes de guardarlo en estado/Logcat y registra el throwable por `DiagnosticLogger`, cuyo stacktrace se sanea. Sin embargo, el camino específico de `TimeoutCancellationException` también hace `Log.e(TAG, ..., timeout)`, enviando el throwable directamente a Logcat sin pasar su texto/stacktrace por `DiagnosticRedactor`. Aunque el timeout normal no necesariamente contiene secretos, esto crea una ruta de logging no uniforme; revisar y cubrir con prueba que el mensaje y la cadena de causas no puedan exponer URL/cabeceras. No se cambió todavía.
+- `PlexohMediaCache.kt`: las fábricas estática y dinámica permiten redirecciones entre protocolos y aplican las cabeceras filtradas como propiedades predeterminadas. El filtro elimina cabeceras de transporte, pero no excluye `Cookie` ni `Authorization`; en la fábrica dinámica las cabeceras se vuelven a resolver para cada URI abierta, mientras que la fábrica estática reutiliza el mismo mapa. Falta verificar con la versión concreta de Media3 y una prueba de redirección cross-origin si las credenciales se eliminan al cambiar host/protocolo. Hallazgo pendiente de rastreo/prueba; no concluir filtración demostrada ni cambiar la política sin cubrir reproducción protegida.
+- `KaraokeWorkScheduler.kt`: la prueba existente `sameFileAndOperationDoesNotCreateDuplicateWorkWhenActive` valida llamadas secuenciales. La consulta de trabajo activo y `enqueueUniqueWork(..., KEEP, request)` son dos operaciones separadas; dos llamadas concurrentes pueden superar ambas la consulta y una puede quedar descartada por `KEEP`, mientras el resultado devuelve el ID del request recién construido. La prueba actual no cubre concurrencia simultánea ni verifica que el ID devuelto corresponda al trabajo persistido en ese caso. Añadir prueba concurrente y ajustar el resultado a la operación realmente persistida antes de cerrar esta brecha.
+- Inventario de pruebas: existen `DiagnosticLoggerTest.kt` y `KaraokeStudioWorkerAndSchedulerTest.kt`; el árbol no contiene un test específico identificado como `MediaDownloadWorkerTest` ni `PlexohMediaCacheTest`. Esto no implica ausencia de cobertura indirecta.
+- Estado: hallazgos estáticos que requieren pruebas dirigidas; no se declara fuga de credenciales ni duplicación/referencia incorrecta reproducida. Mantener intactos Sniffer, descargas autenticadas, Cast/DLNA y Karaoke IA; no usar FFmpeg como fallback de separación instrumental.
+
+
 ## Corrección y validación — exportación de diagnóstico (2026-12-26)
 
 - Rama: `Remejoras-Cambios`.
