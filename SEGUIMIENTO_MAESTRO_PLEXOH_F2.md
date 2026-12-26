@@ -809,3 +809,38 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 3. Crear pruebas de red controlada para redirecciones Media3 antes de tocar sus cabeceras.
 4. Aplicar correcciones mínimas solo después de que las pruebas demuestren el fallo; ejecutar y revisar CI entre cambios.
 - En esta pasada no se modificó código funcional ni se ejecutaron pruebas locales o en dispositivo físico.
+
+
+## Auditoría de seguimiento — 2026-12-26 (quinta pasada)
+
+### CI y alcance
+- Antes de esta actualización se consultaron las cinco ejecuciones más recientes: CI #476 (`51939978660`) y #475 (`51938715385`) figuran `completed/success`; no se encontraron ejecuciones `queued`, `waiting`, `pending` ni `in_progress` en ese conjunto.
+- Rama examinada: `Remejoras-Cambios`. Esta pasada fue de lectura estática; no se ejecutaron builds, pruebas locales ni pruebas físicas, y no se modificó código funcional.
+
+### P1 — CaptureQueue: DAO confirma transición explícita a FAILED
+- `CapturedLinkDao` está declarado en `app/src/main/java/com/cdgapp/plexoh/data/local/Daos.kt`, no en un archivo independiente llamado `CapturedLinkDao.kt`.
+- `markAnalyzing(id)` cambia `analysisStatus` a `ANALYZING` y limpia `analysisError`; `updateAnalysisFailure(id, error)` cambia el estado a `FAILED`. Existe una transición persistente para fallos ordinarios.
+- En `CaptureQueueRepository.launchLinkAnalysis`, extracción y actualizaciones se ejecutan dentro de la corrutina, pero no hay manejo local que convierta una excepción inesperada del extractor/DAO en una transición de fallo. El `CoroutineExceptionHandler` de ámbito solo registra la excepción.
+- El árbol Git completo no contiene pruebas dedicadas a `CaptureQueueRepository`. Esto confirma que no hay un archivo de test específico en el árbol consultado, no que no exista cobertura indirecta.
+- Pruebas pendientes: extractor que lanza excepción, extractor que devuelve `Result.failure`, excepción durante la persistencia y cancelación. Verificar estado persistido y que `CancellationException` se propague sin convertirse en fallo normal. Hallazgo abierto; no se afirma reproducción en ejecución.
+
+### P1 — Karaoke scheduler: falta prueba de llamadas simultáneas
+- `KaraokeWorkScheduler.enqueueOrObserveExisting` consulta trabajos activos por nombre único y luego ejecuta `enqueueUniqueWork(..., ExistingWorkPolicy.KEEP, request)`: son operaciones separadas.
+- Tras esperar la operación de WorkManager, devuelve `request.id` con `ENQUEUED_NEW` sin volver a consultar qué trabajo quedó asociado al nombre único. Bajo concurrencia, el resultado podría no representar el trabajo conservado por `KEEP`.
+- `KaraokeStudioWorkerAndSchedulerTest.kt` cubre duplicados secuenciales y tareas distintas; no se encontró prueba de dos invocaciones simultáneas para el mismo nombre.
+- Acción pendiente: prueba concurrente determinista y corrección solo si se confirma el contrato esperado de WorkManager. No se afirma que la carrera ya se haya reproducido.
+
+### P1 — Backup: falta evidencia de atomicidad de importación
+- `PlexohBackupManager.importBackupJson` valida el JSON antes de modificar datos, pero después importa preferencias, Shield, allowlist y tablas en pasos separados.
+- `PlexohBackupImportValidatorTest.kt` cubre límites de tamaño, versión y estructura/tipos; no prueba reversión de secciones anteriores cuando falla un paso posterior.
+- No se localizó un test dedicado a `PlexohBackupManager` en el árbol completo. La presencia de operaciones DAO individuales no demuestra una transacción global entre preferencias, proveedor Shield y tablas Room.
+- `watchLater[].headersJson` se exporta y se vuelve a importar sin tratamiento selectivo de credenciales. No quitarlo a ciegas porque podría ser necesario para streams autenticados. Definir el contrato de seguridad/compatibilidad y probar cabeceras sensibles/no sensibles y fallo intermedio antes de cambiar el formato.
+
+### Inventario y siguientes pasos
+- El árbol contiene pruebas para migraciones Room, estrategia de reproducción, validación de backups y worker/scheduler de Karaoke. No se localizaron archivos dedicados a `CaptureQueueRepository`, `PlexohBackupManager` ni `PlexohMediaCache`.
+- Media3 redirects sigue abierto: requiere pruebas de red controlada para same-origin, cross-host, HTTPS→HTTP y cabeceras sensibles. No quitar cabeceras globalmente antes de esas pruebas.
+1. Añadir pruebas dirigidas para excepciones/cancelación de CaptureQueue y corregir recuperación sin tragarse cancelaciones.
+2. Añadir prueba concurrente del scheduler y validar el ID real conservado por WorkManager.
+3. Diseñar pruebas de backup para secretos y fallo intermedio, definiendo antes el contrato.
+4. Añadir pruebas controladas de red para Media3 redirects y después aplicar corrección mínima.
+5. Ejecutar CI después de cada cambio funcional y registrar evidencia. No declarar validación física hasta probar en dispositivo real.
