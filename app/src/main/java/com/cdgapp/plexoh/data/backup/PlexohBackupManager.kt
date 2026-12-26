@@ -10,6 +10,20 @@ import com.cdgapp.plexoh.data.local.ShieldAllowlistDao
 import com.cdgapp.plexoh.data.local.WatchLaterDao
 import com.cdgapp.plexoh.data.local.WatchLaterEntity
 import com.cdgapp.plexoh.data.preferences.PlexohPreferences
+import com.cdgapp.plexoh.data.preferences.DefaultSearchEngine
+import com.cdgapp.plexoh.domain.model.AudioQualityFormat
+import com.cdgapp.plexoh.domain.model.AudioTrimEnginePreference
+import com.cdgapp.plexoh.domain.model.BiometricLockMode
+import com.cdgapp.plexoh.domain.model.BulkQualityOption
+import com.cdgapp.plexoh.domain.model.CastProtocolPreference
+import com.cdgapp.plexoh.domain.model.LibrarySortOrder
+import com.cdgapp.plexoh.domain.model.ShieldDohMode
+import com.cdgapp.plexoh.domain.model.ThemeAccentOption
+import com.cdgapp.plexoh.domain.model.UpdateCheckInterval
+import com.cdgapp.plexoh.domain.model.UserAgentMode
+import com.cdgapp.plexoh.domain.model.VideoPlayerEngine
+import com.cdgapp.plexoh.domain.model.VideoTrimEnginePreference
+import com.cdgapp.plexoh.domain.model.YouTubeEnginePreference
 import com.cdgapp.plexoh.data.url.SocialUrlNormalizer
 import com.cdgapp.plexoh.domain.contracts.ShieldFilterProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -347,6 +361,19 @@ internal object PlexohBackupImportValidator {
                 throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser texto.")
             }
         }
+        validateEnumField<DefaultSearchEngine>(settings, "searchEngine")
+        validateEnumField<UserAgentMode>(settings, "userAgentMode")
+        validateEnumField<BulkQualityOption>(settings, "defaultBulkQuality")
+        validateEnumField<AudioQualityFormat>(settings, "defaultMusicAudioFormat")
+        validateEnumField<YouTubeEnginePreference>(settings, "youtubeEngine")
+        validateEnumField<VideoPlayerEngine>(settings, "videoPlayerEngine")
+        validateEnumField<UpdateCheckInterval>(settings, "updateCheckInterval")
+        validateEnumField<ThemeAccentOption>(settings, "themeAccent")
+        validateEnumField<BiometricLockMode>(settings, "biometricLockMode")
+        validateEnumField<LibrarySortOrder>(settings, "librarySortOrder")
+        validateEnumField<CastProtocolPreference>(settings, "castProtocolPreference")
+        validateEnumField<AudioTrimEnginePreference>(settings, "audioTrimEngine")
+        validateEnumField<VideoTrimEnginePreference>(settings, "videoTrimEngine")
         booleanFields.forEach { field ->
             if (settings.has(field) && settings.opt(field) !is Boolean) {
                 throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser booleano.")
@@ -360,6 +387,18 @@ internal object PlexohBackupImportValidator {
             ) {
                 throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser un entero.")
             }
+        }
+    }
+
+    private inline fun <reified T : Enum<T>> validateEnumField(
+        settings: JSONObject,
+        field: String
+    ) {
+        if (!settings.has(field)) return
+        val raw = settings.opt(field) as? String
+            ?: throw IllegalArgumentException("El ajuste '$field' del respaldo debe ser texto.")
+        if (runCatching { enumValueOf<T>(raw) }.isFailure) {
+            throw IllegalArgumentException("El valor '$raw' del ajuste '$field' no es compatible.")
         }
     }
 
@@ -385,6 +424,9 @@ internal object PlexohBackupImportValidator {
             val dohMode = config.opt("dohMode")
             if (dohMode != null && dohMode !== JSONObject.NULL && dohMode !is String) {
                 throw IllegalArgumentException("El campo 'dohMode' de 'shield.globalConfig' no es válido.")
+            }
+            if (dohMode is String && runCatching { enumValueOf<ShieldDohMode>(dohMode) }.isFailure) {
+                throw IllegalArgumentException("El valor '$dohMode' de 'shield.globalConfig.dohMode' no es compatible.")
             }
         }
 

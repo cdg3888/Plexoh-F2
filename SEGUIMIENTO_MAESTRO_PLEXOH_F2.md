@@ -623,3 +623,12 @@ La suite existente `PlexohBackupImportValidatorTest` cubre versión legacy/actua
 - Corrección mínima preparada en DiagnosticLogger.kt: generación de incidencias, comprobación de generación y estado vacío antes de borrar cada archivo, y comprobación de generación antes de mezclar el estado leído al inicializar. Se mantiene el flush síncrono para errores críticos.
 - Se agregaron pruebas Robolectric para que clear() no elimine logs ni incidencias nuevos. Validación pendiente de CI; no se considera cerrado hasta que la ejecución termine en verde.
 - Sigue pendiente revisar el coste de reescribir el snapshot completo por cada log y auditar valores enum del respaldo. No hacer otro commit mientras haya CI activa. Mantenerse en Remejoras-Cambios; sin build local ni Release.
+
+
+## Seguimiento de CI #465 y validación de enums en backups — 26 dic 2026
+
+- CI #465 ([run 51873812290](https://github.com/cdg3888/Plexoh-F2/actions/runs/51873812290)) terminó en **success**: pruebas JVM, Robolectric, Lint/análisis y APK Debug arm64-v8a correctos; Release omitida. HEAD de rama comprobado antes del siguiente cambio: `a44015f0c41442e80b7c420b706285db8167e276`.
+- Las pruebas nuevas de `DiagnosticLogger` pasaron en CI. La corrección de carreras entre `clear()`, logs e incidencias queda validada por esas pruebas automatizadas; la revisión de coste por snapshot completo aún queda pendiente.
+- **Cambio siguiente preparado:** el validador de backup verifica ahora que los campos enum conocidos de preferencias correspondan a valores reales de sus enums, además de validar tipos. También valida `shield.globalConfig.dohMode` contra `ShieldDohMode`. Se agregaron pruebas para enums desconocidos y se ampliaron los casos válidos.
+- Esto evita que una copia con un enum desconocido cambie algunos ajustes y omita silenciosamente otros. No aporta atomicidad global: preferencias, Shield e importación de DAOs siguen ejecutándose por etapas; no se declara rollback ni transacción global.
+- Validación de este cambio queda pendiente de CI. No se hizo build local ni Release. Mantener rama `Remejoras-Cambios`; no crear ramas y no hacer otro commit mientras CI esté activa.

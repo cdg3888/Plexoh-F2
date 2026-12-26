@@ -123,10 +123,36 @@ class PlexohBackupImportValidatorTest {
     }
 
     @Test
+    fun rejectsUnknownSettingsEnumValuesBeforeImport() {
+        val invalidEnumSettings = listOf(
+            """{"searchEngine":"NOT_A_SEARCH_ENGINE"}""",
+            """{"youtubeEngine":"UNKNOWN_ENGINE"}""",
+            """{"videoPlayerEngine":"UNKNOWN_PLAYER"}""",
+            """{"audioTrimEngine":"UNKNOWN_TRIM_ENGINE"}"""
+        )
+        invalidEnumSettings.forEach { settings ->
+            assertThrows(IllegalArgumentException::class.java) {
+                PlexohBackupImportValidator.validate(
+                    JSONObject("""{"version":2,"settings":$settings}""")
+                )
+            }
+        }
+    }
+
+    @Test
+    fun rejectsUnknownShieldDohModeBeforeImport() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PlexohBackupImportValidator.validate(
+                JSONObject("""{"version":2,"shield":{"globalConfig":{"dohMode":"UNKNOWN_MODE"}}}""")
+            )
+        }
+    }
+
+    @Test
     fun acceptsValidSettingsFieldTypes() {
         PlexohBackupImportValidator.validate(
             JSONObject(
-                """{"version":2,"settings":{"browserHomeUrl":"https://example.com","browserUseInternalPlayer":true,"maxConcurrentDownloads":2,"simpleCacheMaxMb":256,"searchEngine":"DUCKDUCKGO","trimAutoFallbackEnabled":false}}"""
+                """{"version":2,"settings":{"browserHomeUrl":"https://example.com","browserUseInternalPlayer":true,"maxConcurrentDownloads":2,"simpleCacheMaxMb":256,"searchEngine":"DUCKDUCKGO","youtubeEngine":"NEWPIPE","audioTrimEngine":"AUTO","videoTrimEngine":"AUTO","trimAutoFallbackEnabled":false}}"""
             )
         )
     }
