@@ -1580,6 +1580,161 @@ fun PlexohWebView(
                                 }
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    wv: WebView?,
+                                    request: WebResourceRequest?
+                                ): WebResourceResponse? {
+                                    val req = request ?: return null
+                                    val requestUrl = req.url.toString()
+                                    val scheme = req.url.scheme?.lowercase()
+                                    if (scheme != "http" && scheme != "https") return null
+
+                                    // Apply native Shield network rules to popup subresources too.
+                                    // Keep main-frame navigation under shouldOverrideUrlLoading.
+                                    if (req.isForMainFrame) return null
+                                    val referer = req.requestHeaders.entries
+                                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                                        ?.value
+                                    val documentUrl = resolveRequestPageUrl(
+                                        refererUrl = referer,
+                                        webViewUrl = wv?.url,
+                                        fallbackPageUrl = null
+                                    )
+                                    val pageHost = DomainUtils.extractHost(documentUrl)
+                                    val requestHost = DomainUtils.extractHost(requestUrl)
+                                    val isThirdParty = pageHost != null && requestHost != null &&
+                                        DomainUtils.registrableDomain(pageHost) !=
+                                        DomainUtils.registrableDomain(requestHost)
+                                    val allowlisted = shieldFilterProvider.isHostAllowlisted(pageHost)
+                                    if (allowlisted) return null
+
+                                    val headers = req.requestHeaders
+                                    fun header(name: String) = headers.entries
+                                        .firstOrNull { it.key.equals(name, ignoreCase = true) }
+                                        ?.value.orEmpty().lowercase()
+                                    val path = req.url.encodedPath?.lowercase().orEmpty()
+                                    val accept = header("Accept")
+                                    val destination = header("Sec-Fetch-Dest")
+                                    val mode = header("Sec-Fetch-Mode")
+                                    val xhrHeader = header("X-Requested-With")
+                                    val expectsJson = accept.contains("application/json") ||
+                                        accept.contains("+json") || path.endsWith(".json")
+                                    val iframe = destination in setOf("iframe", "frame", "fencedframe")
+                                    val xhr = destination == "empty" || mode == "cors" ||
+                                        mode == "same-origin" || xhrHeader == "xmlhttprequest"
+                                    val resourceType = when {
+                                        iframe -> ShieldResourceType.SUBDOCUMENT
+                                        destination == "script" || path.endsWith(".js") || path.endsWith(".mjs") ->
+                                            ShieldResourceType.SCRIPT
+                                        destination == "style" || path.endsWith(".css") ->
+                                            ShieldResourceType.STYLESHEET
+                                        destination == "font" || listOf(".woff", ".woff2", ".ttf", ".otf", ".eot").any(path::endsWith) ->
+                                            ShieldResourceType.FONT
+                                        destination == "image" || listOf(".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif").any(path::endsWith) ->
+                                            ShieldResourceType.IMAGE
+                                        destination == "audio" || destination == "video" || isMediaAssetForShieldProtection(path) ->
+                                            ShieldResourceType.MEDIA
+                                        xhr -> ShieldResourceType.XMLHTTPREQUEST
+                                        else -> ShieldResourceType.OTHER
+                                    }
+                                    val streamingMedia = resourceType == ShieldResourceType.MEDIA ||
+                                        isMediaAssetForShieldProtection(path)
+                                    val sameSiteApiOrJson = !isThirdParty &&
+                                        (expectsJson || xhr || path.contains("/api/"))
+                                    val shield = shieldFilterProvider.getEffectiveConfigForSite(pageHost)
+                                    val externalFetch = isThirdParty && (xhr || expectsJson)
+                                    val bypassExternalFetch = externalFetch && !shield.blockStrictNetwork
+
+                                    if (!sameSiteApiOrJson && !bypassExternalFetch) {
+                                        if (shield.blockVideoPlayAds) {
+                                            val evaluation = shieldFilterProvider.evaluateVideoAdRequest(
+                                                url = requestUrl,
+                                                pageHost = pageHost,
+                                                isThirdParty = isThirdParty
+                                            )
+                                            if (evaluation.shouldBlock) {
+                                                shieldFilterProvider.recordBlockedEvent(BlockReason.VIDEO_AD, requestUrl)
+                                                val lowerUrl = requestUrl.lowercase()
+                                                return buildBlockedResponse(
+                                                    resourceType = resourceType,
+                                                    expectsJson = expectsJson,
+                                                    isIframeSubdocument = iframe,
+                                                    isVastOrXml = lowerUrl.contains("vast") ||
+                                                        lowerUrl.contains("vmap") || lowerUrl.endsWith(".xml")
+                                                )
+                                            }
+                                        }
+                                        if (!streamingMedia && shield.blockAds) {
+                                            val evaluation = shieldFilterProvider.evaluateRequest(
+                                                url = requestUrl,
+                                                pageHost = pageHost,
+                                                isThirdParty = isThirdParty,
+                                                resourceType = resourceType
+                                            )
+                                            val adIframe = !evaluation.shouldBlock && iframe && isThirdParty &&
+                                                isLikelyAdIframeUrl(requestUrl, path)
+                                            if (evaluation.shouldBlock || adIframe) {
+                                                shieldFilterProvider.recordBlockedEvent(
+                                                    if (externalFetch) BlockReason.STRICT_NETWORK
+                                                    else evaluation.reason.takeIf { it != BlockReason.ALLOWED }
+                                                        ?: BlockReason.AD_HOST,
+                                                    requestUrl
+                                                )
+                                                return buildBlockedResponse(
+                                                    resourceType = resourceType,
+                                                    expectsJson = expectsJson,
+                                                    isIframeSubdocument = iframe,
+                                                    isVastOrXml = false
+                                                )
+                                            }
+                                        }
+                                        if (!streamingMedia && shield.blockTrackers) {
+                                            val evaluation = shieldFilterProvider.evaluateTrackerRequest(
+                                                url = requestUrl,
+                                                pageHost = pageHost,
+                                                isThirdParty = isThirdParty
+                                            )
+                                            if (evaluation.shouldBlock) {
+                                                shieldFilterProvider.recordBlockedEvent(
+                                                    if (externalFetch) BlockReason.STRICT_NETWORK else BlockReason.TRACKER,
+                                                    requestUrl
+                                                )
+                                                return buildBlockedResponse(
+                                                    resourceType = resourceType,
+                                                    expectsJson = expectsJson,
+                                                    isIframeSubdocument = iframe,
+                                                    isVastOrXml = false
+                                                )
+                                            }
+                                        }
+                                        if (!streamingMedia && externalFetch && shield.blockStrictNetwork &&
+                                            !isSocialInternalCdn(requestUrl, documentUrl) &&
+                                            isStrictExternalFetchOrXhr(requestUrl, path)
+                                        ) {
+                                            shieldFilterProvider.recordBlockedEvent(BlockReason.STRICT_NETWORK, requestUrl)
+                                            return buildBlockedResponse(
+                                                resourceType = resourceType,
+                                                expectsJson = expectsJson,
+                                                isIframeSubdocument = iframe,
+                                                isVastOrXml = false
+                                            )
+                                        }
+                                        if (!streamingMedia && shield.dohMode == ShieldDohMode.ADGUARD_DOH &&
+                                            isThirdParty &&
+                                            shieldFilterProvider.isHostBlockedByDoh(requestHost, pageHost, isThirdParty)
+                                        ) {
+                                            shieldFilterProvider.recordBlockedEvent(BlockReason.AD_HOST, requestUrl)
+                                            return buildBlockedResponse(
+                                                resourceType = resourceType,
+                                                expectsJson = expectsJson,
+                                                isIframeSubdocument = iframe,
+                                                isVastOrXml = false
+                                            )
+                                        }
+                                    }
+                                    return null
+                                }
+
                                 override fun onPageFinished(wv: WebView?, url: String?) {
                                     super.onPageFinished(wv, url)
                                     // Keep popup documents under the same DOM-level shield.

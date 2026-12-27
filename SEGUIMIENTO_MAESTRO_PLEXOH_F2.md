@@ -1564,3 +1564,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Corrección preparada para integrar:** usar la URL HTTP(S) actual de la propia WebView temporal como contexto de redirección y derivar de ella el host. No se toma el host de la pestaña principal como sustituto si la URL del popup no es válida. Se mantienen las excepciones existentes para descargas directas `blob:`/`data:` y el control de redirecciones persistentes.
 - **Estado de validación:** CI #544 valida el helper de contexto de solicitudes, no esta corrección nueva de redirecciones. La corrección del popup necesita su propia CI Debug Test antes de marcarse como validada; sigue pendiente la prueba física en Android 10.
 - **Próximas auditorías:** revisar el filtrado de solicitudes de red de los popups, contenido mixto HTTPS/HTTP y limpieza/ciclo de vida de WebView temporal. Mantener cambios funcionales agrupados con este maestro; no lanzar commits mientras haya CI activa. Sin build local ni Release.
+
+
+## Auditoría de solicitudes de red en ventanas emergentes — 27 dic 2026
+
+- **Base:** rama `Remejoras-Cambios`, HEAD `fec4c4ce093c7440e5a68a88a46ecaf5c2cd9e43`; CI #545 terminó SUCCESS y no había ejecuciones activas al preparar este lote.
+- **Hallazgo confirmado:** el cliente de la WebView temporal aplicaba el escudo DOM al terminar de cargar, pero no implementaba `shouldInterceptRequest()`; por ello, las subsolicitudes del popup no pasaban por las evaluaciones nativas de anuncios, trackers, anuncios de vídeo, red estricta y DoH que sí usa la pestaña principal.
+- **Cambio funcional preparado:** añadir al cliente del popup un filtro nativo para subrecursos HTTP/HTTPS, usando la URL de documento de esa WebView y sin recurrir al estado mutable de la pestaña principal. Mantiene navegación del documento principal en `shouldOverrideUrlLoading`, excluye el tráfico no HTTP(S), preserva APIs JSON/XHR del mismo sitio, medios/transmisiones y CDN social, y registra bloqueos mediante el proveedor existente. No añade una segunda WebViewClient ni cambia el dispatch de descargas.
+- **Contenido mixto:** se conserva por ahora `MIXED_CONTENT_COMPATIBILITY_MODE`. Cambiarlo globalmente a `NEVER_ALLOW` puede romper sitios con segmentos HLS/audio/vídeo HTTP; debe evaluarse como lote separado con pruebas de compatibilidad, no como endurecimiento ciego.
+- **Validación:** este cambio necesita CI Debug Test propia. Después, comprobar popup con anuncios/trackers y descarga de archivo/blob en Android 10. Sin build local ni Release.
