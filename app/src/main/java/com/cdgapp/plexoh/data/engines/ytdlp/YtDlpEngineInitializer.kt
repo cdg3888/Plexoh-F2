@@ -4,7 +4,6 @@ import android.content.Context
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
 import com.cdgapp.plexoh.data.network.NetworkConnectivityChecker
 import com.cdgapp.plexoh.data.preferences.PlexohPreferences
-import com.cdgapp.plexoh.domain.model.UpdateCheckInterval
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -129,7 +128,7 @@ class YtDlpEngineInitializer @Inject constructor(
         }
     }
 
-    private fun performResilientUpdate(channel: YoutubeDL.UpdateChannel): YoutubeDL.UpdateStatus {    private fun performResilientUpdate(channel: YoutubeDL.UpdateChannel): YoutubeDL.UpdateStatus {
+    private fun performResilientUpdate(channel: YoutubeDL.UpdateChannel): YoutubeDL.UpdateStatus {
         val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim()
         val latestTag = fetchLatestReleaseTagWithoutRateLimit(channel)
         if (!latestTag.isNullOrBlank() &&

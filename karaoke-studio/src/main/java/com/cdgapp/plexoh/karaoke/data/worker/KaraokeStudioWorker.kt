@@ -342,7 +342,7 @@ class KaraokeStudioWorker(
                 showProgressNotification(
                     notifId = notifId,
                     title = if (outputType == "karaoke_video") "Video Karaoke listo" else "Instrumental listo",
-                    text = "Listo (${lastErrorOutput.take(60)}): $title",
+                    text = "Listo (${sanitizeKaraokeDiagnosticText(lastErrorOutput).take(60)}): $title",
                     indeterminate = false,
                     ongoing = false
                 )
