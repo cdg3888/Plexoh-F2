@@ -1529,6 +1529,7 @@ fun PlexohWebView(
                                 pendingTempCleanups.remove(cleanup)
                                 runCatching {
                                     tempWebView.stopLoading()
+                                    removePlexohMessageListener(tempWebView)
                                     tempWebView.destroy()
                                 }
                             }
@@ -1540,15 +1541,95 @@ fun PlexohWebView(
                             view.settings.userAgentString?.let { settings.userAgentString = it }
                             setDownloadListener { rawUrl, userAgent, contentDisposition, mimeType, _ ->
                                 dispatchWebViewDownload(
-                                    hostWebView = view,
+                                    hostWebView = this,
                                     rawUrl = rawUrl,
                                     userAgent = userAgent,
                                     contentDisposition = contentDisposition,
                                     mimeType = mimeType
                                 )
-                                cleanup()
+                                // A blob URL belongs to this popup's document. Keep its
+                                // WebView alive while the JS bridge transfers the payload;
+                                // the bounded timeout below remains the final cleanup guard.
+                                if (!rawUrl.orEmpty().startsWith("blob:", ignoreCase = true)) {
+                                    cleanup()
+                                }
+                            }
+                            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                                runCatching {
+                                    WebViewCompat.addWebMessageListener(
+                                        this,
+                                        "PlexohNativeBridge",
+                                        PLEXOH_WEB_MESSAGE_ORIGIN_RULES
+                                    ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                                        jsBridge.dispatchMessage(
+                                            message.data.orEmpty(),
+                                            sourceOrigin,
+                                            isMainFrame,
+                                            replyProxy
+                                        )
+                                    }
+                                }.onFailure {
+                                    DiagnosticLogger.record(
+                                        "WebViewBridge",
+                                        "No se pudo registrar el canal seguro en ventana emergente"
+                                    )
+                                }
                             }
                             webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(wv: WebView?, url: String?) {
+                                    super.onPageFinished(wv, url)
+                                    // Keep popup documents under the same DOM-level shield.
+                                    // The native bridge still performs exact origin validation.
+                                    wv?.evaluateJavascript(buildBridgeShimScript(), null)
+                                    val popupHost = DomainUtils.extractHost(url)
+                                    val popupAllowlisted = shieldFilterProvider.isHostAllowlisted(popupHost)
+                                    val popupShield = shieldFilterProvider.getEffectiveConfigForSite(popupHost)
+                                    val popupAds = !popupAllowlisted && popupShield.blockAds
+                                    val popupPopups = !popupAllowlisted && popupShield.blockPopups
+                                    val popupBackgroundTabs = !popupAllowlisted && popupShield.blockBackgroundTabs
+                                    val popupVideoAds = !popupAllowlisted && popupShield.blockVideoPlayAds
+                                    val popupStrictNetwork = !popupAllowlisted && popupShield.blockStrictNetwork
+                                    val popupTrackers = !popupAllowlisted && popupShield.blockTrackers
+                                    val popupFingerprinting = !popupAllowlisted && popupShield.blockFingerprinting
+                                    val popupAntiAdblock = !popupAllowlisted && popupShield.enableAntiAdblockDefuser
+                                    val popupSelectors = if (popupAds) {
+                                        shieldFilterProvider.getCosmeticSelectorsForSite(popupHost)
+                                    } else {
+                                        emptyList()
+                                    }
+                                    wv?.evaluateJavascript(
+                                        buildFlagSyncScript(
+                                            blockAds = popupAds,
+                                            blockPopups = popupPopups,
+                                            blockBgTabs = popupBackgroundTabs,
+                                            blockVideoAds = popupVideoAds,
+                                            blockStrictNetwork = popupStrictNetwork,
+                                            blockTrackers = popupTrackers,
+                                            blockFingerprinting = popupFingerprinting,
+                                            enableAntiAdblock = popupAntiAdblock
+                                        ),
+                                        null
+                                    )
+                                    wv?.evaluateJavascript(buildAntiAdBlockScriptlet(popupAntiAdblock), null)
+                                    wv?.evaluateJavascript(
+                                        buildAntiPopupScript(
+                                            blockPopups = popupPopups,
+                                            blockBgTabs = popupBackgroundTabs,
+                                            blockVideoAds = popupVideoAds,
+                                            blockStrictNetwork = popupStrictNetwork
+                                        ),
+                                        null
+                                    )
+                                    wv?.evaluateJavascript(
+                                        buildPrivacyShieldScript(
+                                            blockTrackers = popupTrackers,
+                                            blockFingerprinting = popupFingerprinting
+                                        ),
+                                        null
+                                    )
+                                    wv?.evaluateJavascript(buildVideoPlayAdBlockerScript(popupVideoAds), null)
+                                    wv?.evaluateJavascript(buildCosmeticAdBlockScript(popupAds, popupSelectors), null)
+                                }
                                 override fun shouldOverrideUrlLoading(
                                     wv: WebView?,
                                     request: WebResourceRequest?
@@ -1624,7 +1705,7 @@ fun PlexohWebView(
 
                                     if (isDirectDownload) {
                                         dispatchWebViewDownload(
-                                            hostWebView = view,
+                                            hostWebView = wv ?: tempWebView,
                                             rawUrl = urlToOpen,
                                             userAgent = wv?.settings?.userAgentString ?: pageState.currentUserAgent,
                                             contentDisposition = null,
@@ -1633,7 +1714,10 @@ fun PlexohWebView(
                                     } else {
                                         onOpenUrlInNewTab(urlToOpen)
                                     }
-                                    cleanup()
+                                    // Blob data must be read in the WebView that owns its
+                                    // origin. Keep that temporary document briefly for the
+                                    // bridge transfer; ordinary links still clean up at once.
+                                    if (targetScheme != "blob") cleanup()
                                     return true
                                 }
                             }

@@ -1527,3 +1527,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Corrección funcional:** la reescritura del archivo inicial ahora comprueba la generación de incidencias bajo `issueLock`; si hubo una eliminación o limpieza durante la carga, no escribe la instantánea obsoleta.
 - **Prueba reforzada:** `removingIssuePersistsLatestIssueState` espera primero a que la incidencia esté realmente persistida y después exige que el archivo exista con una lista vacía tras eliminarla. También se corrige el formato ktlint de `isolatedContext()`.
 - **Validación:** pendiente de CI Debug Test. No se ejecutó build local ni Release; tampoco se considera validado el comportamiento en dispositivo físico.
+
+
+## Corrección de aislamiento de ventanas emergentes y descargas blob — 27 dic 2026
+
+- **Base:** rama `Remejoras-Cambios`, HEAD `5715d71645103564312b2d070b68daa09c6d61c1`; CI Debug Test #541 finalizó con SUCCESS antes de este lote. No había ejecuciones activas al iniciar la edición.
+- **Hallazgos corregidos:** el listener de descargas de la ventana emergente enviaba las URLs blob a la WebView principal, aunque el blob pertenece al documento que lo creó; la ventana emergente no registraba el canal de mensajería ni aplicaba los scripts DOM de Shield.
+- **Cambios:** la ventana temporal usa su propia WebView como contexto de descarga; registra el listener de mensajería con las mismas reglas HTTP/HTTPS y conserva la validación exacta de origen del puente; al terminar la carga aplica las protecciones DOM de anuncios, popups/pestañas en segundo plano, trackers, fingerprinting, anuncios de vídeo y anti-adblock según la configuración del dominio; el canal del puente se elimina antes de destruir la WebView. Para una descarga blob no se destruye inmediatamente la ventana; se mantiene el límite de limpieza de 10 segundos.
+- **Límites:** los scripts DOM de esta ventana se aplican en `onPageFinished`, no antes del primer render; esto no sustituye el filtrado de red completo de la WebView principal. Si el origen del popup no pasa la validación exacta del puente, la transferencia privilegiada se rechaza de forma segura. No se declara resuelto el ciclo de vida de descargas blob hasta CI y prueba real con una página que las use.
+- **Validación:** pendiente de CI Debug Test tras el commit. No se hizo build local, Release ni prueba física.
