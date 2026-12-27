@@ -1167,12 +1167,16 @@ fun PlexohWebView(
                                 return null
                             }
 
-                            val refererOrOriginUrl = request.requestHeaders?.entries
-                                ?.firstOrNull { it.key.equals("Referer", ignoreCase = true) || it.key.equals("Origin", ignoreCase = true) }
+                            val requestRefererUrl = request.requestHeaders?.entries
+                                ?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                                 ?.value
-                            val pageHost = pageState.currentHost
-                                ?: DomainUtils.extractHost(pageState.currentUrl)
-                                ?: DomainUtils.extractHost(refererOrOriginUrl)
+                            val requestPageUrl = resolveRequestPageUrl(
+                                refererUrl = requestRefererUrl,
+                                webViewUrl = view?.url,
+                                fallbackPageUrl = pageState.currentUrl
+                            )
+                            val pageHost = DomainUtils.extractHost(requestPageUrl)
+                                ?: pageState.currentHost
                             val reqHost = DomainUtils.extractHost(reqUrl)
                             val isThirdParty = pageHost != null && reqHost != null &&
                                 DomainUtils.registrableDomain(pageHost) != DomainUtils.registrableDomain(reqHost)
@@ -1312,7 +1316,7 @@ fun PlexohWebView(
 
                                     if (isExternalFetchOrXhr &&
                                         siteShield.blockStrictNetwork &&
-                                        !isSocialInternalCdn(reqUrl, pageState.currentUrl) &&
+                                        !isSocialInternalCdn(reqUrl, requestPageUrl) &&
                                         isStrictExternalFetchOrXhr(reqUrl, reqPathLower)
                                     ) {
                                         shieldFilterProvider.recordBlockedEvent(BlockReason.STRICT_NETWORK, reqUrl)
@@ -1345,7 +1349,7 @@ fun PlexohWebView(
                             if (isStaticAssetPath(reqPath) ||
                                 shouldSkipSnifferSegmentInWebView(reqUrl, reqPath, pageState) ||
                                 isLikelyUiImageAsset(reqUrl, reqPath) ||
-                                isSocialInternalCdn(reqUrl, pageState.currentUrl)
+                                isSocialInternalCdn(reqUrl, requestPageUrl)
                             ) {
                                 return super.shouldInterceptRequest(view, request)
                             }
@@ -1363,7 +1367,7 @@ fun PlexohWebView(
                                     enrichedHeaders[k] = v
                                 }
                             }
-                            pageState.currentUrl?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { ref ->
+                            requestPageUrl?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { ref ->
                                 if (enrichedHeaders.keys.none { it.equals("Referer", ignoreCase = true) }) {
                                     enrichedHeaders["Referer"] = ref
                                 }
