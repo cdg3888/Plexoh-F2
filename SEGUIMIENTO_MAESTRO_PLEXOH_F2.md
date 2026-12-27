@@ -1594,3 +1594,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
   - Diagnósticos Karaoke: se sanea texto de error antes de publicarlo, se evitan URLs/rutas habituales y secretos en el informe, y se retiran stack traces directos de Logcat para estos fallos.
 - **Pendientes no corregidos sin pruebas específicas:** redirecciones y cabeceras de Media3 (incluido downgrade HTTPS→HTTP); atomicidad global de importación de respaldos; pruebas de integración de CaptureQueue y DLNA/Cast; validación física de WebView Blob en Android 10, miniaturas AV1/VP9 y rendimiento/memoria de ONNX en el SM-A750G; matriz de compatibilidad para HTTP/contenido mixto.
 - **Nota de validación:** las pruebas nuevas y la CI del commit agrupado deben terminar antes de cerrar estas correcciones como verificadas. La auditoría estática no sustituye pruebas físicas ni demuestra la ausencia de regresiones.
+
+
+## Corrección del bloqueo de compilación CI #549 — 27 dic 2026
+
+- **Ejecución de origen:** [Debug Test #549](https://github.com/cdg3888/Plexoh-F2/actions/runs/52188404443), commit base `dc4f4b7ed7aa44009eb3f1e27ee8958dba240c1f`, finalizó FAILURE.
+- **Causa confirmada en los logs de Mobile y TV:** `MediaTrimmerEngine.kt:300` llamaba a `ensureInitialized(triggerBackgroundUpdate = false)`, aunque `YtDlpEngineInitializer.ensureInitialized()` ya no acepta ese parámetro. Los fallos de Lint/análisis, JVM, Robolectric y APK Debug fueron consecuencia de esta misma compilación fallida; no se consideran cuatro defectos independientes.
+- **Corrección mínima:** quitar el argumento obsoleto y conservar `ensureInitialized()`. Esto solo inicializa yt-dlp/FFmpeg y no invoca `updateNow()`; por tanto no se reintroduce actualización automática.
+- **Auditoría transversal:** el árbol de la rama contiene un solo callsite en `MediaTrimmerEngine.kt` para este uso antiguo. No se ha reintroducido el parámetro en el inicializador.
+- **Validación pendiente:** ejecutar CI Debug Test sobre este commit. No se hizo build local ni Release; no se marca como resuelto hasta revisar el resultado completo de CI.
+- **Otras auditorías abiertas, no causantes de #549:** regex y tests de saneamiento de diagnósticos Karaoke; redirecciones Media3 con credenciales; atomicidad de importación del backup; persistencia/concurrencia de CaptureQueue; pruebas de integración DLNA/LAN; Blob WebView y pruebas físicas Android 10; miniaturas AV1/VP9 y ONNX en dispositivo.

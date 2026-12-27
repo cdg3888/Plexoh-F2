@@ -297,7 +297,7 @@ class MediaTrimmerEngine @Inject constructor(
         outputExt: String,
         onProgress: (Float) -> Unit
     ) {
-        ytDlpInitializer.ensureInitialized(triggerBackgroundUpdate = false)
+        ytDlpInitializer.ensureInitialized()
         val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
         val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
         check(ffmpegBin.isFile) { "No se encontró el binario libffmpeg.so en $nativeLibraryDir" }
