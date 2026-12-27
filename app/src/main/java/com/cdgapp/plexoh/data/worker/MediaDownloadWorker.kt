@@ -318,7 +318,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                 }
             }
         } catch (ce: CancellationException) {
-            Log.i(TAG, "Descarga ${item.id} cancelada o detenida por el sistema", ce)
+            Log.i(TAG, "Descarga ${item.id} cancelada o detenida por el sistema (${ce.javaClass.simpleName})")
             withContext(NonCancellable) {
                 val latest = downloadDao.getById(item.id)
                 when {
@@ -330,7 +330,7 @@ class MediaDownloadWorker @AssistedInject constructor(
             throw ce
         } catch (t: Throwable) {
             if (t is CancellationException || isStopped) {
-                Log.i(TAG, "Descarga ${item.id} detenida por WorkManager", t)
+                Log.i(TAG, "Descarga ${item.id} detenida por WorkManager (${t.javaClass.simpleName})")
                 withContext(NonCancellable) {
                     val latest = downloadDao.getById(item.id)
                     when {
