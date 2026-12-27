@@ -1,3 +1,13 @@
+# Seguimiento operativo — propagación de cancelación en cola de captura (27 de diciembre de 2026)
+
+- **CI previa:** #525 SUCCESS ([ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52067778290)); rama `Remejoras-Cambios`, base `c0ebaa889c72e152dfd628f3e6cef63c112b5823`. Se comprobó que no había ejecuciones activas antes de preparar este cambio.
+- **Corrección aplicada:** en `CaptureQueueRepository.kt`, el callback `Result.onFailure` ahora vuelve a lanzar `CancellationException` antes de persistir un error de extracción. Esto evita clasificar una cancelación transportada dentro de `Result.failure` como fallo ordinario.
+- **Alcance:** cambio mínimo; no altera la política de reintentos ni las funciones de extracción. La ejecución CI posterior debe validar compilación y análisis estático. La prueba de regresión directa de este camino sigue pendiente y queda señalada para el siguiente lote.
+- **Siguiente prioridad:** sanitizar los registros de `DlnaCompatibilityTranscoder.kt` para evitar exponer rutas y salida sensible; después cubrir navegador→reproductor y redirecciones/cabeceras.
+- **Restricciones:** solo `Remejoras-Cambios`; sin build local ni Release; no iniciar otro commit mientras CI esté activa.
+
+---
+
 # Seguimiento operativo — CI #524 aprobado; próxima auditoría navegador (27 de diciembre de 2026)
 
 - **CI #524:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52066459405), commit `b3b2de7035c79f2caf1b027e19cabed056769c0b`: **SUCCESS**. JVM, Robolectric, APK Debug Test arm64-v8a y Lint/análisis estático pasaron; Release quedó omitida.

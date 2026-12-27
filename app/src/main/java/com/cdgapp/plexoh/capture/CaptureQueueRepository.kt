@@ -337,6 +337,7 @@ class CaptureQueueRepository @Inject constructor(
                     }.onFailure { err ->
                         // A Result can carry CancellationException without throwing it. Propagate
                         // it rather than recording cancellation as an extraction failure.
+                        if (err is CancellationException) throw err
                         val exhausted = synchronized(analysisAttempts) {
                             (analysisAttempts[id] ?: attempt) >= MAX_ANALYSIS_ATTEMPTS
                         }
