@@ -60,6 +60,24 @@ internal object PlexohDownloadsFolderScanner {
         return "$normalized|$sizeBytes"
     }
 
+    /**
+     * Stable identity for a physical file or SAF document. File paths and file:// URIs
+     * resolve to the same canonical path; content:// identities remain URI-based.
+     */
+    internal fun buildPathIdentity(pathOrUri: String): String {
+        val raw = pathOrUri.trim()
+        if (raw.isBlank()) return raw
+        val uri = runCatching { Uri.parse(raw) }.getOrNull()
+        return when (uri?.scheme?.lowercase(Locale.US)) {
+            "content" -> uri.normalizeScheme().toString()
+            "file" -> runCatching {
+                File(uri.path ?: raw).canonicalPath
+            }.getOrDefault(File(uri.path ?: raw).absolutePath)
+            null, "" -> runCatching { File(raw).canonicalPath }.getOrDefault(File(raw).absolutePath)
+            else -> uri.normalizeScheme().toString()
+        }
+    }
+
     fun scanAllSources(
         context: Context,
         subfolder: String,
@@ -96,7 +114,7 @@ internal object PlexohDownloadsFolderScanner {
 
         val deduplicated = candidates
             .sortedBy { it.sourcePriority }
-            .distinctBy { buildFileSignature(it.displayName, it.sizeBytes) }
+            .distinctBy { buildPathIdentity(it.pathOrUri) }
 
         return FolderScanOutcome(
             files = deduplicated,

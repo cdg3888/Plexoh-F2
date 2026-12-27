@@ -1,3 +1,14 @@
+# Actualización operativa — corrección de identidad de archivos y CI #520 (27 de diciembre de 2026)
+
+- **Rama:** `Remejoras-Cambios`. La ejecución [CI #520](https://github.com/cdg3888/Plexoh-F2/actions/runs/52053424479), commit `eaf775f0833338b2c20dbbbad6eb2a2e5aaba2d9`, terminó **SUCCESS** en APK Debug, JVM, Lint/análisis estático y Robolectric; Release se omitió. No es una validación física.
+- **Corrección preparada en este lote:** la deduplicación del escáner pasa a usar identidad de ruta/URI; rutas locales y URI `file://` se normalizan a una ruta canónica, mientras que los documentos `content://` conservan identidad URI. La asociación de registros históricos por nombre+tamaño solo se permite si la firma es única tanto entre candidatos existentes como entre los archivos descubiertos, evitando emparejamientos ambiguos.
+- **Pruebas añadidas:** identidades separadas para archivos con igual nombre ubicados en directorios distintos; equivalencia de ruta local y `file://`; separación de URI `content://`; se conserva la prueba de detección HLS. La validación real depende de la nueva CI.
+- **Importante:** este cambio no demuestra por sí solo que se haya resuelto la ausencia de miniaturas en todos los formatos; después de CI se debe revisar la importación y la reparación de miniaturas. También siguen pendientes las pruebas físicas del navegador Play, fullscreen horizontal y Sniffer→Chromecast.
+- **Corrección de precisión del historial:** el cambio de orientación de `MediaPlayerDialog.kt` afectó **tres** callbacks, no cuatro.
+- **Siguiente lote tras CI:** limitar el tamaño de lectura de importación de cookies con pruebas de límite; después continuar la cobertura de handoff del navegador y cleanup DLNA. No iniciar otra ejecución ni commit mientras esta CI esté activa.
+
+---
+
 # Estado operativo actualizado — CI #518 y auditoría ampliada (27 de diciembre de 2026)
 
 - **Rama de trabajo:** `Remejoras-Cambios`. No modificar `main`, no crear ramas y no realizar builds locales ni Release.

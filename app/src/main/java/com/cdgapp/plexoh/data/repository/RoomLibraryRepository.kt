@@ -658,37 +658,54 @@ class RoomLibraryRepository @Inject constructor(
 
             val existingCompleted = downloadDao.getCompletedDownloadsSnapshot()
             val existingPaths = HashSet<String>(existingCompleted.size)
-            val existingBySignature = HashMap<String, DownloadItemEntity>(existingCompleted.size * 2)
+            val existingBySignature = HashMap<String, MutableList<DownloadItemEntity>>(existingCompleted.size * 2)
+
+            fun addSignatureCandidate(signature: String, entity: DownloadItemEntity) {
+                val candidates = existingBySignature.getOrPut(signature) { mutableListOf() }
+                if (candidates.none { it.id == entity.id }) candidates += entity
+            }
 
             existingCompleted.forEach { entity ->
                 val rawPath = entity.localFilePath?.trim().orEmpty()
                 if (rawPath.isNotBlank()) {
-                    existingPaths.add(resolveLibraryFilesystemFile(rawPath)?.path ?: rawPath)
+                    existingPaths.add(PlexohDownloadsFolderScanner.buildPathIdentity(rawPath))
                     val fileName = if (rawPath.startsWith("content://", ignoreCase = true)) {
                         resolveDisplayNameFromContentUri(rawPath) ?: "${entity.title}.${entity.format}"
                     } else {
                         (resolveLibraryFilesystemFile(rawPath) ?: File(rawPath)).name
                     }
-                    existingBySignature[PlexohDownloadsFolderScanner.buildFileSignature(fileName, entity.sizeBytes)] = entity
+                    addSignatureCandidate(
+                        PlexohDownloadsFolderScanner.buildFileSignature(fileName, entity.sizeBytes),
+                        entity
+                    )
                 }
                 val titleBasedName = "${entity.title}.${entity.format}"
-                existingBySignature.putIfAbsent(
+                addSignatureCandidate(
                     PlexohDownloadsFolderScanner.buildFileSignature(titleBasedName, entity.sizeBytes),
                     entity
                 )
             }
 
+            val discoveredSignatureCounts = outcome.files
+                .groupingBy {
+                    PlexohDownloadsFolderScanner.buildFileSignature(it.displayName, it.sizeBytes)
+                }
+                .eachCount()
             val thumbsDir = File(context.filesDir, "thumbnails").apply { mkdirs() }
             val toUpsert = mutableListOf<DownloadItemEntity>()
             var newlyImportedCount = 0
 
             for (discovered in outcome.files) {
-                val normalizedPath = (resolveLibraryFilesystemFile(discovered.pathOrUri)?.path ?: discovered.pathOrUri.trim())
+                val normalizedPath = PlexohDownloadsFolderScanner.buildPathIdentity(discovered.pathOrUri)
                 val signature = PlexohDownloadsFolderScanner.buildFileSignature(
                     discovered.displayName,
                     discovered.sizeBytes
                 )
+                // Legacy name+size matching is safe only when both sides are unambiguous.
                 val matchedExisting = existingBySignature[signature]
+                    ?.distinctBy { it.id }
+                    ?.singleOrNull()
+                    ?.takeIf { discoveredSignatureCounts[signature] == 1 }
 
                 if (normalizedPath in existingPaths) {
                     matchedExisting?.let { repairThumbnailIfNeeded(it, discovered.pathOrUri, thumbsDir) }
@@ -713,7 +730,7 @@ class RoomLibraryRepository @Inject constructor(
                 )
                 toUpsert += importedEntity
                 existingPaths.add(normalizedPath)
-                existingBySignature[signature] = importedEntity
+                addSignatureCandidate(signature, importedEntity)
                 newlyImportedCount++
             }
 
