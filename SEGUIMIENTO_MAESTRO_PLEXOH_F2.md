@@ -1545,4 +1545,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Corrección mínima:** resolver contexto por solicitud con esta prioridad: `Referer` HTTP(S) válido, URL actual de la WebView propietaria y, por último, URL de respaldo de estado. Se usa el contexto resuelto para clasificar host/terceros y para el contexto de referencia del sniffer; no se cambia la política de cookies ni se reenvían credenciales entre orígenes.
 - **Pruebas añadidas:** `WebViewRequestContextPolicyTest` cubre prioridad de Referer, fallback cuando Referer falta/no es válido y rechazo de esquemas no web o placeholders.
 - **Límites:** esto reduce el uso de estado obsoleto, pero no hace atómica la navegación ni demuestra el comportamiento de todos los iframes; políticas de referrer del sitio pueden omitir el encabezado. CI y prueba física siguen siendo necesarias.
-- **Validación previa:** CI #542 aprobada. Este nuevo lote requiere una ejecución Debug Test posterior; sin build local, sin Release y sin prueba física.
+- **Validación inicial:** CI #543 (`ee9f7f6`) falló: las tres pruebas nuevas llamaban a `android.net.Uri.parse`, no disponible en tests JVM sin mock Android; por eso fallaron móvil y TV. El APK Debug compiló correctamente. El trabajo de análisis estático también terminó fallando al ejecutar tareas Kover que dependían de las pruebas fallidas, no se confirmó un fallo independiente de ktlint/detekt.
+- **Corrección del fallo de pruebas:** se sustituye `android.net.Uri` por `java.net.URI`, de modo que la política es pura JVM y valida URL HTTP/HTTPS con host. La nueva ejecución debe confirmar el arreglo; no se hizo build local ni Release.
+
+
+## Seguimiento de CI #543 — corrección de prueba JVM
+
+- **Ejecución:** [Debug Test #543](https://github.com/cdg3888/Plexoh-F2/actions/runs/52174041236), commit `ee9f7f617467a9c6529785e4fe8a08827a18df57`, finalizó FAILURE.
+- **Causa confirmada:** las 3 pruebas de `WebViewRequestContextPolicyTest` fallaron porque Android `Uri.parse` no está disponible en la suite JVM estándar sin mock; las suites móvil y TV fallaron por esos mismos casos. El APK Debug sí compiló.
+- **Análisis estático:** el trabajo acabó fallando cuando las tareas de Kover alcanzaron las suites de pruebas fallidas; no se ha aislado evidencia de un error independiente de ktlint/detekt.
+- **Acción correctiva:** cambiar el helper a `java.net.URI` y validación pura JVM; lanzar una nueva CI Debug Test y confirmar sus resultados antes de marcar la corrección como validada.

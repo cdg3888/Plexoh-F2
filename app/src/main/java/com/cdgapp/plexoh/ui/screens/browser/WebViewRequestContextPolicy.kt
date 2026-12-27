@@ -1,6 +1,6 @@
 package com.cdgapp.plexoh.ui.screens.browser
 
-import android.net.Uri
+import java.net.URI
 
 /**
  * Resolves the document context for a WebView resource request.
@@ -13,12 +13,14 @@ internal fun resolveRequestPageUrl(
     fallbackPageUrl: String?
 ): String? {
     return sequenceOf(refererUrl, webViewUrl, fallbackPageUrl)
-        .mapNotNull { candidate ->
-            candidate?.takeIf { value ->
-                value.isNotBlank() && value != "about:blank" &&
-                    Uri.parse(value).scheme?.lowercase() in setOf("http", "https") &&
-                    !Uri.parse(value).host.isNullOrBlank()
-            }
+        .firstNotNullOfOrNull { candidate ->
+            candidate?.takeIf(::isValidHttpDocumentUrl)
         }
-        .firstOrNull()
+}
+
+private fun isValidHttpDocumentUrl(value: String): Boolean {
+    if (value.isBlank() || value.equals("about:blank", ignoreCase = true)) return false
+    val uri = runCatching { URI(value) }.getOrNull() ?: return false
+    return uri.scheme?.lowercase() in setOf("http", "https") &&
+        !uri.host.isNullOrBlank()
 }
