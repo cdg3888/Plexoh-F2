@@ -1450,3 +1450,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - La estimación debe expresarse por hitos, no por días: (1) cerrar P0 navegador/Cast/fullscreen; (2) cerrar P1 seguridad, privacidad y datos; (3) completar regresión de funciones principales; (4) validar en dispositivos físicos; (5) preparar y validar el proceso de distribución Release. Solo tras la evidencia de cada hito se podrá recalcular el trabajo restante con mayor precisión.
 - Esta revisión no cambió código funcional, no ejecutó build local, no generó Release ni afirmó pruebas físicas.
 
+
+
+## Corrección de propiedad de callbacks del navegador — 27 dic 2026
+
+- **Base:** rama `Remejoras-Cambios`, commit previo `e05791655bafc8f556e34a10a7d83da5f55d984e`; CI Debug Test #533 finalizó con `success` antes de estos cambios.
+- **Hallazgo:** los callbacks de URL, título, progreso y User-Agent procedentes de una WebView no incluían identidad de pestaña. Un callback tardío podía actualizar el estado global de otra pestaña seleccionada.
+- **Cambio mínimo:** `BrowserScreen.kt` captura el ID de la pestaña propietaria en esos cuatro callbacks; `BrowserViewModel.kt` descarta callbacks cuyo ID no coincide con la pestaña activa; se añade `BrowserTabCallbackPolicy` y pruebas unitarias para identidad coincidente, identidad diferente e IDs vacíos.
+- **Archivos:** `BrowserScreen.kt`, `BrowserViewModel.kt`, `BrowserTabCallbackPolicy.kt`, `BrowserTabCallbackPolicyTest.kt`.
+- **Estado:** cambio preparado en esta revisión; pendiente de commit/CI y validación en dispositivo. No se afirma que resuelva el crash al pulsar Play: esa causa aún no está reproducida. La protección de Shield y la sesión privada siguen siendo tareas separadas y abiertas.
+- **Verificación requerida:** CI Debug Test completa; después, en Android 10, alternar dos pestañas con navegación/cargas simultáneas y confirmar que URL, título y progreso siempre pertenecen a la pestaña visible. Mantener los logs saneados.

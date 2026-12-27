@@ -699,8 +699,10 @@ class BrowserViewModel @Inject constructor(
         _uiState.update { it.copy(isFavoritesSheetVisible = visible) }
     }
 
-    fun onWebViewUrlChanged(url: String) {
-        val oldUrl = _uiState.value.activeUrl
+    fun onWebViewUrlChanged(tabId: String, url: String) {
+        val currentState = _uiState.value
+        if (!BrowserTabCallbackPolicy.isCurrentTab(tabId, currentState.activeTabId)) return
+        val oldUrl = currentState.activeUrl
         if (url == oldUrl) {
             val state = _uiState.value
             if (state.extractedMetadata == null &&
@@ -731,7 +733,8 @@ class BrowserViewModel @Inject constructor(
         persistNormalTabsDebounced()
     }
 
-    fun onWebViewUserAgentChanged(userAgent: String) {
+    fun onWebViewUserAgentChanged(tabId: String, userAgent: String) {
+        if (!BrowserTabCallbackPolicy.isCurrentTab(tabId, _uiState.value.activeTabId)) return
         if (userAgent.isNotBlank()) {
             _uiState.update { it.copy(currentUserAgent = userAgent) }
         }
@@ -881,7 +884,8 @@ class BrowserViewModel @Inject constructor(
         }
     }
 
-    fun onWebViewTitleChanged(title: String) {
+    fun onWebViewTitleChanged(tabId: String, title: String) {
+        if (!BrowserTabCallbackPolicy.isCurrentTab(tabId, _uiState.value.activeTabId)) return
         _uiState.update { state ->
             val currentId = state.activeTabId
             val clean = title.ifBlank { state.activeTab.title }
@@ -893,7 +897,8 @@ class BrowserViewModel @Inject constructor(
         persistNormalTabsDebounced()
     }
 
-    fun onWebViewProgressChanged(progress: Int) {
+    fun onWebViewProgressChanged(tabId: String, progress: Int) {
+        if (!BrowserTabCallbackPolicy.isCurrentTab(tabId, _uiState.value.activeTabId)) return
         val current = _uiState.value.loadProgress
         if (progress != 0 && progress != 100 && kotlin.math.abs(progress - current) < 5) {
             return
