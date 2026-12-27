@@ -1573,3 +1573,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Cambio funcional preparado:** añadir al cliente del popup un filtro nativo para subrecursos HTTP/HTTPS, usando la URL de documento de esa WebView y sin recurrir al estado mutable de la pestaña principal. Mantiene navegación del documento principal en `shouldOverrideUrlLoading`, excluye el tráfico no HTTP(S), preserva APIs JSON/XHR del mismo sitio, medios/transmisiones y CDN social, y registra bloqueos mediante el proveedor existente. No añade una segunda WebViewClient ni cambia el dispatch de descargas.
 - **Contenido mixto:** se conserva por ahora `MIXED_CONTENT_COMPATIBILITY_MODE`. Cambiarlo globalmente a `NEVER_ALLOW` puede romper sitios con segmentos HLS/audio/vídeo HTTP; debe evaluarse como lote separado con pruebas de compatibilidad, no como endurecimiento ciego.
 - **Validación:** este cambio necesita CI Debug Test propia. Después, comprobar popup con anuncios/trackers y descarga de archivo/blob en Android 10. Sin build local ni Release.
+
+
+## Endurecimiento de acceso local en WebView — 27 dic 2026
+
+- **Base verificada:** rama `Remejoras-Cambios`, commit `8e294ef277298e61fc499992ff92e209f9ddbc6c`; CI #546 terminó **SUCCESS** (JVM, Robolectric, lint/análisis estático y APK Debug aprobados; Release omitida). No había ejecuciones activas al preparar el cambio.
+- **Hallazgo:** la configuración del navegador no establecía explícitamente `allowFileAccess` ni `allowContentAccess`; los valores predeterminados de WebView permiten acceso local que no necesita una página web remota. La ventana emergente tampoco fijaba estos controles.
+- **Corrección funcional:** establecer ambos permisos en `false` tanto en la WebView principal como en la temporal de popups. Se conserva JavaScript, almacenamiento DOM según modo incógnito, cookies, puente validado por origen y el listener de descargas HTTP(S)/blob/data. No se cambia `usesCleartextTraffic` ni el modo de contenido mixto en este lote.
+- **Riesgo/compatibilidad:** las páginas locales `file://` y recursos `content://` incrustados en el documento WebView dejarán de poder leerse; el flujo normal del navegador está limitado a URLs web y las descargas se despachan mediante el listener nativo. Confirmar con CI y prueba física de navegación/descarga antes de cerrar la tarea.
+- **Validación:** pendiente de CI propia; no se hizo build local ni Release. Prueba física Android 10 pendiente.
+- **Siguiente auditoría:** revisar limpieza/ciclo de vida de popups y luego mapear los consumidores HTTP y el contenido mixto antes de considerar restricciones de red por origen.

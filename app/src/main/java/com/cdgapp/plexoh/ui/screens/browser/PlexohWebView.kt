@@ -845,6 +845,10 @@ fun PlexohWebView(
 
                     settings.apply {
                         javaScriptEnabled = true
+                        // This browser only navigates to web URLs; do not expose local file/content
+                        // providers to remote documents. Downloads are handled by the app's listener.
+                        allowFileAccess = false
+                        allowContentAccess = false
                         domStorageEnabled = !isIncognito
                         setSupportMultipleWindows(true)
                         javaScriptCanOpenWindowsAutomatically = false
@@ -1542,6 +1546,9 @@ fun PlexohWebView(
                         tempWebView = WebView(ctx).apply {
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                             settings.javaScriptEnabled = true
+                            // Popup documents are web content too; keep local app files/providers inaccessible.
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
                             view.settings.userAgentString?.let { settings.userAgentString = it }
                             setDownloadListener { rawUrl, userAgent, contentDisposition, mimeType, _ ->
                                 dispatchWebViewDownload(
