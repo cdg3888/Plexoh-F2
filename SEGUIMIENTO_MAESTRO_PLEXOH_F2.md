@@ -5,7 +5,7 @@
 ## Estado de rama y validación
 
 - **Rama de trabajo autorizada:** `Remejoras-Cambios`. No trabajar sobre `main` ni crear ramas nuevas.
-- **Último cambio documental:** README simplificado en el commit [`c2822fb`](https://github.com/cdg3888/Plexoh-F2/commit/c2822fbfbf28546fb39b2b965df1d4bf969748e7).
+- **Cambios más recientes:** README simplificado en [`c2822fb`](https://github.com/cdg3888/Plexoh-F2/commit/c2822fbfbf28546fb39b2b965df1d4bf969748e7); ajuste de privacidad de cancelaciones en [`464207f`](https://github.com/cdg3888/Plexoh-F2/commit/464207fc3218e053af30d1b69a2623ee4e461536); registro de este cambio en el maestro en el commit actual de esta sección.
 - **Última CI funcional confirmada en esta revisión:** Debug Test #511, ejecución [52042258289](https://github.com/cdg3888/Plexoh-F2/actions/runs/52042258289), completada con éxito sobre el commit anterior `b3cbff4`. La actualización solo documental del README no devolvió una ejecución asociada; no atribuirle un resultado de CI que no existe.
 - **Alcance validado:** los trabajos incluidos en Debug Test #511 pasaron. Esto no demuestra ausencia de crashes ni valida todos los flujos en dispositivo.
 - **No validado:** prueba física Android 10/SM-A750G; reproducción real del vídeo desde navegador; fullscreen horizontal desde Biblioteca/Sniffer/navegador; transmisión Sniffer → Chromecast; APK Release. No generar Release como parte de este trabajo.
