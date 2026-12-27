@@ -1555,3 +1555,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Causa confirmada:** las 3 pruebas de `WebViewRequestContextPolicyTest` fallaron porque Android `Uri.parse` no está disponible en la suite JVM estándar sin mock; las suites móvil y TV fallaron por esos mismos casos. El APK Debug sí compiló.
 - **Análisis estático:** el trabajo acabó fallando cuando las tareas de Kover alcanzaron las suites de pruebas fallidas; no se ha aislado evidencia de un error independiente de ktlint/detekt.
 - **Acción correctiva:** cambiar el helper a `java.net.URI` y validación pura JVM; lanzar una nueva CI Debug Test y confirmar sus resultados antes de marcar la corrección como validada.
+
+
+## Seguimiento CI #544 y auditoría de redirecciones en ventanas emergentes — 27 dic 2026
+
+- **CI #544:** [ejecución 52175624357](https://github.com/cdg3888/Plexoh-F2/actions/runs/52175624357), commit `8c6738f96a44da372072911080fae302c5e9d91e`, terminó **SUCCESS**. Pruebas JVM, Robolectric, APK Debug y Lint/Análisis estático aprobaron; Release quedó omitido. La sustitución de `android.net.Uri` por `java.net.URI` resolvió el fallo de las pruebas JVM del lote anterior.
+- **Hallazgo adicional:** el callback de redirección de una WebView temporal de popup tomaba `pageState.currentHost/currentUrl` y `pageState.currentHost` para decidir permisos y misma-origen. Ese estado puede corresponder a la pestaña principal y no al documento que abrió el popup.
+- **Corrección preparada para integrar:** usar la URL HTTP(S) actual de la propia WebView temporal como contexto de redirección y derivar de ella el host. No se toma el host de la pestaña principal como sustituto si la URL del popup no es válida. Se mantienen las excepciones existentes para descargas directas `blob:`/`data:` y el control de redirecciones persistentes.
+- **Estado de validación:** CI #544 valida el helper de contexto de solicitudes, no esta corrección nueva de redirecciones. La corrección del popup necesita su propia CI Debug Test antes de marcarse como validada; sigue pendiente la prueba física en Android 10.
+- **Próximas auditorías:** revisar el filtrado de solicitudes de red de los popups, contenido mixto HTTPS/HTTP y limpieza/ciclo de vida de WebView temporal. Mantener cambios funcionales agrupados con este maestro; no lanzar commits mientras haya CI activa. Sin build local ni Release.

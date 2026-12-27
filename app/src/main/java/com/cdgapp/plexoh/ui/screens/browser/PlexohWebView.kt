@@ -1644,15 +1644,22 @@ fun PlexohWebView(
                                         return true
                                     }
 
-                                    val hostOrUrl = pageState.currentHost ?: pageState.currentUrl
-                                    val siteAllowlisted = shieldFilterProvider.isHostAllowlisted(hostOrUrl)
+                                    // Keep popup redirect decisions bound to the popup's own document.
+                                    // The main tab may already be navigating on an unrelated origin.
+                                    val hostOrUrl = resolveRequestPageUrl(
+                                        refererUrl = wv?.url,
+                                        webViewUrl = null,
+                                        fallbackPageUrl = null
+                                    )
+                                    val popupPageHost = DomainUtils.extractHost(hostOrUrl)
+                                    val siteAllowlisted = shieldFilterProvider.isHostAllowlisted(popupPageHost)
                                     val redirectPersistentlyAllowed =
                                         shieldFilterProvider.consumeTemporaryRedirectIfAllowed(urlToOpen) ||
                                             shieldFilterProvider.isPersistentRedirectAllowed(hostOrUrl, urlToOpen)
                                     val siteShield = shieldFilterProvider.getEffectiveConfigForSite(hostOrUrl)
                                     val targetScheme = request?.url?.scheme?.lowercase().orEmpty()
                                     val isBlankWindow = urlToOpen.equals("about:blank", ignoreCase = true)
-                                    val isSameOriginOrLocal = isSameSiteOrLocalUrl(urlToOpen, pageState.currentHost)
+                                    val isSameOriginOrLocal = isSameSiteOrLocalUrl(urlToOpen, popupPageHost)
                                     val isDirectDownload = targetScheme == "blob" ||
                                         targetScheme == "data" ||
                                         isLikelyDownloadTarget(urlToOpen)
