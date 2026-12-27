@@ -1,3 +1,15 @@
+# Actualización operativa — CI #514 completada y siguiente lote (26 de diciembre de 2026)
+
+- **Rama:** `Remejoras-Cambios`.
+- **CI #514:** ejecución [52045434035](https://github.com/cdg3888/Plexoh-F2/actions/runs/52045434035), commit `464207fc3218e053af30d1b69a2623ee4e461536`: **SUCCESS**. Pasaron pruebas JVM, compilación APK Debug Test arm64-v8a, Robolectric y Lint/detekt/ktlint/Kover. Release quedó `skipped`. Esto no acredita pruebas físicas ni resuelve por sí solo los crashes reportados.
+- **Auditoría adicional del navegador:** `BrowserViewModel.openDetectedStreamInInternalPlayer(rawUrl)` sigue buscando coincidencia exacta contra `DetectedStream.url` o `preferredDownloadUrl`. Si el navegador entrega otra URL tras redirección/normalización, el traspaso puede no encontrar el stream; aún no hay evidencia de que esto sea la causa del crash. No relajar matching ni confianza de origen sin pruebas.
+- **Auditoría de cabeceras Media3:** `PlexohMediaCache.kt` configura `setAllowCrossProtocolRedirects(true)` y reutiliza cabeceras filtradas como propiedades predeterminadas. `Cookie` y `Authorization` no se eliminan en `sanitizePlaybackHeaders`. Esto requiere una prueba de redirección cross-origin/HTTPS→HTTP con credenciales señuelo antes de modificar el comportamiento; conservar reproducción autenticada.
+- **Auditoría de privacidad:** el redactor tiene pruebas para URLs firmadas, cookies y credenciales. La revisión de `MediaDownloadWorker.kt` sigue pendiente en los caminos de excepciones que envían Throwable directamente a Logcat; no cambiar en bloque logs que aporten diagnóstico útil. El fragmento inspeccionado también contiene logs de exportación/metadata con Throwable y nombre de archivo, que deben evaluarse individualmente.
+- **No se hizo todavía un cambio funcional de navegador, Media3, orientación, Chromecast, backup o DLNA en este lote.** Se evita presentar hipótesis como arreglos.
+- **Siguiente orden de trabajo:** (1) rastrear callback HTML5 → selección de stream → coordinador → inicialización/cierre del player y preparar prueba de regresión; (2) localizar la ruta exacta del reproductor y cubrir orientación manual/fullscreen horizontal; (3) tests de cleanup de DLNA ante fallo/cancelación; (4) pruebas de redirección Media3 y saneamiento de logs; (5) fault-injection de backup y CaptureQueue; (6) rescan de miniaturas. No hacer otro commit hasta terminar la CI del commit que actualice este maestro. Prueba física Android 10/SM-A750G continúa pendiente.
+
+---
+
 # Estado canónico vigente — 26 de diciembre de 2026
 
 > Esta sección es la referencia operativa actual. Las entradas posteriores a este bloque son historial/evidencia y no deben interpretarse automáticamente como tareas todavía abiertas. Antes de reabrir una tarea, contrastar el código actual, los tests y la ejecución CI más reciente.
