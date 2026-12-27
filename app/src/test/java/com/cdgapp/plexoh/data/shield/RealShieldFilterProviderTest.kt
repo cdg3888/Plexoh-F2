@@ -6,6 +6,7 @@ import androidx.room.Room
 import com.cdgapp.plexoh.data.local.PlexohDatabase
 import com.cdgapp.plexoh.domain.model.BlockReason
 import com.cdgapp.plexoh.domain.model.ShieldModule
+import com.cdgapp.plexoh.domain.model.ShieldProtectionMode
 import com.cdgapp.plexoh.domain.model.ShieldResourceType
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -192,4 +193,24 @@ class RealShieldFilterProviderTest {
         assertFalse(provider.isModuleBlockingActiveForSite("media.example", ShieldModule.ADS))
         assertTrue(provider.isPersistentRedirectAllowed("https://media.example", "https://cdn.partner.example/video"))
     }
+    @Test
+    fun changingOneModuleOnAllowlistedSitePreservesOtherGlobalProtections() = runTest {
+        provider.applyProtectionMode(ShieldProtectionMode.STRICT)
+        provider.addToAllowlist("deemixweb.com")
+        assertTrue(provider.isHostAllowlisted("www.deemixweb.com"))
+
+        provider.setSiteModuleBlocking("https://deemixweb.com/", ShieldModule.ADS, false)
+
+        assertFalse(provider.isHostAllowlisted("deemixweb.com"))
+        val effective = provider.getEffectiveConfigForSite("https://deemixweb.com/")
+        assertFalse(effective.blockAds)
+        assertTrue(effective.blockPopups)
+        assertTrue(effective.blockBackgroundTabs)
+        assertTrue(effective.blockClickRedirects)
+        assertTrue(effective.blockTrackers)
+        assertTrue(effective.blockThirdPartyCookies)
+        assertTrue(provider.isModuleBlockingActiveForSite("deemixweb.com", ShieldModule.POPUPS))
+        assertFalse(provider.isModuleBlockingActiveForSite("deemixweb.com", ShieldModule.ADS))
+    }
+
 }

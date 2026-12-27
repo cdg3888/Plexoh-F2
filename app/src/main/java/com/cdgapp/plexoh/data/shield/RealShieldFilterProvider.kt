@@ -472,25 +472,24 @@ class RealShieldFilterProvider @Inject constructor(
         val normalized = normalizeAllowlistHost(hostOrUrl) ?: return
         overridesMutex.withLock {
             val currentMap = siteModuleOverridesCache
-            val updatedSiteMap = if (enabled) {
-                var wasAllowlisted = false
-                allowlistMutex.withLock {
-                    ensureAllowlistLoadedLocked()
-                    if (isHostAllowlisted(normalized)) {
-                        wasAllowlisted = true
-                        removeMatchingAllowlistEntriesLocked(normalized)
-                    }
+            val baseConfig = _shieldConfig.value
+            var wasAllowlisted = false
+            allowlistMutex.withLock {
+                ensureAllowlistLoadedLocked()
+                if (isHostAllowlisted(normalized)) {
+                    wasAllowlisted = true
+                    removeMatchingAllowlistEntriesLocked(normalized)
                 }
-                if (wasAllowlisted) {
-                    val existing = currentMap[normalized].orEmpty()
-                    ShieldModule.entries.associateWith { m ->
-                        if (m == module) true else existing[m] ?: false
-                    }
-                } else {
-                    currentMap[normalized].orEmpty() + (module to true)
+            }
+
+            val updatedSiteMap = if (wasAllowlisted) {
+                // Converting a fully allowlisted site to per-module controls must preserve
+                // the global policy for every module except the one the user changed.
+                ShieldModule.entries.associateWith { siteModule ->
+                    if (siteModule == module) enabled else baseConfig.isEnabled(siteModule)
                 }
             } else {
-                currentMap[normalized].orEmpty() + (module to false)
+                currentMap[normalized].orEmpty() + (module to enabled)
             }
             val updatedAll = currentMap + (normalized to updatedSiteMap)
             applySiteModuleOverridesUpdate(updatedAll)
