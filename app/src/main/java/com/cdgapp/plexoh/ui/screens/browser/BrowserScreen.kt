@@ -457,7 +457,7 @@ fun BrowserScreen(
                                 shieldFilterProvider = viewModel.shieldFilterProvider,
                                 streamSnifferEngine = viewModel.streamSnifferEngine,
                                 shieldConfig = shieldConfig,
-                                siteShieldConfig = currentSiteShieldConfig,
+                                siteShieldConfig = if (isSiteAllowlisted) shieldConfig else currentSiteShieldConfig,
                                 userAgentMode = userAgentMode,
                                 isIncognito = activeTab.isIncognito,
                                 isSiteAllowlisted = isSiteAllowlisted,
@@ -734,7 +734,7 @@ fun BrowserScreen(
         SiteShieldSheet(
             siteHost = currentSiteHost.ifBlank { uiState.activeUrl },
             blockedCount = blockedCount,
-            siteShieldConfig = currentSiteShieldConfig,
+            siteShieldConfig = if (isSiteAllowlisted) shieldConfig else currentSiteShieldConfig,
             isSiteAllowlisted = isSiteAllowlisted,
             hasSiteOverrides = hasCurrentSiteOverrides,
             onApplySiteMode = { mode ->

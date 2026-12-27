@@ -1477,4 +1477,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Hallazgo confirmado en código:** al cambiar un único módulo de un dominio en allowlist, la implementación eliminaba la entrada de allowlist y asignaba `false` a todos los demás módulos sin override explícito. Esto podía apagar popups, pestañas de fondo, redirecciones y otros controles cuando el usuario solo quería cambiar el bloqueo de anuncios.
 - **Cambio de código:** al convertir un dominio de allowlist total a controles por módulo, inicializar los demás módulos con la política global vigente y aplicar la excepción únicamente al módulo solicitado.
 - **Regresión añadida:** `changingOneModuleOnAllowlistedSitePreservesOtherGlobalProtections` usa `deemixweb.com` como caso de prueba y verifica que desactivar ADS conserve POPUPS, pestañas de fondo, redirecciones, trackers y cookies de terceros según el modo STRICT.
-- **Validación:** pendiente de la CI que ejecutará este commit. No se ha realizado build local ni prueba física. La prueba automatizada no garantiza el comportamiento de todos los sitios; se debe verificar en WebView real.
+- **Validación:** CI Debug Test #536 terminó con `success` sobre commit `8cd53d1c36e01fb4e4cdfdedf2408e2911fe26a7` (27-12-2026): APK Debug, Lint/Análisis estático, Robolectric y pruebas JVM aprobados; Release omitido conforme a la política del proyecto. Sin build local ni prueba física. La prueba automatizada no garantiza el comportamiento de todos los sitios; se debe verificar en WebView real.
+
+
+## UI de excepciones por módulo de Shield — 27 dic 2026
+
+- **Hallazgo:** las dos hojas de ajustes de Shield del navegador recibían `currentSiteShieldConfig` incluso cuando el sitio estaba en la lista blanca total. Como la configuración efectiva de ese sitio se encontraba deshabilitada, los controles por módulo podían aparecer desactivados y no ofrecer una ruta clara para convertir la excepción global en excepciones granulares.
+- **Cambio de código:** mientras el sitio siga en allowlist, las hojas de ajustes muestran la configuración global como base. Al cambiar un módulo, el proveedor convierte el sitio a reglas granulares preservando la política global para los módulos no seleccionados.
+- **Archivos:** `BrowserScreen.kt`, `RealShieldFilterProvider.kt`, `RealShieldFilterProviderTest.kt`.
+- **Validación:** pendiente CI del commit que contiene este ajuste. Sin build local ni prueba física; confirmar posteriormente el flujo de controles en WebView Android real.
