@@ -1,3 +1,18 @@
+# Seguimiento operativo — CI #529 aprobada y auditoría transversal en curso (27 de diciembre de 2026)
+
+- **Última CI confirmada:** [CI #529](https://github.com/cdg3888/Plexoh-F2/actions/runs/52113952609), commit `1e781de267f4b0357ca454b2850d9e1eaa5b0361`: **SUCCESS**. Lint/análisis estático, APK Debug Test móvil arm64-v8a, pruebas JVM y Robolectric pasaron; Release se omitió intencionalmente.
+- **Cambio validado:** `VideoThumbnailExtractor.kt` ya no registra rutas completas ni el texto libre de excepciones en los tres fallos de extracción de miniaturas. La estrategia de extracción no cambió.
+- **Auditoría de CaptureQueueRepository:** el repositorio propaga `CancellationException` y la política tiene prueba unitaria. No se encontró una prueba directa de ciclo de vida del repositorio. Si falla también `updateAnalysisFailure`, solo se registra el fallo y el elemento puede seguir mostrando `ANALYZING` durante la sesión actual; el inicio del repositorio vuelve a considerar elementos `ANALYZING` para reintentar tras reinicio. Pendiente cubrir este caso con test real/fake DAO antes de cambiar la lógica.
+- **Auditoría DLNA:** el controlador ya limpia el servidor local si falla el traspaso después de iniciar el servidor. En el árbol de tests revisado no se encontró prueba específica de fallo en `SetAVTransportURI`/`Play`; añadir cobertura antes de tocar esa ruta.
+- **Auditoría navegador:** `openDetectedStreamInInternalPlayer` requiere coincidencia exacta con `url` o `preferredDownloadUrl`. Una URL redirigida/normalizada puede no coincidir y dejar que el WebView siga la reproducción; esto es un posible fallo de integración, no una causa demostrada del crash. El puente WebMessage usa listener de origen amplio pero valida el origen/página y el tipo de llamada en el despacho; no relajar estas comprobaciones.
+- **Auditoría fullscreen:** se encontró una condición frágil: al entrar en fullscreen, el efecto asigna orientación horizontal cuando `liveMetrics.width >= liveMetrics.height`; si ambas dimensiones aún son cero, esa comparación también resulta verdadera. Requiere prueba de regresión para evitar decidir orientación antes de recibir dimensiones válidas.
+- **Auditoría de miniaturas:** el escáner genera miniaturas de vídeo/audio y el repositorio intenta reparar miniaturas ausentes, inválidas o negras. Los tests actuales cubren normalización de rutas y escritura/validación JPEG, pero no reproducen la extracción real de AV1/VP9/audio desde las fuentes importadas. La causa del problema reportado sigue sin confirmarse.
+- **Orden de trabajo:** (1) prueba directa de CaptureQueueRepository y persistencia fallida; (2) tests de fallos DLNA; (3) test/fix de orientación fullscreen con métricas desconocidas; (4) pruebas del matcher navegador→reproductor para URL canónica/redirigida sin debilitar el puente; (5) instrumentación/test de miniaturas AV1/VP9/audio. Validación física en Samsung SM-A750G Android 10 sigue pendiente.
+- **Estado de esta actualización:** solo se documentan resultados de auditoría y la CI #529 ya completada. La siguiente CI corresponde a este commit documental y aún debe confirmarse.
+- **Restricciones:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, no build local ni Release. No iniciar otro commit mientras la siguiente CI esté activa.
+
+---
+
 # Seguimiento operativo — CI #528 aprobada y saneamiento de logs de miniaturas (27 de diciembre de 2026)
 
 - **Última CI validada antes de este cambio:** [CI #528](https://github.com/cdg3888/Plexoh-F2/actions/runs/52112032223), commit `58554c4af092e0f3037260df95c8173b59099014`: **SUCCESS**. Lint/análisis estático, APK Debug arm64-v8a, pruebas JVM y Robolectric pasaron; Release quedó omitida intencionalmente.
