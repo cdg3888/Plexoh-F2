@@ -47,6 +47,28 @@ class WebViewBridgeSecurityPolicyTest {
     }
 
     @Test
+    fun popupBridgeAllowsBlobTransferButNotMainTabStateMutation() {
+        assertTrue(isAllowedPopupBridgeMethod("onBlobChunkPart"))
+        assertTrue(isAllowedPopupBridgeMethod("onBlobChunkCompleted"))
+        assertTrue(isAllowedPopupBridgeMethod("onPopupBlocked"))
+        assertFalse(isAllowedPopupBridgeMethod("onSpaUrlChanged"))
+        assertFalse(isAllowedPopupBridgeMethod("onInternalVideoPlayRequested"))
+        assertFalse(isAllowedPopupBridgeMethod("onDomMediaDetected"))
+    }
+
+    @Test
+    fun popupOriginIsValidatedAgainstItsOwnDocument() {
+        assertTrue(
+            isTrustedWebViewBridgeCaller(
+                pageUrl = "https://download.example/file",
+                sourceOrigin = "https://download.example",
+                isMainFrame = true,
+                method = "onBlobChunkStarted"
+            )
+        )
+    }
+
+    @Test
     fun rejectsOpaqueInvalidAndCredentialBearingOrigins() {
         assertFalse(isTrustedWebViewBridgeCaller(null, "https://example.com", true, "onInternalVideoPlayRequested"))
         assertFalse(isTrustedWebViewBridgeCaller("about:blank", "null", true, "onInternalVideoPlayRequested"))

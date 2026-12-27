@@ -410,16 +410,16 @@ class OnnxStemSeparatorEngine @Inject constructor(
                     throw ce
                 } catch (oom: OutOfMemoryError) {
                     // Do not start the heavier FFmpeg fallback after the process has exhausted memory.
-                    Log.e(TAG, "Memoria insuficiente durante separación ONNX; se aborta sin fallback", oom)
+                    Log.e(TAG, "Memoria insuficiente durante separación ONNX; se aborta sin fallback")
                     throw oom
                 } catch (t: Throwable) {
                     if (t is CancellationException || t.cause is CancellationException || shouldStop()) {
                         throw CancellationException("Proceso ONNX cancelado").apply { initCause(t) }
                     }
-                    ffmpegBridge.reportDiagnosticError(TAG, "Error ejecutando ONNX Runtime; no se usará FFmpeg como sustituto del stem", t)
+                    ffmpegBridge.reportDiagnosticError(TAG, "Error ejecutando ONNX Runtime; no se usará FFmpeg como sustituto del stem (${t.javaClass.simpleName})", null)
                     return@withContext FfmpegExecResult(
                         success = false,
-                        output = "Falló la separación de stems con IA: ${t.message ?: t.javaClass.simpleName}"
+                        output = "Falló la separación de stems con IA: ${sanitizeKaraokeDiagnosticText(t.message ?: t.javaClass.simpleName)}"
                     )
                 }
             } else {

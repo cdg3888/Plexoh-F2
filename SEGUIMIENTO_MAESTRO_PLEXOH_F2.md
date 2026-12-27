@@ -1583,3 +1583,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Riesgo/compatibilidad:** las páginas locales `file://` y recursos `content://` incrustados en el documento WebView dejarán de poder leerse; el flujo normal del navegador está limitado a URLs web y las descargas se despachan mediante el listener nativo. Confirmar con CI y prueba física de navegación/descarga antes de cerrar la tarea.
 - **Validación:** pendiente de CI propia; no se hizo build local ni Release. Prueba física Android 10 pendiente.
 - **Siguiente auditoría:** revisar limpieza/ciclo de vida de popups y luego mapear los consumidores HTTP y el contenido mixto antes de considerar restricciones de red por origen.
+
+## Auditoría consolidada y correcciones agrupadas — 27 dic 2026
+
+- **Base auditada:** rama `Remejoras-Cambios`, HEAD previo `0e15227f17786d921476d2acd066c66e9ae3ec77`; CI #547 (`52182750976`) terminó SUCCESS. No se realizaron builds locales ni Release.
+- **Correcciones incluidas en este commit (CI pendiente):**
+  - Puente temporal de popups: valida el origen usando la URL de la WebView emisora y limita los métodos privilegiados del popup a transferencia Blob y avisos del Escudo; el temporizador de limpieza se renueva con actividad de transferencia para evitar cortar archivos grandes por el timeout fijo.
+  - Sniffer HLS: en redirecciones entre orígenes elimina también cabeceras de credenciales personalizadas (API keys/tokens), no solo Cookie/Authorization/Proxy-Authorization; se amplía la prueba MockWebServer.
+  - Actualizaciones: la comprobación periódica deja de instalar componentes automáticamente; las instalaciones quedan en la acción explícita de Ajustes. Se elimina también la ruta de actualización de yt-dlp disparada automáticamente durante la inicialización. La comparación de versiones usa igualdad normalizada exacta, evitando coincidencias por subcadena.
+  - Diagnósticos Karaoke: se sanea texto de error antes de publicarlo, se evitan URLs/rutas habituales y secretos en el informe, y se retiran stack traces directos de Logcat para estos fallos.
+- **Pendientes no corregidos sin pruebas específicas:** redirecciones y cabeceras de Media3 (incluido downgrade HTTPS→HTTP); atomicidad global de importación de respaldos; pruebas de integración de CaptureQueue y DLNA/Cast; validación física de WebView Blob en Android 10, miniaturas AV1/VP9 y rendimiento/memoria de ONNX en el SM-A750G; matriz de compatibilidad para HTTP/contenido mixto.
+- **Nota de validación:** las pruebas nuevas y la CI del commit agrupado deben terminar antes de cerrar estas correcciones como verificadas. La auditoría estática no sustituye pruebas físicas ni demuestra la ausencia de regresiones.

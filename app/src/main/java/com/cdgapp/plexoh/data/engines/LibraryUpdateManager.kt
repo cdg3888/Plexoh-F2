@@ -21,6 +21,7 @@ import androidx.work.WorkerParameters
 import com.cdgapp.plexoh.R
 import com.cdgapp.plexoh.data.engines.newpipe.NewPipeMediaEngine
 import com.cdgapp.plexoh.data.engines.ytdlp.YoutubeDLMediaEngine
+import com.cdgapp.plexoh.data.engines.ytdlp.ytDlpVersionsMatch
 import com.cdgapp.plexoh.data.diagnostics.DiagnosticLogger
 import com.cdgapp.plexoh.data.preferences.PlexohPreferences
 import com.cdgapp.plexoh.data.update.GitHubAppUpdateManager
@@ -97,7 +98,7 @@ class LibraryUpdateManager @Inject constructor(
                     fetchLatestGitHubTag("https://api.github.com/repos/TeamNewPipe/NewPipeExtractor/releases/latest")
 
                 val currentYtdlp = youtubeDlEngine.engineStatus.value.version
-                val ytdlpHasUpdate = latestYtdlp != null && !currentYtdlp.contains(latestYtdlp, ignoreCase = true)
+                val ytdlpHasUpdate = latestYtdlp != null && !ytDlpVersionsMatch(currentYtdlp, latestYtdlp)
                 val newPipeHasUpdate =
                     latestNewPipe != null && !latestNewPipe.equals(NewPipeMediaEngine.VERSION, ignoreCase = true)
 
@@ -363,21 +364,11 @@ class LibraryUpdateCheckWorker @AssistedInject constructor(
             return Result.retry()
         }
         val updatable = components.filter { it.hasUpdateAvailable && it.canSelfUpdate }
-        for (component in updatable) {
-            libraryUpdateManager.updateComponent(component.id).onFailure {
-                diagnosticLogger.log(
-                    "LibraryUpdater",
-                    "Falló la actualización automática de ${component.name}",
-                    it
-                )
-                return Result.retry()
-            }
-        }
         if (updatable.isNotEmpty() || appUpdate != null) {
             val updateNames = buildList {
                 if (appUpdate != null) add("Plexoh ${appUpdate.versionName} (lista para instalar)")
                 if (updatable.isNotEmpty()) {
-                    add("Actualizados: ${updatable.joinToString { it.name }}")
+                    add("Disponibles: ${updatable.joinToString { it.name }}")
                 }
             }
             notifyUpdatesAvailable(updateNames.joinToString(", "))

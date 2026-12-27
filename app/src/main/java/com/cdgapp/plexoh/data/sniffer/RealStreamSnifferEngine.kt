@@ -78,17 +78,36 @@ class RealStreamSnifferEngine @Inject constructor(
                 !originalUrl.host.equals(targetUrl.host, ignoreCase = true) ||
                 originalUrl.port != targetUrl.port
             val safeRequest = if (crossesOrigin) {
-                request.newBuilder()
-                    .removeHeader("Cookie")
-                    .removeHeader("Authorization")
-                    .removeHeader("Proxy-Authorization")
-                    .build()
+                request.newBuilder().apply {
+                    request.headers.names()
+                        .filter(::isSensitiveManifestCredentialHeader)
+                        .forEach { header -> removeHeader(header) }
+                }.build()
             } else {
                 request
             }
             chain.proceed(safeRequest)
         }
         .build()
+
+    private fun isSensitiveManifestCredentialHeader(name: String): Boolean {
+        val normalized = name.trim().lowercase(java.util.Locale.ROOT)
+        return normalized in setOf(
+            "cookie",
+            "authorization",
+            "proxy-authorization",
+            "api-key",
+            "x-api-key",
+            "x-api-token",
+            "x-auth-token",
+            "x-access-token",
+            "x-refresh-token",
+            "x-session-token",
+            "x-amz-security-token"
+        ) || normalized.contains("token") ||
+            normalized.contains("client-secret") ||
+            normalized.endsWith("-api-key")
+    }
 
     private val _detectedStreams = MutableStateFlow<List<DetectedStream>>(emptyList())
     override val detectedStreams: StateFlow<List<DetectedStream>> = _detectedStreams.asStateFlow()

@@ -224,7 +224,12 @@ class RealStreamSnifferEngineTest {
             val detected = engine.inspectNetworkRequest(
                 url = source.url("/master.m3u8").toString(),
                 mimeType = "application/vnd.apple.mpegurl",
-                headers = mapOf("Cookie" to "session=secret", "Authorization" to "Bearer secret"),
+                headers = mapOf(
+                    "Cookie" to "session=secret",
+                    "Authorization" to "Bearer secret",
+                    "X-Api-Key" to "api-secret",
+                    "X-Playback-Token" to "playback-secret"
+                ),
                 sourceTitle = "Redirected manifest"
             )
             assertNotNull(detected)
@@ -232,6 +237,8 @@ class RealStreamSnifferEngineTest {
             assertNotNull("Expected the redirected manifest request", redirectedRequest)
             assertNull(redirectedRequest!!.getHeader("Cookie"))
             assertNull(redirectedRequest.getHeader("Authorization"))
+            assertNull(redirectedRequest.getHeader("X-Api-Key"))
+            assertNull(redirectedRequest.getHeader("X-Playback-Token"))
         } finally {
             source.shutdown()
             destination.shutdown()

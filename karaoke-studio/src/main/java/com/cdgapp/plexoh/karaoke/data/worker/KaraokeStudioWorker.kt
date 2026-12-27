@@ -18,6 +18,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.cdgapp.plexoh.karaoke.data.ai.OnnxStemSeparatorEngine
+import com.cdgapp.plexoh.karaoke.data.ai.sanitizeKaraokeDiagnosticText
 import com.cdgapp.plexoh.karaoke.domain.contracts.FfmpegBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.LibraryIndexerBridge
 import com.cdgapp.plexoh.karaoke.domain.contracts.MediaDownloaderBridge
@@ -187,14 +188,13 @@ class KaraokeStudioWorker(
                 val msg = "No se pudo iniciar el servicio en primer plano; se canceló el procesamiento para evitar interrupciones."
                 android.util.Log.e(
                     "KaraokeWorker",
-                    "No se pudo iniciar ForegroundService; se cancela el procesamiento (${t.javaClass.simpleName})",
-                    t
+                    "No se pudo iniciar ForegroundService; se cancela el procesamiento (${t.javaClass.simpleName})"
                 )
                 runCatching {
                     ffmpegBridge.reportDiagnosticError(
                         "KaraokeWorker",
                         "setForeground falló; procesamiento cancelado (${t.javaClass.simpleName})",
-                        t
+                        null
                     )
                 }
                 runCatching {
@@ -348,11 +348,13 @@ class KaraokeStudioWorker(
                 )
                 Result.success(workDataOf(KEY_OUTPUT_PATH to publishedPathOrUri, KEY_TITLE to title))
             } else {
-                val errorDetail = lastErrorOutput.trim().lines()
-                    .filter { it.isNotBlank() }
-                    .takeLast(2)
-                    .joinToString(" | ")
-                    .ifBlank { "Verifique FFmpeg/códec." }
+                val errorDetail = sanitizeKaraokeDiagnosticText(
+                    lastErrorOutput.trim().lines()
+                        .filter { it.isNotBlank() }
+                        .takeLast(2)
+                        .joinToString(" | ")
+                        .ifBlank { "Verifique FFmpeg/códec." }
+                )
                 android.util.Log.e("KaraokeWorker", "Falló procesamiento (type=$outputType, fmt=$format, attempts=$runAttemptCount): $errorDetail")
                 ffmpegBridge.reportDiagnosticError(
                     "KaraokeWorker",
@@ -372,15 +374,14 @@ class KaraokeStudioWorker(
             val stopReasonCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) stopReason else -1
             android.util.Log.w(
                 "KaraokeWorker",
-                "Trabajo cancelado (isStopped=$isStopped, stopReason=$stopReasonCode, stage=$lastStage, progress=$lastProgressReported%, attempt=$runAttemptCount)",
-                ce
+                "Trabajo cancelado (isStopped=$isStopped, stopReason=$stopReasonCode, stage=$lastStage, progress=$lastProgressReported%, attempt=$runAttemptCount)"
             )
             withContext(NonCancellable) {
                 if (isStopped) {
                     ffmpegBridge.reportDiagnosticError(
                         "KaraokeWorker",
                         "Trabajo detenido en '$lastStage' ($lastProgressReported%) [stopReason=$stopReasonCode, attempt=$runAttemptCount]",
-                        ce
+                        null
                     )
                 }
                 cancelNotificationSafely()
@@ -391,12 +392,12 @@ class KaraokeStudioWorker(
             throw ce
         } catch (t: Throwable) {
             runCatching { publishDiagnosticReport() }
-            val safeError = t.message?.take(180) ?: t.javaClass.simpleName
-            android.util.Log.e("KaraokeWorker", "Error crítico en KaraokeStudioWorker (${t.javaClass.simpleName})", t)
+            val safeError = sanitizeKaraokeDiagnosticText(t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName)
+            android.util.Log.e("KaraokeWorker", "Error crítico en KaraokeStudioWorker (${t.javaClass.simpleName})")
             ffmpegBridge.reportDiagnosticError(
                 "KaraokeWorker",
                 "Excepción crítica en KaraokeStudioWorker (type=$outputType, fmt=$format): ${t.javaClass.simpleName}",
-                t
+                null
             )
             withContext(NonCancellable) {
                 runCatching { tempOutputFile?.delete() }
@@ -526,10 +527,10 @@ class KaraokeStudioWorker(
                 "Plexoh/Diagnosticos",
                 "diagnostico_karaoke.txt"
             ).also { path ->
-                android.util.Log.i("KaraokeWorker", "Informe de diagnóstico guardado en Descargas/Plexoh/Diagnosticos/diagnostico_karaoke.txt ($path)")
+                android.util.Log.i("KaraokeWorker", "Informe de diagnóstico guardado en Descargas/Plexoh/Diagnosticos/diagnostico_karaoke.txt")
             }
         }.onFailure {
-            android.util.Log.e("KaraokeWorker", "No se pudo exportar el informe de diagnóstico (${it.javaClass.simpleName})", it)
+            android.util.Log.e("KaraokeWorker", "No se pudo exportar el informe de diagnóstico (${it.javaClass.simpleName})")
         }.getOrNull()
     }
 

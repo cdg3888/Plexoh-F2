@@ -132,7 +132,10 @@ class PlexohJavascriptBridge internal constructor(
         rawMessage: String,
         sourceOrigin: Uri,
         isMainFrame: Boolean,
-        replyProxy: androidx.webkit.JavaScriptReplyProxy
+        replyProxy: androidx.webkit.JavaScriptReplyProxy,
+        pageUrl: String? = pageState.currentUrl,
+        popupContext: Boolean = false,
+        onBlobTransferActivity: (() -> Unit)? = null
     ) {
         if (rawMessage.length > MAX_BRIDGE_MESSAGE_CHARS) return
         val envelope = runCatching { JSONObject(rawMessage) }.getOrNull() ?: return
@@ -148,7 +151,9 @@ class PlexohJavascriptBridge internal constructor(
 
         try {
             BRIDGE_EXECUTOR.execute {
-                if (!isTrustedWebViewBridgeCaller(pageState.currentUrl, sourceOrigin.toString(), isMainFrame, method)) {
+                if (!isTrustedWebViewBridgeCaller(pageUrl, sourceOrigin.toString(), isMainFrame, method) ||
+                    (popupContext && !isAllowedPopupBridgeMethod(method))
+                ) {
                     reply(false)
                     return@execute
                 }
@@ -182,23 +187,35 @@ class PlexohJavascriptBridge internal constructor(
                         }
                         "onBlobDataDownloaded" -> {
                             onBlobDataDownloaded(stringArg(0, MAX_BRIDGE_PAYLOAD_CHARS), stringArg(1, 180), stringArg(2, 127))
+                            onBlobTransferActivity?.invoke()
                             reply(true)
                         }
                         "onBlobChunkStarted" -> {
-                            reply(onBlobChunkStarted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, 180), stringArg(2, 127)))
+                            val accepted = onBlobChunkStarted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, 180), stringArg(2, 127))
+                            if (accepted) onBlobTransferActivity?.invoke()
+                            reply(accepted)
                         }
                         "onBlobChunkPart" -> {
                             val chunk = stringArg(1, MAX_BLOB_CHUNK_CHARS)
-                            reply(chunk != null && onBlobChunkPart(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), chunk))
+                            val accepted = chunk != null && onBlobChunkPart(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), chunk)
+                            if (accepted) onBlobTransferActivity?.invoke()
+                            reply(accepted)
                         }
                         "onBlobChunkCompleted" -> {
-                            reply(onBlobChunkCompleted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH)))
+                            val accepted = onBlobChunkCompleted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH))
+                            if (accepted) onBlobTransferActivity?.invoke()
+                            reply(accepted)
                         }
                         "onBlobChunkAborted" -> {
                             onBlobChunkAborted(stringArg(0, MAX_BLOB_TRANSFER_ID_LENGTH), stringArg(1, MAX_BRIDGE_DETAIL_CHARS))
+                            onBlobTransferActivity?.invoke()
                             reply(true)
                         }
-                        "onBlobDownloadFailed" -> { onBlobDownloadFailed(stringArg(0, MAX_BRIDGE_DETAIL_CHARS)); reply(true) }
+                        "onBlobDownloadFailed" -> {
+                            onBlobDownloadFailed(stringArg(0, MAX_BRIDGE_DETAIL_CHARS))
+                            onBlobTransferActivity?.invoke()
+                            reply(true)
+                        }
                         else -> reply(false)
                     }
                 } catch (_: Exception) {
@@ -880,8 +897,14 @@ fun PlexohWebView(
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                         runCatching {
                             removePlexohMessageListener(this)
-                            WebViewCompat.addWebMessageListener(this, "PlexohNativeBridge", PLEXOH_WEB_MESSAGE_ORIGIN_RULES) { _, message, sourceOrigin, isMainFrame, replyProxy ->
-                                jsBridge.dispatchMessage(message.data.orEmpty(), sourceOrigin, isMainFrame, replyProxy)
+                            WebViewCompat.addWebMessageListener(this, "PlexohNativeBridge", PLEXOH_WEB_MESSAGE_ORIGIN_RULES) { mainWebView, message, sourceOrigin, isMainFrame, replyProxy ->
+                                jsBridge.dispatchMessage(
+                                    message.data.orEmpty(),
+                                    sourceOrigin,
+                                    isMainFrame,
+                                    replyProxy,
+                                    pageUrl = mainWebView.url
+                                )
                             }
                         }.onFailure {
                             DiagnosticLogger.record("WebViewBridge", "No se pudo registrar el canal seguro de mensajería")
@@ -1571,12 +1594,22 @@ fun PlexohWebView(
                                         this,
                                         "PlexohNativeBridge",
                                         PLEXOH_WEB_MESSAGE_ORIGIN_RULES
-                                    ) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                                    ) { popupWebView, message, sourceOrigin, isMainFrame, replyProxy ->
                                         jsBridge.dispatchMessage(
                                             message.data.orEmpty(),
                                             sourceOrigin,
                                             isMainFrame,
-                                            replyProxy
+                                            replyProxy,
+                                            pageUrl = popupWebView.url,
+                                            popupContext = true,
+                                            onBlobTransferActivity = {
+                                                popupWebView.post {
+                                                    if (!tempDestroyed) {
+                                                        popupWebView.removeCallbacks(timeoutRunnable)
+                                                        popupWebView.postDelayed(timeoutRunnable, 30_000L)
+                                                    }
+                                                }
+                                            }
                                         )
                                     }
                                 }.onFailure {
@@ -1896,7 +1929,7 @@ fun PlexohWebView(
                             }
                         }
                         pendingTempCleanups.add(cleanup)
-                        tempWebView.postDelayed(timeoutRunnable, 10_000L)
+                        tempWebView.postDelayed(timeoutRunnable, 30_000L)
                         transport.webView = tempWebView
                         resultMsg.sendToTarget()
                         return true
@@ -2169,6 +2202,20 @@ private val IPV4_LITERAL_PATTERN = Regex("""(?:\d{1,3}\.){3}\d{1,3}""")
 
 /** Limit bridge injection to web origins; native callbacks still validate the exact origin. */
 internal val PLEXOH_WEB_MESSAGE_ORIGIN_RULES: Set<String> = setOf("http://*", "https://*")
+
+internal fun isAllowedPopupBridgeMethod(method: String): Boolean = method in setOf(
+    "onPopupBlocked",
+    "onBackgroundTabBlocked",
+    "onVideoAdBlocked",
+    "onStrictNetworkBlocked",
+    "onTrackerBlocked",
+    "onBlobDataDownloaded",
+    "onBlobChunkStarted",
+    "onBlobChunkPart",
+    "onBlobChunkCompleted",
+    "onBlobChunkAborted",
+    "onBlobDownloadFailed"
+)
 
 internal fun isTrustedWebViewBridgeCaller(
     pageUrl: String?,

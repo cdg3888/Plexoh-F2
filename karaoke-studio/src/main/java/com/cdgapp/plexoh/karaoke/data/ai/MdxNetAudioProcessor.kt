@@ -256,7 +256,7 @@ class MdxNetAudioProcessor(
                     } catch (t: Throwable) {
                         writeDiagnostic(
                             "ERROR_CHUNK procesadas=$processedSamples/$totalSamples " +
-                                "tipo=${t.javaClass.name} mensaje=${t.message}\n"
+                                "tipo=${t.javaClass.name} mensaje=${sanitizeKaraokeDiagnosticText(t.message.orEmpty())}\n"
                         )
                         throw t
                     }
@@ -344,7 +344,7 @@ class MdxNetAudioProcessor(
                 "DuracionProcesadaSeg=${"%.3f".format(java.util.Locale.US, processedDurationSec)}\n" +
                 "FactorTiempoReal=${"%.4f".format(java.util.Locale.US, realtimeFactor)}\n"
         )
-        Log.i(TAG, "Informe de diagnóstico: ${diagnosticFile?.absolutePath ?: "no configurado"}")
+        Log.i(TAG, "Informe de diagnóstico actualizado")
     }
 
     private fun processChunkStereo(chunkLeft: FloatArray, chunkRight: FloatArray) {
@@ -416,7 +416,7 @@ class MdxNetAudioProcessor(
         runCatching {
             file.parentFile?.mkdirs()
             file.appendText(line, Charsets.UTF_8)
-        }.onFailure { Log.w(TAG, "No se pudo escribir informe diagnóstico", it) }
+        }.onFailure { Log.w(TAG, "No se pudo escribir informe diagnóstico (${it.javaClass.simpleName})") }
     }
 
     private fun computeStft(samples: FloatArray, outReal: FloatArray, outImag: FloatArray) {

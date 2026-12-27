@@ -11,17 +11,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -53,8 +49,6 @@ class YtDlpEngineInitializer @Inject constructor(
 ) {
     private val initMutex = Mutex()
     private val updateMutex = Mutex()
-    private val backgroundUpdateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val updateCheckScheduled = AtomicBoolean(false)
     private val httpClient: OkHttpClient = baseHttpClient.newBuilder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -71,7 +65,7 @@ class YtDlpEngineInitializer @Inject constructor(
     private val _versionName = MutableStateFlow<String?>(null)
     val versionName: StateFlow<String?> = _versionName.asStateFlow()
 
-    suspend fun ensureInitialized(triggerBackgroundUpdate: Boolean = true): String? {
+    suspend fun ensureInitialized(): String? {
         if (!initialized) {
             initMutex.withLock {
                 if (!initialized) {
@@ -86,9 +80,6 @@ class YtDlpEngineInitializer @Inject constructor(
                 }
             }
         }
-        if (triggerBackgroundUpdate) {
-            scheduleBackgroundUpdateCheckIfNeeded()
-        }
         return _versionName.value
     }
 
@@ -100,7 +91,7 @@ class YtDlpEngineInitializer @Inject constructor(
                 val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim() ?: "NIGHTLY"
                 return@withLock YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE to currentVersion
             }
-            ensureInitialized(triggerBackgroundUpdate = false)
+            ensureInitialized()
             val channel = resolveUpdateChannel()
             val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim()
             DiagnosticLogger.record(
@@ -138,58 +129,7 @@ class YtDlpEngineInitializer @Inject constructor(
         }
     }
 
-    private fun scheduleBackgroundUpdateCheckIfNeeded() {
-        val state = preferences.state.value
-        val interval = state.updateCheckInterval
-        if (interval == UpdateCheckInterval.MANUAL || interval.hours <= 0L) return
-        if (!networkChecker.isNetworkAvailable()) return
-
-        val intervalMillis = interval.hours * 3_600_000L
-        val now = System.currentTimeMillis()
-        if (now - state.lastUpdateCheckMillis < intervalMillis) return
-        if (!updateCheckScheduled.compareAndSet(false, true)) return
-
-        backgroundUpdateScope.launch {
-            var checkedSuccessfully = false
-            try {
-                updateMutex.withLock {
-                    val latestState = preferences.state.value
-                    if (System.currentTimeMillis() - latestState.lastUpdateCheckMillis < intervalMillis) {
-                        return@withLock
-                    }
-                    val channel = resolveUpdateChannel()
-                    val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim()
-                    DiagnosticLogger.record(
-                        "yt-dlp",
-                        "Inicio de actualización en segundo plano canal=NIGHTLY; versión instalada=${currentVersion ?: "desconocida"}"
-                    )
-                    val status = performResilientUpdate(channel)
-                    checkedSuccessfully = true
-                    val newVer = YoutubeDL.getInstance().versionName(context)
-                    if (!newVer.isNullOrBlank()) {
-                        _versionName.value = newVer
-                    }
-                    DiagnosticLogger.record(
-                        "yt-dlp",
-                        "Fin de actualización en segundo plano canal=NIGHTLY; estado=$status; versión anterior=${currentVersion ?: "desconocida"}; versión instalada=${newVer ?: "desconocida"}"
-                    )
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (err: Exception) {
-                // Evitar reintentos continuos ante rate-limit o errores transitorios
-                checkedSuccessfully = true
-                DiagnosticLogger.record("yt-dlp", "Actualización en segundo plano omitida", err)
-            } finally {
-                if (checkedSuccessfully) {
-                    preferences.recordUpdateCheckTimestamp(System.currentTimeMillis())
-                }
-                updateCheckScheduled.set(false)
-            }
-        }
-    }
-
-    private fun performResilientUpdate(channel: YoutubeDL.UpdateChannel): YoutubeDL.UpdateStatus {
+    private fun performResilientUpdate(channel: YoutubeDL.UpdateChannel): YoutubeDL.UpdateStatus {    private fun performResilientUpdate(channel: YoutubeDL.UpdateChannel): YoutubeDL.UpdateStatus {
         val currentVersion = YoutubeDL.getInstance().versionName(context)?.trim()
         val latestTag = fetchLatestReleaseTagWithoutRateLimit(channel)
         if (!latestTag.isNullOrBlank() &&
