@@ -438,7 +438,7 @@ fun PlexohVideoPlayerOverlay(
                     fillScreenZoom = fillScreenZoom,
                     onToggleFullscreen = ::toggleFullscreen,
                     onToggleResizeMode = { fillScreenZoom = !fillScreenZoom },
-                    onToggleOrientation = { forceLandscape = !forceLandscape },
+                    onToggleOrientation = ::toggleFullscreenOrientation,
                     onRequestInfo = ::openTechnicalInfoDialog,
                     onVideoMetricsUpdated = { liveMetrics = it }
                 )
@@ -658,7 +658,7 @@ fun PlexohVideoPlayerOverlay(
                         fillScreenZoom = fillScreenZoom,
                         onToggleFullscreen = ::toggleFullscreen,
                         onToggleResizeMode = { fillScreenZoom = !fillScreenZoom },
-                        onToggleOrientation = { forceLandscape = !forceLandscape },
+                        onToggleOrientation = ::toggleFullscreenOrientation,
                         onRequestInfo = ::openTechnicalInfoDialog,
                         onVideoMetricsUpdated = { liveMetrics = it }
                     )
@@ -681,7 +681,7 @@ fun PlexohVideoPlayerOverlay(
                         fillScreenZoom = fillScreenZoom,
                         onToggleFullscreen = ::toggleFullscreen,
                         onToggleResizeMode = { fillScreenZoom = !fillScreenZoom },
-                        onToggleOrientation = { forceLandscape = !forceLandscape },
+                        onToggleOrientation = ::toggleFullscreenOrientation,
                         onRequestInfo = ::openTechnicalInfoDialog,
                         onVideoMetricsUpdated = { liveMetrics = it }
                     )
