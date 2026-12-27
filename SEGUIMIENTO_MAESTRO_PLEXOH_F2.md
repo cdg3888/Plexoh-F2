@@ -1238,3 +1238,13 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 5. Reconciliar el estado histórico de las secciones anteriores en una edición controlada, sin borrar evidencia histórica ni repetir auditorías que ya tienen prueba actual.
 
 **Límites de esta revisión:** estática contra archivos de la rama y lectura del historial de Actions. No se editó código funcional, no se hizo build local, no se generó Release ni se probó un dispositivo físico.
+
+
+## Corrección mínima de privacidad en cancelaciones — 26 dic 2026
+
+- **Archivo:** `app/src/main/java/com/cdgapp/plexoh/data/worker/MediaDownloadWorker.kt`.
+- **Cambio:** las dos ramas de cancelación ya no pasan el objeto Throwable completo a `Log.i`; registran solo el identificador interno de tarea y la clase de excepción. Así se evita que el stack trace/causa completa exponga rutas o URLs en Logcat.
+- **Commit:** [`464207f`](https://github.com/cdg3888/Plexoh-F2/commit/464207fc3218e053af30d1b69a2623ee4e461536).
+- **CI:** la consulta de ejecuciones asociadas al commit no devolvió runs. Por tanto, este cambio queda **pendiente de validación CI**, no se declara probado. No se hizo build local ni prueba física.
+- **Alcance:** cambio de logging en las dos ramas de cancelación; no altera reintentos, cancelación ni resultado de WorkManager. Otros emisores de Logcat todavía deben auditarse.
+
