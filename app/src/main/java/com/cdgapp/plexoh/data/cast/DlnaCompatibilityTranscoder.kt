@@ -147,14 +147,9 @@ internal object DlnaCompatibilityTranscoder {
             process = startedProcess
             activeProcess = startedProcess
 
-            // Drain FFmpeg output to avoid pipe deadlocks, but keep memory bounded.
-            val outputLog = StringBuilder(4_096)
+            // Drain FFmpeg output to avoid pipe deadlocks without retaining sensitive output.
             startedProcess.inputStream.bufferedReader().useLines { lines ->
-                lines.forEach { line ->
-                    if (outputLog.length < 8_192) {
-                        outputLog.append(line.take(8_192 - outputLog.length)).append('\n')
-                    }
-                }
+                lines.forEach { }
             }
             val exitCode = startedProcess.waitFor()
             val success = exitCode == 0 && outputFile.isFile && outputFile.length() > 0L

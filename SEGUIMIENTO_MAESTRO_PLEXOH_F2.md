@@ -1,3 +1,14 @@
+# Seguimiento operativo — CI #527 aprobada y drenaje seguro de salida DLNA (27 de diciembre de 2026)
+
+- **CI #527:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52110138523), commit `dd6bb63067aabc045bcbfb7e9e1c3eec2df6f825`: **SUCCESS**. APK Debug arm64-v8a, Android Lint/análisis estático, pruebas JVM y Robolectric pasaron; Release quedó omitida. No hay ejecuciones activas al iniciar este lote.
+- **Correcciones validadas:** la prueba de persistencia de `DiagnosticLogger` y el formato ktlint quedan aprobados. Los logs DLNA modificados ya no imprimen rutas locales, comandos completos ni salida cruda de FFmpeg.
+- **Auditoría adicional:** `DlnaCompatibilityTranscoder.kt` todavía acumulaba hasta 8 KiB de salida de FFmpeg en `outputLog`, aunque nunca la utilizaba. Se elimina esa acumulación y se sigue drenando el stream completo para evitar deadlocks; no se registra el contenido.
+- **Validación pendiente:** el cambio de drenaje sin acumulación necesita la siguiente CI Debug/Test. FFmpeg continúa reservado para transcodificación DLNA y otras funciones existentes; no se usa para karaoke.
+- **Próximas prioridades:** prueba directa de propagación de cancelación en `CaptureQueueRepository`; auditoría del flujo navegador→reproductor sin relajar controles de origen; pruebas de miniaturas AV1/VP9/audio y fullscreen horizontal; validación física en Samsung SM-A750G Android 10.
+- **Restricciones:** solo rama `Remejoras-Cambios`; no tocar `main`, no crear ramas, no build local ni Release. No hacer otro commit mientras CI esté activa.
+
+---
+
 # Seguimiento operativo — CI #526: fallo de test y sanitización DLNA (27 de diciembre de 2026)
 
 - **CI #526:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52088286208), commit `11126f8d43cb3a25e79ebf8479de666fc7dcce1f`. APK Debug arm64-v8a, Android Lint, JVM y Robolectric de su job específico pasaron; el job combinado de análisis estático terminó en fallo porque Kover ejecutó `:app:testTvDebugUnitTest` y falló `DiagnosticLoggerTest.removingIssuePersistsLatestIssueState` (aserción en la línea 242). Release omitida.
