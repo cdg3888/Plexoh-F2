@@ -1,3 +1,61 @@
+# Estado canónico vigente — 26 de diciembre de 2026
+
+> Esta sección es la referencia operativa actual. Las entradas posteriores a este bloque son historial/evidencia y no deben interpretarse automáticamente como tareas todavía abiertas. Antes de reabrir una tarea, contrastar el código actual, los tests y la ejecución CI más reciente.
+
+## Estado de rama y validación
+
+- **Rama de trabajo autorizada:** `Remejoras-Cambios`. No trabajar sobre `main` ni crear ramas nuevas.
+- **Último cambio documental:** README simplificado en el commit [`c2822fb`](https://github.com/cdg3888/Plexoh-F2/commit/c2822fbfbf28546fb39b2b965df1d4bf969748e7).
+- **Última CI funcional confirmada en esta revisión:** Debug Test #511, ejecución [52042258289](https://github.com/cdg3888/Plexoh-F2/actions/runs/52042258289), completada con éxito sobre el commit anterior `b3cbff4`. La actualización solo documental del README no devolvió una ejecución asociada; no atribuirle un resultado de CI que no existe.
+- **Alcance validado:** los trabajos incluidos en Debug Test #511 pasaron. Esto no demuestra ausencia de crashes ni valida todos los flujos en dispositivo.
+- **No validado:** prueba física Android 10/SM-A750G; reproducción real del vídeo desde navegador; fullscreen horizontal desde Biblioteca/Sniffer/navegador; transmisión Sniffer → Chromecast; APK Release. No generar Release como parte de este trabajo.
+- **Regla de ejecución:** no hacer commits mientras haya CI activa; no compilar localmente; correcciones pequeñas y pruebas dirigidas; mantener los flujos existentes de Sniffer/NewPipe/yt-dlp/FFmpeg para sus usos actuales. Karaoke no puede usar FFmpeg como fallback.
+
+## Backlog operativo vigente — orden de prioridad
+
+Los estados describen la evidencia disponible, no una afirmación de que el fallo esté reproducido.
+
+| Prioridad | Área | Estado y siguiente acción |
+|---|---|---|
+| P0 | Navegador al pulsar Play | **Reportado por el usuario; causa sin confirmar.** Seguir el puente HTML5 → stream detectado → diálogo → coordinator → preparación Media3/LibVLC. Añadir pruebas de matching de URL y de fallo del puente/player; no debilitar validaciones de origen. |
+| P0 | Sniffer → Chromecast | **Crash reportado; no reproducido aquí.** La guarda de coordinator añade feedback cuando es null, pero no prueba que resuelva el crash. Inspeccionar callback, sesión, proxy/servidor y limpieza; se necesita diagnóstico Debug/dispositivo para cerrar. |
+| P1 | Fullscreen horizontal | **Problema reportado; causa parcial candidata.** Homogeneizar el callback de orientación manual y la lógica automática; cubrir vídeo 16:9, 9:16, dimensiones desconocidas, rotación y restauración en Biblioteca/Sniffer/navegador. |
+| P1 | Ciclo de vida DLNA/LAN | **Riesgo estático.** Asegurar cierre del servidor local si falla SetAVTransportURI/Play y al cancelar/finalizar; pruebas de fallo antes/después de iniciar servidor. |
+| P1 | Media3 y redirecciones | **Cobertura insuficiente, fuga no demostrada.** Tests same-origin conserva auth; cross-origin elimina Cookie/Authorization; HTTPS→HTTP no filtra credenciales; cubrir HLS y medios autenticados antes de cambiar factories. |
+| P1 | Privacidad de Logcat | **Hallazgo estático.** Revisar logs directos de transcodificador y worker que pueden exponer rutas/comandos/Throwable; sustituir por etapa, tipo de error y texto saneado. Auditar emisores y exportación de diagnóstico sin romper el diagnóstico Debug. |
+| P1 | Importación de backup | **Riesgo de restauración parcial.** Definir semántica merge/replace y rollback/transaction; inyectar un fallo después de una mutación y comprobar recuperación antes de cambiar implementación. Tratar backups como sensibles. |
+| P1 | Biblioteca / miniaturas tras rescan | **Problema reportado; extractor ya valida JPEG.** Seguir la asociación entre scanner, URI, repositorio y thumbnails para `Descargas/Plexoh`; no repetir la hipótesis de que falta compresión JPEG sin nueva evidencia. |
+| P1 | Cabeceras del Sniffer | **Privacidad/compatibilidad por verificar.** Rastrear Cookie/Authorization desde detección hasta playback, logs, backup y solicitudes cross-origin; preservar reproducción autenticada. |
+| P1 | CaptureQueue | **Manejo de error existente; prueba de integración pendiente.** Probar fallo del DAO al persistir el estado de error, cancelación y recuperación tras reinicio; evitar que un elemento quede en ANALYZING. No reabrir la afirmación ya corregida de que no existe captura de excepción. |
+| P2 | Comparación de versión yt-dlp | **Riesgo estático.** `contains` puede comparar mal versiones/sufijos; identificar formato real y añadir casos de prueba antes de reemplazarlo. |
+| P2 | Diagnóstico Debug | **Implementación existente; revisar robustez/rendimiento.** Sustituir esperas arbitrarias de tests por sincronización determinista; medir E/S bajo ráfagas antes de optimizar; conservar flush de crash y opción de apagar diagnóstico para ahorrar memoria. En Release no incluir diagnóstico rutinario, salvo el comportamiento mínimo de errores graves acordado. |
+| P2 | Manifiesto y seguridad de red | **Revisión pendiente.** Verificar componentes exportados, deep links, concesiones URI, FileProvider y tráfico cleartext antes de cambiar configuración global necesaria para medios heredados. |
+| P2 | Actualización de caché | **Decisión funcional pendiente.** El límite de caché se determina al crear el evictor; decidir si los ajustes deben aplicarse en caliente y solo entonces diseñar recreación segura. |
+| P2 | Migraciones Room | **Ruta 1→8 ya tiene prueba.** Ampliar solo con fixtures fiables de esquemas intermedios; no marcar tests de migración como ausentes. |
+
+## Cobertura ya existente que no debe repetirse como si faltara
+
+- El workflow Debug Test #511 pasó sus cuatro grupos principales reportados: pruebas JVM, compilación Debug APK, Robolectric y análisis estático/Lint. Revisar el detalle de la ejecución enlazada antes de inferir más alcance.
+- `BrowserNavigationPolicyTest` cubre URLs placeholder (`about:blank`) y URLs HTTP/HTTPS reales; el cierre de pestaña aún necesita confirmación física.
+- `KaraokeStudioWorkerAndSchedulerTest.concurrentSameFileAndOperationReturnsTheRetainedWorkId` cubre la carrera de trabajo único retenido. No reabrir sin regresión.
+- `VideoThumbnailExtractor` ya crea/valida JPEG y tiene pruebas de archivos vacíos/truncados y separación de miniaturas audio/vídeo; el rescan sigue investigándose aguas arriba.
+- `PlexohDatabaseMigrationTest` cubre la migración secuencial v1→v8 y preservación de datos.
+- `DiagnosticLogger` y `DiagnosticRedactor` ya existen con pruebas; auditar huecos concretos, no proponer reemplazarlos desde cero.
+- `DlnaTransportController` todavía necesita pruebas dirigidas de limpieza; los tests existentes de proxy/Cast no sustituyen esos casos.
+
+## Próximo lote de trabajo
+
+1. Completar pruebas dirigidas del navegador→player y corregir el matching de URL solo si los tests confirman el fallo.
+2. Corregir el callback de orientación manual con una prueba de regresión para fullscreen horizontal.
+3. Añadir pruebas de cleanup del servidor DLNA y corregir los caminos de error confirmados.
+4. Sanear los logs directos que revelen rutas/comandos y agregar pruebas de redacción.
+5. Añadir tests de redirecciones Media3 preservando la reproducción autenticada.
+6. Añadir fault-injection a backup y CaptureQueue antes de cambiar semántica de persistencia.
+7. Rastrear el flujo de miniaturas tras rescan desde la biblioteca, y luego verificar yt-dlp/versiones, manifiesto y configuración de caché.
+8. Actualizar esta sección después de cada lote con commit, CI exacta, tests ejecutados y validación física pendiente.
+
+---
+
 ## Corrección — navegador vuelve a página en blanco al cerrar (2026-12-26)
 
 - Evidencia del usuario: al pulsar la X en una página abierta, la barra muestra `about:blank` y el área de contenido queda completamente blanca, en vez de mostrar la página inicial del navegador.
