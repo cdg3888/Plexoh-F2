@@ -42,9 +42,9 @@ class PlexohCookieManager @Inject constructor(
 ) {
     private val cookiesDir = File(context.filesDir, "cookies").apply { mkdirs() }
 
-    private companion object {
-        const val MAX_COOKIE_FILE_BYTES = 2 * 1024 * 1024
-        const val MAX_COOKIE_BATCH_BYTES = 5 * 1024 * 1024
+    companion object {
+        internal const val MAX_COOKIE_FILE_BYTES = 2 * 1024 * 1024
+        internal const val MAX_COOKIE_BATCH_BYTES = 5 * 1024 * 1024
 
         internal fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
             require(maxBytes > 0) { "El límite de lectura debe ser positivo" }
@@ -62,6 +62,22 @@ class PlexohCookieManager @Inject constructor(
             }
             return output.toString(StandardCharsets.UTF_8.name())
         }
+
+        private val YOUTUBE_AUTH_COOKIE_NAMES = setOf(
+            "SID",
+            "HSID",
+            "SSID",
+            "APISID",
+            "SAPISID",
+            "__Secure-1PSID",
+            "__Secure-3PSID",
+            "LOGIN_INFO"
+        )
+
+        private val INSTAGRAM_AUTH_COOKIE_NAMES = setOf(
+            "sessionid",
+            "ds_user_id"
+        )
     }
     private val netscapeCookiesFile = File(cookiesDir, "imported_cookies.txt")
 
@@ -659,21 +675,4 @@ class PlexohCookieManager @Inject constructor(
         return entries
     }
 
-    private companion object {
-        val YOUTUBE_AUTH_COOKIE_NAMES = setOf(
-            "SID",
-            "HSID",
-            "SSID",
-            "APISID",
-            "SAPISID",
-            "__Secure-1PSID",
-            "__Secure-3PSID",
-            "LOGIN_INFO"
-        )
-
-        val INSTAGRAM_AUTH_COOKIE_NAMES = setOf(
-            "sessionid",
-            "ds_user_id"
-        )
-    }
 }

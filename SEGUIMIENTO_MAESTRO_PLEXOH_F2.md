@@ -1,3 +1,14 @@
+# Seguimiento operativo — CI #523 falló por compilación de cookies; corrección (27 de diciembre de 2026)
+
+- **CI #523:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52065464680), commit `65796f203f655a06fc8dbc5d7ede3d9f655ca9c1`: **FAILURE** en compilación Kotlin; JVM, Robolectric, APK Debug y Lint fallaron como consecuencia de ese error de compilación. Release quedó omitida.
+- **Causa confirmada:** `PlexohCookieManager.kt` contenía dos `companion object`, no permitidos por Kotlin. Los conjuntos `YOUTUBE_AUTH_COOKIE_NAMES` y `INSTAGRAM_AUTH_COOKIE_NAMES` quedaron en el segundo bloque, por lo que también aparecieron referencias sin resolver.
+- **Corrección preparada:** consolidar constantes, helper de lectura acotada y conjuntos de cookies en un único `companion object`. Se mantienen los límites de 2 MiB por archivo y 5 MiB por lote, y la propagación de `CancellationException`.
+- **Estado:** la corrección requiere una nueva ejecución CI; no se considera validada hasta que termine correctamente.
+- **Siguientes prioridades tras CI limpio:** auditoría del flujo navegador→reproductor, fallos/cancelación de DLNA y privacidad de logs, miniaturas y fullscreen horizontal. Prueba física Android 10 / Samsung SM-A750G pendiente.
+- **Restricciones:** rama `Remejoras-Cambios`; no modificar `main`, no crear ramas, no builds locales ni Release; no hacer otro commit mientras CI esté activa.
+
+---
+
 # Seguimiento operativo — CI #522 aprobado y siguiente lote (27 de diciembre de 2026)
 
 - **CI #522:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52063957429), commit `db181ac0a5aedca22173dcb1ca3040f27a0e73ec`: **SUCCESS**. Pasaron JVM, Robolectric, compilación APK Debug Test arm64-v8a, Android Lint, detekt, ktlint y Kover. Release quedó omitida.
