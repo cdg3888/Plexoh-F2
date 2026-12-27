@@ -1497,3 +1497,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Cambio de código:** mientras el sitio siga en allowlist, las hojas de ajustes muestran la configuración global como base. Al cambiar un módulo, el proveedor convierte el sitio a reglas granulares preservando la política global para los módulos no seleccionados.
 - **Archivos:** `BrowserScreen.kt`, `RealShieldFilterProvider.kt`, `RealShieldFilterProviderTest.kt`.
 - **Validación:** pendiente CI del commit que contiene este ajuste. Sin build local ni prueba física; confirmar posteriormente el flujo de controles en WebView Android real.
+
+
+# Auditoría del navegador — restricción adicional del puente WebView (27 de diciembre de 2026)
+
+- **Base:** `Remejoras-Cambios` en `3a92bb00b0bd618c6ef8b811a711acf49b545edc`; CI #538 terminó correctamente y no había ejecuciones activas al preparar este lote.
+- **Hallazgo:** `WebViewCompat.addWebMessageListener` registraba `PlexohNativeBridge` con la regla global `*`. La validación nativa ya comparaba origen, esquema, host y puerto y restringía los eventos de subframes, pero la regla global permitía inyectar el objeto puente también en esquemas no web antes de que la validación rechazara llamadas.
+- **Cambio:** limitar la inyección del puente a `http://*` y `https://*`; se conserva la validación exacta de origen en `isTrustedWebViewBridgeCaller` y no se amplían los permisos de subframes. Se agregan pruebas unitarias para evitar volver a `*` y excluir `file://*`/`content://*`.
+- **Alcance:** endurecimiento defensivo; no cambia el bloqueo de anuncios, las descargas ni los permisos de navegación. La regla amplia dentro de HTTP/HTTPS se mantiene para que el navegador siga funcionando con sitios arbitrarios.
+- **Estado:** cambio de código y pruebas preparado en un único commit con este archivo maestro. Pendiente de CI; no se declara validado hasta que finalice. Sin build local, sin Release y sin prueba física del dispositivo.

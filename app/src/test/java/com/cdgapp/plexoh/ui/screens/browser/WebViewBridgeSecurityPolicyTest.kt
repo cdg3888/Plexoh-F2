@@ -6,6 +6,15 @@ import org.junit.Test
 
 class WebViewBridgeSecurityPolicyTest {
     @Test
+    fun bridgeIsInjectedOnlyIntoHttpAndHttpsOrigins() {
+        assertTrue(PLEXOH_WEB_MESSAGE_ORIGIN_RULES.contains("http://*"))
+        assertTrue(PLEXOH_WEB_MESSAGE_ORIGIN_RULES.contains("https://*"))
+        assertFalse(PLEXOH_WEB_MESSAGE_ORIGIN_RULES.contains("*"))
+        assertFalse(PLEXOH_WEB_MESSAGE_ORIGIN_RULES.contains("file://*"))
+        assertFalse(PLEXOH_WEB_MESSAGE_ORIGIN_RULES.contains("content://*"))
+    }
+
+    @Test
     fun acceptsMatchingMainFrameOriginAndDefaultPorts() {
         assertTrue(isTrustedWebViewBridgeCaller("https://EXAMPLE.com/watch?v=1", "https://example.com", true, "onBlobChunkStarted"))
         assertTrue(isTrustedWebViewBridgeCaller("https://example.com:443/watch", "https://example.com", true, "onInternalVideoPlayRequested"))

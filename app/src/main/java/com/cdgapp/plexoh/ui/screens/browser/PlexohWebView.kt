@@ -876,7 +876,7 @@ fun PlexohWebView(
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                         runCatching {
                             removePlexohMessageListener(this)
-                            WebViewCompat.addWebMessageListener(this, "PlexohNativeBridge", setOf("*")) { _, message, sourceOrigin, isMainFrame, replyProxy ->
+                            WebViewCompat.addWebMessageListener(this, "PlexohNativeBridge", PLEXOH_WEB_MESSAGE_ORIGIN_RULES) { _, message, sourceOrigin, isMainFrame, replyProxy ->
                                 jsBridge.dispatchMessage(message.data.orEmpty(), sourceOrigin, isMainFrame, replyProxy)
                             }
                         }.onFailure {
@@ -1909,6 +1909,9 @@ private fun isIpLiteralWebHost(host: String): Boolean =
     host.contains(':') || IPV4_LITERAL_PATTERN.matches(host)
 
 private val IPV4_LITERAL_PATTERN = Regex("""(?:\d{1,3}\.){3}\d{1,3}""")
+
+/** Limit bridge injection to web origins; native callbacks still validate the exact origin. */
+internal val PLEXOH_WEB_MESSAGE_ORIGIN_RULES: Set<String> = setOf("http://*", "https://*")
 
 internal fun isTrustedWebViewBridgeCaller(
     pageUrl: String?,
