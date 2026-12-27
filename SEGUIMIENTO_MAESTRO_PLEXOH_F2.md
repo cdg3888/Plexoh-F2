@@ -1518,3 +1518,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Cobertura existente:** `BrowserTabCallbackPolicyTest.kt` ya verifica que se acepten únicamente callbacks de la pestaña activa y que se rechace identidad vacía. La nueva integración usa esa política para los dos callbacks previamente sin protección.
 - **Pendiente de validación:** este cambio todavía requiere CI. No se ejecutó build local ni Release; la prueba física en Android 10 sigue pendiente.
 - **Siguiente auditoría:** revisar callbacks de ventanas emergentes y el ciclo de vida de WebView temporal; comprobar especialmente que su limpieza no afecte una descarga legítima ni deje callbacks obsoletos.
+
+
+# Corrección de carrera al eliminar incidencias de diagnóstico — 27 de diciembre de 2026
+
+- **Base:** rama `Remejoras-Cambios`, commit `9216902edbb4acc4fcf3c4896e79b1c0605bc151`; CI #540 finalizó con fallo en la prueba TV `DiagnosticLoggerTest.removingIssuePersistsLatestIssueState` y ktlint señaló el formato de `isolatedContext()`.
+- **Causa técnica identificada:** la inicialización podía reescribir el archivo de incidencias a partir de una instantánea leída antes de que `removeIssue()` o `clear()` invalidaran esa generación. Esa escritura de arranque podía resucitar temporalmente una incidencia eliminada y competir con su guardado asíncrono.
+- **Corrección funcional:** la reescritura del archivo inicial ahora comprueba la generación de incidencias bajo `issueLock`; si hubo una eliminación o limpieza durante la carga, no escribe la instantánea obsoleta.
+- **Prueba reforzada:** `removingIssuePersistsLatestIssueState` espera primero a que la incidencia esté realmente persistida y después exige que el archivo exista con una lista vacía tras eliminarla. También se corrige el formato ktlint de `isolatedContext()`.
+- **Validación:** pendiente de CI Debug Test. No se ejecutó build local ni Release; tampoco se considera validado el comportamiento en dispositivo físico.

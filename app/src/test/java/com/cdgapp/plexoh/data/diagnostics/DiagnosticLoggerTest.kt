@@ -154,13 +154,16 @@ class DiagnosticLoggerTest {
         val logger = DiagnosticLogger(context)
         try {
             logger.log("UnitTest", "Failed request token=private-token", IllegalStateException("token=private-token"))
+            awaitCondition {
+                issuesFile.exists() &&
+                    runCatching { org.json.JSONArray(issuesFile.readText()).length() == 1 }.getOrDefault(false)
+            }
             val issueId = logger.pendingIssues.value.first().id
             logger.removeIssue(issueId)
             awaitCondition { logger.pendingIssues.value.none { it.id == issueId } }
             awaitCondition {
-                runCatching {
-                    !issuesFile.exists() || org.json.JSONArray(issuesFile.readText()).length() == 0
-                }.getOrDefault(false)
+                issuesFile.exists() &&
+                    runCatching { org.json.JSONArray(issuesFile.readText()).length() == 0 }.getOrDefault(false)
             }
         } finally {
             logger.release()
@@ -230,7 +233,9 @@ class DiagnosticLoggerTest {
 
     private fun isolatedContext(): Context {
         val application = RuntimeEnvironment.getApplication()
-        val directory = File(application.cacheDir, "diagnostic-test-" + UUID.randomUUID()).apply { mkdirs() }
+        val directory = File(application.cacheDir, "diagnostic-test-" + UUID.randomUUID()).apply {
+            mkdirs()
+        }
         return object : ContextWrapper(application) {
             override fun getFilesDir(): File = directory
         }

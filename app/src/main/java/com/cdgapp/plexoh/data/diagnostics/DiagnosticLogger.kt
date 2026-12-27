@@ -106,7 +106,13 @@ class DiagnosticLogger @Inject constructor(
                         }
                         // Rewrite only after the whole JSON document parsed successfully. Keep
                         // malformed files intact for diagnosis instead of replacing them with [].
-                        runCatching { writeIssuesFile(list) }
+                        synchronized(issueLock) {
+                            // A removal/clear that happens during startup must not be overwritten
+                            // by the stale issue snapshot that was just loaded from disk.
+                            if (initializationIssueGeneration == issueGeneration) {
+                                runCatching { writeIssuesFile(list) }
+                            }
+                        }
                         list
                     } else {
                         emptyList()
