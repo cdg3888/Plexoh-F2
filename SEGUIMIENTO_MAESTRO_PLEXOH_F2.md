@@ -1,3 +1,12 @@
+# Seguimiento de CI — corrección de normalización file:// (27 de diciembre de 2026)
+
+- **CI #521** ([ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52055177327), commit `78785cd553c71ef3be78b7c693658259ab7a0368)): **FAILURE**. APK Debug compiló correctamente, pero falló una prueba nueva en JVM y Robolectric: `PlexohDownloadsFolderScannerTest.pathIdentityNormalizesFilePathAndFileUriToSameIdentity`. La comparación mostró que `file://` se interpretó como una ruta relativa dentro del directorio del runner.
+- **Corrección aplicada en este lote:** extraer la ruta de URI `file:` mediante `java.net.URI` antes de canonicalizarla, evitando depender de la implementación de `android.net.Uri` usada por tests JVM. Se mantiene el tratamiento de `content://` por separado.
+- **Estado:** la corrección aún no está validada; el siguiente CI debe confirmar JVM, Robolectric, Lint y APK Debug. No se ejecuta Release ni build local.
+- **Siguiente prioridad tras CI limpio:** limitar la lectura de importación de cookies y añadir pruebas de tamaño/cancelación. La asociación de biblioteca y las miniaturas siguen requiriendo más pruebas de integración; navegador Play, orientación horizontal y Sniffer→Chromecast aún necesitan validación dirigida y física.
+
+---
+
 # Actualización operativa — corrección de identidad de archivos y CI #520 (27 de diciembre de 2026)
 
 - **Rama:** `Remejoras-Cambios`. La ejecución [CI #520](https://github.com/cdg3888/Plexoh-F2/actions/runs/52053424479), commit `eaf775f0833338b2c20dbbbad6eb2a2e5aaba2d9`, terminó **SUCCESS** en APK Debug, JVM, Lint/análisis estático y Robolectric; Release se omitió. No es una validación física.

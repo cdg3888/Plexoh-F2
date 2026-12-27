@@ -13,6 +13,7 @@ import com.cdgapp.plexoh.data.local.DownloadItemEntity
 import com.cdgapp.plexoh.data.worker.MediaDownloadWorker
 import com.cdgapp.plexoh.data.worker.VideoThumbnailExtractor
 import java.io.File
+import java.net.URI
 import java.util.Locale
 import java.util.UUID
 
@@ -67,12 +68,15 @@ internal object PlexohDownloadsFolderScanner {
     internal fun buildPathIdentity(pathOrUri: String): String {
         val raw = pathOrUri.trim()
         if (raw.isBlank()) return raw
+        // java.net.URI is deterministic in local JVM tests and correctly extracts
+        // file:///absolute/path even when Android Uri is provided by a test stub.
+        if (raw.startsWith("file:", ignoreCase = true)) {
+            val filePath = runCatching { URI(raw).path }.getOrNull()?.takeIf { it.isNotBlank() } ?: raw
+            return runCatching { File(filePath).canonicalPath }.getOrDefault(File(filePath).absolutePath)
+        }
         val uri = runCatching { Uri.parse(raw) }.getOrNull()
         return when (uri?.scheme?.lowercase(Locale.US)) {
             "content" -> uri.normalizeScheme().toString()
-            "file" -> runCatching {
-                File(uri.path ?: raw).canonicalPath
-            }.getOrDefault(File(uri.path ?: raw).absolutePath)
             null, "" -> runCatching { File(raw).canonicalPath }.getOrDefault(File(raw).absolutePath)
             else -> uri.normalizeScheme().toString()
         }
