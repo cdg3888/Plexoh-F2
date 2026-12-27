@@ -1460,3 +1460,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Archivos:** `BrowserScreen.kt`, `BrowserViewModel.kt`, `BrowserTabCallbackPolicy.kt`, `BrowserTabCallbackPolicyTest.kt`.
 - **Estado:** cambio preparado en esta revisión; pendiente de commit/CI y validación en dispositivo. No se afirma que resuelva el crash al pulsar Play: esa causa aún no está reproducida. La protección de Shield y la sesión privada siguen siendo tareas separadas y abiertas.
 - **Verificación requerida:** CI Debug Test completa; después, en Android 10, alternar dos pestañas con navegación/cargas simultáneas y confirmar que URL, título y progreso siempre pertenecen a la pestaña visible. Mantener los logs saneados.
+
+
+## Corrección de privacidad de errores WebView — 27 dic 2026
+
+- **Rama:** `Remejoras-Cambios`.
+- **Hallazgo confirmado:** el diagnóstico de errores de carga de página principal registraba la URL completa y la descripción del error. Una URL puede incluir parámetros de sesión o tokens; la descripción puede contener detalles innecesarios.
+- **Cambio funcional:** el registro conserva la clasificación y el código numérico, pero omite URL y descripción. El callback HTTP separado sigue recibiendo la URL internamente para reconocer respuestas 401/403 de Instagram/Facebook; no se registra en ese cambio.
+- **Alcance:** privacidad del diagnóstico de errores de carga WebView; no corrige ni se atribuye el crash al pulsar Play.
+- **Validación:** pendiente CI del commit que contiene este cambio. Sin build local ni prueba física.
