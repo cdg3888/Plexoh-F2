@@ -1,3 +1,15 @@
+# Seguimiento operativo — CI #528 aprobada y saneamiento de logs de miniaturas (27 de diciembre de 2026)
+
+- **Última CI validada antes de este cambio:** [CI #528](https://github.com/cdg3888/Plexoh-F2/actions/runs/52112032223), commit `58554c4af092e0f3037260df95c8173b59099014`: **SUCCESS**. Lint/análisis estático, APK Debug arm64-v8a, pruebas JVM y Robolectric pasaron; Release quedó omitida intencionalmente.
+- **Cambio de esta revisión:** `VideoThumbnailExtractor.kt` deja de registrar rutas completas de medios en errores de extracción de portada, MediaMetadataRetriever y fallback FFmpeg. Los mensajes conservan el tipo de excepción, sin incluir la ruta ni el texto completo de la excepción.
+- **Alcance:** saneamiento de privacidad de logs únicamente; no modifica la estrategia de extracción ni elimina FFmpeg de miniaturas u otras funciones. FFmpeg no se utiliza para separar voces en karaoke.
+- **Auditoría de miniaturas aún abierta:** el reescaneo llama a `repairThumbnailIfNeeded` y actualiza `thumbnailPath` cuando genera una miniatura. Sigue pendiente reproducir por qué ciertos archivos AV1/VP9/audio no muestran miniatura tras reescaneo; no atribuir causa sin prueba.
+- **Próximas prioridades:** (1) probar ciclo de vida real de `CaptureQueueRepository` para cancelación y fallo del DAO; (2) tests de limpieza de `DlnaTransportController` al fallar `SetAVTransportURI`/`Play`; (3) seguir navegador→reproductor interno sin debilitar validación de origen; (4) prueba de regresión para fullscreen horizontal; (5) validación física pendiente en Samsung SM-A750G Android 10.
+- **Validación:** el saneamiento debe pasar una nueva CI Debug/Test. No se afirma éxito hasta que termine. No hay ejecución activa en las últimas ocho runs consultadas antes de este commit.
+- **Restricciones:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, no build local ni Release; no hacer otro commit mientras CI esté activa.
+
+---
+
 # Seguimiento operativo — CI #527 aprobada y drenaje seguro de salida DLNA (27 de diciembre de 2026)
 
 - **CI #527:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52110138523), commit `dd6bb63067aabc045bcbfb7e9e1c3eec2df6f825`: **SUCCESS**. APK Debug arm64-v8a, Android Lint/análisis estático, pruebas JVM y Robolectric pasaron; Release quedó omitida. No hay ejecuciones activas al iniciar este lote.

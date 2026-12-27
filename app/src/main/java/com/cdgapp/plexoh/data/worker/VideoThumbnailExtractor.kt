@@ -233,7 +233,7 @@ object VideoThumbnailExtractor {
             if (!writeJpegThumbnail(bitmap!!, outputFile, 88)) return null
             outputFile.absolutePath
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudo extraer la portada incrustada de $audioPathOrUri", e)
+            Log.w(TAG, "No se pudo extraer la portada incrustada (${e.javaClass.simpleName})")
             null
         } finally {
             bitmap?.recycle()
@@ -316,7 +316,7 @@ object VideoThumbnailExtractor {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "MediaMetadataRetriever falló para $videoPathOrUri", e)
+            Log.w(TAG, "MediaMetadataRetriever falló (${e.javaClass.simpleName})")
         } finally {
             bestFallbackBitmap?.let { if (!it.isRecycled) it.recycle() }
             runCatching { retriever.release() }
@@ -445,7 +445,7 @@ object VideoThumbnailExtractor {
                 null
             }
         } catch (e: Exception) {
-            Log.w(TAG, "FFmpeg fallback thumbnail extraction failed for $mediaPathOrUri", e)
+            Log.w(TAG, "Falló el fallback FFmpeg de miniaturas (${e.javaClass.simpleName})")
             runCatching { thumbFile.delete() }
             null
         } finally {
