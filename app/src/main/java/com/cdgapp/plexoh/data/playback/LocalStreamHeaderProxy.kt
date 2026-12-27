@@ -513,8 +513,11 @@ class LocalStreamHeaderProxy(
     override fun close() {
         running.set(false)
         runCatching { serverSocket.close() }
-        activeSockets.toList().forEach { runCatching { it.close() } }
-        activeCalls.toList().forEach { runCatching { it.cancel() } }
+        // Concurrent collections can change between toList()'s size check and iteration.
+        // Iterate their weakly-consistent views directly so shutdown cannot throw
+        // NoSuchElementException while request workers are removing entries.
+        activeSockets.forEach { socket -> runCatching { socket.close() } }
+        activeCalls.forEach { call -> runCatching { call.cancel() } }
         activeCalls.clear()
         callsByResponse.clear()
         runCatching { executor.shutdownNow() }

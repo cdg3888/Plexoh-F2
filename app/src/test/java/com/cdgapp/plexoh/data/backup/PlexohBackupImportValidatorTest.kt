@@ -102,7 +102,6 @@ class PlexohBackupImportValidatorTest {
         PlexohBackupImportValidator.validate(JSONObject("""{"shield":{"globalConfig":{},"allowlist":[]}}"""))
     }
 
-
     @Test
     fun rejectsInvalidSettingsFieldTypesBeforeImport() {
         val invalidSettings = listOf(
@@ -237,5 +236,4 @@ class PlexohBackupImportValidatorTest {
             JSONObject("""{"favorites":[{"createdAtMillis":9223372036854775807}]}""")
         )
     }
-
 }

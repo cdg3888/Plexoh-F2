@@ -1,3 +1,14 @@
+# Correcciones de CI #537 — cierre concurrente del proxy y formato ktlint (27 de diciembre de 2026)
+
+- **Base verificada:** rama `Remejoras-Cambios`, commit `f0196ea048d54e0de63fec20583d865e2711643b`. La ejecución [#537](https://github.com/cdg3888/Plexoh-F2/actions/runs/52130468410) finalizó con fallo; no había trabajos activos antes de preparar este lote.
+- **Causa del test:** `CastAndProxyTest.localProxyDoesNotForwardCredentialLikeHeadersToAnotherOrigin` completaba la solicitud pero fallaba en `proxy.close()` (línea 376). El cierre convertía conjuntos concurrentes a listas con `toList()`; si un worker retiraba un socket/llamada entre la consulta del tamaño y la iteración, podía producirse `NoSuchElementException`.
+- **Corrección funcional:** el cierre del proxy itera directamente las vistas débilmente consistentes de los conjuntos concurrentes para cerrar sockets y cancelar llamadas, evitando la copia intermedia vulnerable a esa carrera. Se conserva el filtrado de credenciales entre orígenes; no se desactiva ni omite la prueba.
+- **Ktlint:** ordenados los imports de `CastAndProxyTest.kt`; eliminadas líneas vacías sobrantes en `PlexohBackupImportValidatorTest.kt`; colocado el cuerpo de expresión de `LibraryViewModelTest.item` en la línea esperada.
+- **Validación de referencia:** #537 pasó la APK Debug arm64-v8a, las pruebas JVM y Robolectric; falló el job combinado de análisis al reportar los errores de formato y una prueba TV (191 de 192 pruebas completadas correctamente). Release se omitió según la política del proyecto.
+- **Estado tras la corrección:** cambio funcional y saneamiento de formato agrupados en un único commit para evitar varias ejecuciones por cambios de documentación aislados. Sin build local ni Release. La corrección queda **pendiente de validación CI**; no se declara aprobada hasta que termine la ejecución nueva.
+
+---
+
 # Corrección del navegador — comparación segura de URLs (27 de diciembre de 2026)
 
 - **Rama:** `Remejoras-Cambios`; cambio funcional preparado sobre el HEAD `a640908477dc87bbf68776266377cb67d36f88ba`.
