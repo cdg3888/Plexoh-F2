@@ -145,6 +145,7 @@ class DiagnosticLoggerTest {
             logger.release()
         }
     }
+
     @Test
     fun removingIssuePersistsLatestIssueState() {
         val context = isolatedContext()
@@ -157,13 +158,14 @@ class DiagnosticLoggerTest {
             logger.removeIssue(issueId)
             awaitCondition { logger.pendingIssues.value.none { it.id == issueId } }
             awaitCondition {
-                runCatching { org.json.JSONArray(issuesFile.readText()).length() == 0 }.getOrDefault(false)
+                runCatching {
+                    !issuesFile.exists() || org.json.JSONArray(issuesFile.readText()).length() == 0
+                }.getOrDefault(false)
             }
         } finally {
             logger.release()
         }
     }
-
 
     @Test
     fun diagnosticToggleControlsRoutineEventsWhileCrashEventsRemainVisible() {

@@ -121,7 +121,7 @@ internal object DlnaCompatibilityTranscoder {
         val nativeLibraryDir = context.applicationInfo.nativeLibraryDir
         val ffmpegBin = File(nativeLibraryDir, "libffmpeg.so")
         if (!ffmpegBin.isFile) {
-            DiagnosticLogger.record("CastTranscoder", "libffmpeg.so no encontrado en $nativeLibraryDir")
+            DiagnosticLogger.record("CastTranscoder", "No se encontró la biblioteca FFmpeg requerida")
             return false
         }
 
@@ -160,14 +160,17 @@ internal object DlnaCompatibilityTranscoder {
             val success = exitCode == 0 && outputFile.isFile && outputFile.length() > 0L
             if (!success) {
                 runCatching { outputFile.delete() }
-                DiagnosticLogger.record("CastTranscoder", "Transcodificación falló exit=$exitCode out=${outputLog.toString().take(300)}")
+                DiagnosticLogger.record("CastTranscoder", "Transcodificación falló (código de salida $exitCode)")
             }
             success
         } catch (e: Exception) {
             process?.let { runCatching { it.destroyCompat() } }
             runCatching { outputFile.delete() }
-            Log.w(TAG, "Transcode command failed: $command", e)
-            DiagnosticLogger.record("CastTranscoder", "Excepción en transcodificación", e)
+            Log.w(TAG, "Transcode failed (${e.javaClass.simpleName})")
+            DiagnosticLogger.record(
+                "CastTranscoder",
+                "Excepción en transcodificación (${e.javaClass.simpleName})"
+            )
             false
         } finally {
             if (activeProcess === process) {

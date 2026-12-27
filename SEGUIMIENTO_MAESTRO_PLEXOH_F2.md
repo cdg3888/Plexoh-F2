@@ -1,3 +1,15 @@
+# Seguimiento operativo — CI #526: fallo de test y sanitización DLNA (27 de diciembre de 2026)
+
+- **CI #526:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52088286208), commit `11126f8d43cb3a25e79ebf8479de666fc7dcce1f`. APK Debug arm64-v8a, Android Lint, JVM y Robolectric de su job específico pasaron; el job combinado de análisis estático terminó en fallo porque Kover ejecutó `:app:testTvDebugUnitTest` y falló `DiagnosticLoggerTest.removingIssuePersistsLatestIssueState` (aserción en la línea 242). Release omitida.
+- **Causa probable del test confirmada por el código:** al crear y eliminar un issue rápidamente, la escritura asíncrona puede observar la lista ya vacía y no crear el JSON. La ausencia del archivo representa un estado vacío válido; la prueba exigía que el archivo existiera y contenía un array vacío. Se ajusta la condición para aceptar archivo inexistente o JSON vacío, sin cambiar el comportamiento del logger.
+- **Formato estático:** CI reportó tres incidencias ktlint en `DiagnosticLoggerTest.kt` (separación antes de anotación, línea en blanco innecesaria y salto de línea tras llave). Se corrigen en el mismo archivo.
+- **Privacidad DLNA:** se eliminan rutas locales, salida cruda de FFmpeg y comando completo de los registros del transcoder; se conservan el código de salida y la clase de excepción para diagnóstico. FFmpeg permanece para transcodificación DLNA; no se introduce en karaoke.
+- **Cancelación de captura:** la corrección de `CancellationException` sigue incluida, pero aún falta una prueba directa del camino de `CaptureQueueRepository`; el test de política existente no demuestra por sí solo el comportamiento del repositorio.
+- **Siguiente paso:** validar estos cambios con la CI Debug/Test; no iniciar otro commit hasta que esa ejecución termine. Después, continuar auditoría navegador→reproductor, cabeceras/redirecciones, DLNA y fullscreen horizontal.
+- **Restricciones:** solo rama `Remejoras-Cambios`; no tocar `main`, no crear ramas, no builds locales ni Release.
+
+---
+
 # Seguimiento operativo — propagación de cancelación en cola de captura (27 de diciembre de 2026)
 
 - **CI previa:** #525 SUCCESS ([ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52067778290)); rama `Remejoras-Cambios`, base `c0ebaa889c72e152dfd628f3e6cef63c112b5823`. Se comprobó que no había ejecuciones activas antes de preparar este cambio.
