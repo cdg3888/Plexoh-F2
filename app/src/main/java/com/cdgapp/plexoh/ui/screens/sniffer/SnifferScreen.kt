@@ -80,7 +80,16 @@ fun SnifferScreen(
             scope.launch { snackbarHostState.showSnackbar(unsupportedReason) }
             return
         }
-        activityCoordinator?.requestScreencast(
+        val coordinator = activityCoordinator
+        if (coordinator == null) {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    "No se pudo iniciar la transmisión: el coordinador de actividad no está disponible."
+                )
+            }
+            return
+        }
+        coordinator.requestScreencast(
             streamUrl = stream.url,
             title = stream.title,
             mimeType = mimeType,
