@@ -1112,3 +1112,36 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - La vista en tiempo real refleja eventos que llegan a `DiagnosticLogger`; esto no garantiza por sí solo capturar fallos de cualquier módulo si sus rutas de error nunca llaman al registrador. Sigue pendiente una auditoría de emisores/catch/logging para localizar esos caminos sin instrumentación.
 - Estado de esta modificación: commit de pruebas y maestro pendiente de CI. No declarar las pruebas aprobadas hasta que pase la CI Debug completa (JVM, Robolectric Mobile/TV, Lint, detekt, ktlint, Kover y APK arm64-v8a). Release continúa omitido y no se ejecutan builds locales.
 - Restricciones: rama `Remejoras-Cambios`; no modificar `main`, no publicar Release, evitar secretos en registros y mantener el buffer acotado para no aumentar innecesariamente el uso de RAM.
+
+
+## Auditoría estática enfocada — Navegador y Sniffer/Cast (2026-12-26, revisión de HEAD fe2c3cd)
+
+**Alcance actual:** lectura de `PlexohWebView.kt`, `BrowserScreen.kt`, `BrowserViewModel.kt`, `SnifferScreen.kt`, `SnifferViewModel.kt`, `PlexohActivityCoordinator.kt`, `GoogleDlnaScreencastProvider.kt` y `CastAndProxyTest.kt`. No se ejecutaron builds, pruebas, CI nuevas ni pruebas en dispositivo; no se modificó código funcional.
+
+### Navegador — hallazgos
+
+- **WEB-A01 — cierre X / página inicial:** la protección de `about:blank` está presente en `onPageStarted`: limpia el estado de la página y no publica el placeholder como navegación. El arreglo está en el código actual, pero sigue sin prueba física Android 10. En `onPageFinished` no hay una exclusión equivalente explícita para el placeholder; conviene cubrir ese callback en una prueba de regresión, sin asumir que sea la causa del crash.
+- **WEB-A02 — recuperación de renderer:** `onRenderProcessGone` registra el evento, limpia Blob y WebViews temporales, quita el listener y destruye el renderer; intenta recrear el WebView si no hubo otro fallo en los últimos 10 segundos. Si vuelve a fallar dentro de ese intervalo, evita el bucle y deja recarga manual. Pendiente validar que no se pierdan la pestaña activa, los controles y el fullscreen.
+- **WEB-A03 — ventana emergente temporal:** `onCreateWindow` crea un WebView temporal con JavaScript habilitado y cookies de terceros desactivadas, y programa limpieza a los 10 segundos. Las rutas de redirección/descarga limpian el WebView; falta prueba de que todas las rutas de popup bloqueado, popup permitido, cierre temprano y timeout liberen el recurso exactamente una vez.
+- **WEB-A04 — errores y diagnóstico:** `onReceivedError` y `onReceivedHttpError` registran únicamente fallos de marco principal. Los fallos de segmentos y subrecursos no aparecen como error principal, por diseño actual; diferenciar en diagnóstico errores de página y de medio para poder investigar HLS/DASH sin inundar la interfaz.
+- **WEB-A05 — cabeceras/cookies hacia Sniffer:** `shouldInterceptRequest` recopila cabeceras no volátiles, añade Referer/Origin/User-Agent y obtiene Cookie para la URL solicitada antes de llamar a `inspectNetworkRequest`. No se confirmó una fuga; falta verificar que la captura no persista secretos indebidamente y que el origen del recurso se mantenga separado del origen de la página. La redacción del logger no equivale a redacción de los headers almacenados en el modelo Sniffer.
+- **WEB-A06 — navegación/ciclo de vida:** la lógica de navegación principal y la temporal de popups tienen políticas diferentes. Falta una matriz instrumentada para redirects encadenados, ventanas, back/forward, cambio rápido de pestaña, retorno Browser→Sniffer→Browser, rotación y descargas Blob canceladas. No cambiar las políticas Shield ni el puente sin esas pruebas.
+
+### Sniffer → Chromecast/DLNA — hallazgos
+
+- **CAST-A01 — solicitud que no llega al coordinador (riesgo funcional confirmado por inspección):** `SnifferScreen.requestCast()` valida el stream y después llama con safe-call a `activityCoordinator?.requestScreencast(...)`. Si `LocalActivityCoordinator.current` es null, la acción no muestra error ni feedback: el toque puede parecer ignorado. No demuestra el crash reportado, pero sí una ruta de fallo silencioso. Corrección propuesta mínima: mostrar Snackbar si el coordinador es null y registrar un evento de diagnóstico no sensible; comprobar además que el proveedor de CompositionLocal cubra todas las rutas de Sniffer.
+- **CAST-A02 — diagnóstico del proveedor:** `GoogleDlnaScreencastProvider` registra fallos en preparación/inicio de Cast y en el callback de resultado remoto; gestiona estado Error y libera proxy/servidor en varios caminos. Esto mejora observabilidad, pero no prueba que se capture una excepción ocurrida antes del proveedor ni una excepción fatal fuera de `Exception`.
+- **CAST-A03 — sesión asíncrona:** `castToChromecastDevice` puede devolver éxito tras seleccionar una ruta, antes de que la sesión y la carga de medio terminen. El resultado definitivo llega por listeners/callbacks. La prueba de integración debe distinguir “ruta seleccionada”, “sesión conectada” y “medio cargado/rechazado”, y verificar que la UI refleje cada transición.
+- **CAST-A04 — estado pendiente y recursos:** el stream pendiente, el servidor LAN y el proxy de cabeceras se limpian en los caminos principales de fallo/cancelación/sesión terminada. Falta probar fallos entre creación del proxy, selección de ruta, inicio de sesión y callback remoto, incluyendo cancelar o iniciar dos solicitudes seguidas; no se encontró evidencia estática suficiente para atribuir el crash a una línea concreta.
+- **CAST-A05 — crash real aún no reproducido:** el problema Sniffer→Chromecast sigue abierto. No declarar solucionado sin exportación TXT/diagnóstico de la APK Debug en el Samsung Galaxy A7 (Android 10), incluyendo etapa exacta, tipo de stream y stacktrace saneado. No incluir URL firmada, cookies ni cabeceras privadas.
+- **CAST-A06 — DLNA y Chromecast comparten recursos pero tienen caminos distintos:** conservar ambos flujos; no rediseñar ni eliminar FFmpeg del resto de la app. Karaoke sigue sin usar FFmpeg como fallback de separación IA.
+
+### Plan de cierre, ordenado por prioridad
+
+1. Corregir el feedback silencioso de `activityCoordinator == null` con cambio mínimo y test de la rama de ausencia; antes del commit, comprobar que no haya CI activa.
+2. Añadir pruebas dirigidas para la política de callbacks `about:blank` y limpieza de WebView temporal, solo si pueden probarse sin instrumentación Android real.
+3. Añadir pruebas del proveedor/coordinador para transiciones de Cast, callback de carga fallida, cancelación y dos solicitudes consecutivas; reutilizar tests existentes y no duplicar cobertura.
+4. Auditar el punto donde se persisten los headers de Sniffer, especialmente Cookie/Authorization, separado de la redacción de logs.
+5. Validar en dispositivo físico la X del navegador y Sniffer→Chromecast con diagnóstico Debug activado. Sin dispositivo/Logcat, esos dos puntos permanecen pendientes.
+
+**Resultado de esta pasada:** auditoría estática ampliada completada; no se ejecutó ni se cambió código funcional. Hallazgo accionable prioritario: ausencia de feedback cuando el coordinador de actividad es null. Crash Chromecast: causa todavía desconocida.
