@@ -468,8 +468,16 @@ fun BrowserScreen(
                                 onUserAgentChanged = { userAgent -> viewModel.onWebViewUserAgentChanged(activeTab.id, userAgent) },
                                 onTitleChanged = { title -> viewModel.onWebViewTitleChanged(activeTab.id, title) },
                                 onProgressChanged = { progress -> viewModel.onWebViewProgressChanged(activeTab.id, progress) },
-                                onShieldBlockedNotice = viewModel::onShieldBlockedNotice,
-                                onHttpErrorReceived = viewModel::onHttpErrorReceived,
+                                onShieldBlockedNotice = { reason, blockedUrl ->
+                                    if (BrowserTabCallbackPolicy.isCurrentTab(activeTab.id, viewModel.uiState.value.activeTabId)) {
+                                        viewModel.onShieldBlockedNotice(reason, blockedUrl)
+                                    }
+                                },
+                                onHttpErrorReceived = { statusCode, url ->
+                                    if (BrowserTabCallbackPolicy.isCurrentTab(activeTab.id, viewModel.uiState.value.activeTabId)) {
+                                        viewModel.onHttpErrorReceived(statusCode, url)
+                                    }
+                                },
                                 onBrowserDownloadRequested = { url, fileName, userAgent, mimeType, cookie, referer ->
                                     viewModel.startBrowserDownload(url, fileName, userAgent, mimeType, cookie, referer)
                                 },

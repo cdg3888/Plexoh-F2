@@ -1506,3 +1506,15 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Cambio:** limitar la inyección del puente a `http://*` y `https://*`; se conserva la validación exacta de origen en `isTrustedWebViewBridgeCaller` y no se amplían los permisos de subframes. Se agregan pruebas unitarias para evitar volver a `*` y excluir `file://*`/`content://*`.
 - **Alcance:** endurecimiento defensivo; no cambia el bloqueo de anuncios, las descargas ni los permisos de navegación. La regla amplia dentro de HTTP/HTTPS se mantiene para que el navegador siga funcionando con sitios arbitrarios.
 - **Estado:** cambio de código y pruebas preparado en un único commit con este archivo maestro. Pendiente de CI; no se declara validado hasta que finalice. Sin build local, sin Release y sin prueba física del dispositivo.
+
+
+---
+
+# Auditoría del navegador — aislamiento de avisos tardíos entre pestañas (27 de diciembre de 2026)
+
+- **Base:** rama `Remejoras-Cambios`, commit `5811af81bdb2db348008eb6af18efa7496a74b9f`; CI #539 finalizó SUCCESS antes de este cambio y no había ejecuciones activas al preparar el lote.
+- **Hallazgo:** los callbacks de `onHttpErrorReceived` y `onShieldBlockedNotice` no estaban asociados a la identidad de la pestaña. Una respuesta HTTP tardía (por ejemplo, 401/403) o un aviso de bloqueo de un WebView anterior podía actualizar el aviso visible en la pestaña actualmente seleccionada.
+- **Corrección aplicada:** `BrowserScreen.kt` ahora verifica `BrowserTabCallbackPolicy.isCurrentTab(activeTab.id, viewModel.uiState.value.activeTabId)` antes de aplicar esos dos callbacks a la UI. No cambia las reglas de bloqueo, navegación ni las descargas.
+- **Cobertura existente:** `BrowserTabCallbackPolicyTest.kt` ya verifica que se acepten únicamente callbacks de la pestaña activa y que se rechace identidad vacía. La nueva integración usa esa política para los dos callbacks previamente sin protección.
+- **Pendiente de validación:** este cambio todavía requiere CI. No se ejecutó build local ni Release; la prueba física en Android 10 sigue pendiente.
+- **Siguiente auditoría:** revisar callbacks de ventanas emergentes y el ciclo de vida de WebView temporal; comprobar especialmente que su limpieza no afecte una descarga legítima ni deje callbacks obsoletos.
