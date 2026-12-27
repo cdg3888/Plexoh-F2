@@ -21,22 +21,29 @@ internal class DlnaTransportController(private val context: Context) {
             }
             rawUrl
         }
-        val metadata = buildDidlMetadata(mediaUrl, title, mimeType)
         try {
-            invoke(device, "SetAVTransportURI", buildString {
-                append("<InstanceID>0</InstanceID>")
-                append("<CurrentURI>${xmlEscape(mediaUrl)}</CurrentURI>")
-                append("<CurrentURIMetaData>${xmlEscape(metadata)}</CurrentURIMetaData>")
-            })
-        } catch (_: IllegalStateException) {
-            invoke(device, "SetAVTransportURI", buildString {
-                append("<InstanceID>0</InstanceID>")
-                append("<CurrentURI>${xmlEscape(mediaUrl)}</CurrentURI>")
-                append("<CurrentURIMetaData></CurrentURIMetaData>")
-            })
+            val metadata = buildDidlMetadata(mediaUrl, title, mimeType)
+            try {
+                invoke(device, "SetAVTransportURI", buildString {
+                    append("<InstanceID>0</InstanceID>")
+                    append("<CurrentURI>${xmlEscape(mediaUrl)}</CurrentURI>")
+                    append("<CurrentURIMetaData>${xmlEscape(metadata)}</CurrentURIMetaData>")
+                })
+            } catch (_: IllegalStateException) {
+                invoke(device, "SetAVTransportURI", buildString {
+                    append("<InstanceID>0</InstanceID>")
+                    append("<CurrentURI>${xmlEscape(mediaUrl)}</CurrentURI>")
+                    append("<CurrentURIMetaData></CurrentURIMetaData>")
+                })
+            }
+            invoke(device, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
+            activeDevice = device
+        } catch (failure: Throwable) {
+            // A local media server must not outlive a failed DLNA hand-off.
+            activeDevice = null
+            runCatching { stopLocalServer() }
+            throw failure
         }
-        invoke(device, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>")
-        activeDevice = device
     }
 
     fun stop() {
