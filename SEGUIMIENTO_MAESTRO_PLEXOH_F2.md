@@ -1,3 +1,11 @@
+# Seguimiento operativo — CI #522 aprobado y siguiente lote (27 de diciembre de 2026)
+
+- **CI #522:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52063957429), commit `db181ac0a5aedca22173dcb1ca3040f27a0e73ec`: **SUCCESS**. Pasaron JVM, Robolectric, compilación APK Debug Test arm64-v8a, Android Lint, detekt, ktlint y Kover. Release quedó omitida.
+- **Corrección confirmada:** la normalización de rutas locales y URI `file://` ahora pasa la prueba JVM y Robolectric que había fallado en CI #521. La identidad de URI `content://` sigue separada.
+- **Siguiente lote en preparación:** limitar lectura de importación de cookies en `PlexohCookieManager`, con límite por archivo y acumulado por lote, además de preservar cancelaciones de coroutine. Debe validarse en CI antes de considerarlo terminado.
+- **Pendiente después del lote:** pruebas dirigidas del handoff navegador→reproductor, fallos/cancelación de DLNA y privacidad de logs; luego integración de miniaturas y fullscreen horizontal. Prueba física en Android 10 / Samsung SM-A750G sigue pendiente.
+- **Restricciones:** rama `Remejoras-Cambios`; no modificar `main`, no crear ramas, no builds locales ni Release. No hacer otro commit mientras CI esté activa.
+
 # Seguimiento de CI — corrección de normalización file:// (27 de diciembre de 2026)
 
 - **CI #521** ([ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52055177327), commit `78785cd553c71ef3be78b7c693658259ab7a0368)): **FAILURE**. APK Debug compiló correctamente, pero falló una prueba nueva en JVM y Robolectric: `PlexohDownloadsFolderScannerTest.pathIdentityNormalizesFilePathAndFileUriToSameIdentity`. La comparación mostró que `file://` se interpretó como una ruta relativa dentro del directorio del runner.

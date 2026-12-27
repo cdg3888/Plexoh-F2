@@ -5,11 +5,15 @@ import android.net.Uri
 import android.webkit.CookieManager
 import com.cdgapp.plexoh.data.preferences.PlexohPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.nio.charset.StandardCharsets
 import java.net.URI
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +41,28 @@ class PlexohCookieManager @Inject constructor(
     private val preferences: PlexohPreferences
 ) {
     private val cookiesDir = File(context.filesDir, "cookies").apply { mkdirs() }
+
+    private companion object {
+        const val MAX_COOKIE_FILE_BYTES = 2 * 1024 * 1024
+        const val MAX_COOKIE_BATCH_BYTES = 5 * 1024 * 1024
+
+        internal fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
+            require(maxBytes > 0) { "El límite de lectura debe ser positivo" }
+            val output = ByteArrayOutputStream(minOf(maxBytes, 8192))
+            val buffer = ByteArray(8192)
+            input.use { stream ->
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count < 0) break
+                    if (output.size() > maxBytes - count) {
+                        throw IllegalArgumentException("El archivo de cookies supera el límite permitido (${maxBytes / 1024} KiB)")
+                    }
+                    output.write(buffer, 0, count)
+                }
+            }
+            return output.toString(StandardCharsets.UTF_8.name())
+        }
+    }
     private val netscapeCookiesFile = File(cookiesDir, "imported_cookies.txt")
 
     private val _sessionState = MutableStateFlow(CookieSessionSummary())
@@ -257,30 +283,35 @@ class PlexohCookieManager @Inject constructor(
 
     suspend fun importFromUri(uri: Uri): Result<CookieImportResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                it.readText()
+            val content = context.contentResolver.openInputStream(uri)?.use {
+                readBoundedUtf8(it, MAX_COOKIE_FILE_BYTES)
             } ?: error("No se pudo leer el archivo de cookies")
             importRawCookies(content, requireNetscapeFormat = true).getOrThrow()
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun importFromUris(uris: List<Uri>): Result<CookieImportResult> = withContext(Dispatchers.IO) {
         runCatching {
             if (uris.isEmpty()) error("No se seleccionaron archivos de cookies")
             var totalImportedFromBatch = 0
+            var totalBytesRead = 0
             var filesImported = 0
             var lastError: Throwable? = null
             uris.forEach { uri ->
                 val fileResult = runCatching {
-                    val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                        it.readText()
+                    val remainingBatchBytes = MAX_COOKIE_BATCH_BYTES - totalBytesRead
+                    if (remainingBatchBytes <= 0) error("La importación supera el límite total permitido (5 MiB)")
+                    val content = context.contentResolver.openInputStream(uri)?.use {
+                        readBoundedUtf8(it, minOf(MAX_COOKIE_FILE_BYTES, remainingBatchBytes))
                     } ?: error("No se pudo leer el archivo seleccionado")
+                    totalBytesRead += content.toByteArray(StandardCharsets.UTF_8).size
                     importRawCookies(content, requireNetscapeFormat = true).getOrThrow()
                 }
                 fileResult.onSuccess { res ->
                     filesImported++
                     totalImportedFromBatch += res.importedCount
                 }.onFailure { err ->
+                    if (err is CancellationException) throw err
                     lastError = err
                 }
             }
@@ -304,7 +335,7 @@ class PlexohCookieManager @Inject constructor(
                     "Importadas $totalImportedFromBatch cookies (total activo: ${currentSummary.totalCookiesCount}). $sessionsLabel"
                 }
             )
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun importRawCookies(
