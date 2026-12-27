@@ -1,3 +1,14 @@
+# Corrección del navegador — comparación segura de URLs (27 de diciembre de 2026)
+
+- **Rama:** `Remejoras-Cambios`; cambio funcional preparado sobre el HEAD `a640908477dc87bbf68776266377cb67d36f88ba`.
+- **Corrección:** `SocialPostUrlMatcher.isSameResourceUrl()` permite equivalencias seguras de esquema/host sin distinguir mayúsculas, puerto predeterminado y fragmento; conserva ruta y query exactas, incluidos tokens. Rechaza URLs inválidas, no HTTP(S) y URLs con credenciales.
+- **Integración:** `BrowserViewModel.openDetectedStreamInInternalPlayer()` usa el comparador para `DetectedStream.url` y `preferredDownloadUrl`; no usa coincidencia parcial ni amplía los orígenes permitidos del puente WebView.
+- **Regresión añadida:** pruebas de equivalencia de URL y rechazo de ruta, query/token, host/origen, esquemas no HTTP(S), credenciales y URL nula.
+- **Validación previa:** CI #531 terminó SUCCESS (JVM, Robolectric, APK Debug Test arm64-v8a y Lint/Detekt/ktlint/Kover); Release omitido. Tras este commit debe ejecutarse la nueva CI. No se ha ejecutado build local.
+- **Limitación:** la causa del crash al pulsar Play no está confirmada; la corrección aborda un posible fallo de coincidencia en el traspaso. La prueba física en Samsung SM-A750G / Android 10 sigue pendiente.
+
+---
+
 # Auditoría prioritaria del navegador — revisión estática completada (27 de diciembre de 2026)
 
 - **Base revisada:** rama `Remejoras-Cambios`, HEAD `175ce1c4fab66600f931d3d1e0c88f9e3248ed4c`; CI #530 [SUCCESS](https://github.com/cdg3888/Plexoh-F2/actions/runs/52115774104). Lint/análisis estático, pruebas JVM, Robolectric y APK Debug Test arm64-v8a pasaron; Release se omitió intencionalmente. Al comenzar esta actualización no había ejecuciones activas.

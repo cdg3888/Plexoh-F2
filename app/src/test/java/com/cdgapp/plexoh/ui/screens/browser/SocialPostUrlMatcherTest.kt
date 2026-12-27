@@ -37,6 +37,33 @@ class SocialPostUrlMatcherTest {
     }
 
     @Test
+    fun sameResourceUrlNormalizesOnlySchemeHostDefaultPortAndFragment() {
+        assertTrue(
+            SocialPostUrlMatcher.isSameResourceUrl(
+                "HTTPS://Example.COM:443/video.mp4?token=abc#player",
+                "https://example.com/video.mp4?token=abc"
+            )
+        )
+        assertTrue(
+            SocialPostUrlMatcher.isSameResourceUrl(
+                "http://example.com:80/video.mp4",
+                "HTTP://EXAMPLE.COM/video.mp4#fragment"
+            )
+        )
+    }
+
+    @Test
+    fun sameResourceUrlPreservesPathQueryAndOriginIdentity() {
+        val original = "https://example.com/video.mp4?token=abc"
+        assertFalse(SocialPostUrlMatcher.isSameResourceUrl(original, "https://example.com/other.mp4?token=abc"))
+        assertFalse(SocialPostUrlMatcher.isSameResourceUrl(original, "https://example.com/video.mp4?token=xyz"))
+        assertFalse(SocialPostUrlMatcher.isSameResourceUrl(original, "https://cdn.example.com/video.mp4?token=abc"))
+        assertFalse(SocialPostUrlMatcher.isSameResourceUrl(original, "javascript:alert(1)"))
+        assertFalse(SocialPostUrlMatcher.isSameResourceUrl(original, "https://user:pass@example.com/video.mp4?token=abc"))
+        assertFalse(SocialPostUrlMatcher.isSameResourceUrl(null, original))
+    }
+
+    @Test
     fun recognizesSupportedPostPathsOnRealHosts() {
         assertEquals("YouTube", SocialPostUrlMatcher.platformFor("https://www.youtube.com/shorts/abc"))
         assertEquals("Instagram", SocialPostUrlMatcher.platformFor("https://www.instagram.com/reel/abc/"))

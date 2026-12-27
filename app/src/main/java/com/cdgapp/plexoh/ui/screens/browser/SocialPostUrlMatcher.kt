@@ -21,6 +21,22 @@ internal object SocialPostUrlMatcher {
             uri.rawAuthority?.isNotBlank() == true
     }
 
+    /**
+     * Compares two representations of the same HTTP(S) resource without weakening URL identity.
+     * Scheme/host casing, default ports and fragments do not change the HTTP resource; path and
+     * query remain exact so different paths or signed/tokenized URLs never match.
+     */
+    fun isSameResourceUrl(firstUrl: String?, secondUrl: String?): Boolean {
+        if (!isSafeHttpUrl(firstUrl) || !isSafeHttpUrl(secondUrl)) return false
+        val first = runCatching { URI(firstUrl!!.trim()) }.getOrNull() ?: return false
+        val second = runCatching { URI(secondUrl!!.trim()) }.getOrNull() ?: return false
+        return first.scheme.equals(second.scheme, ignoreCase = true) &&
+            first.host.equals(second.host, ignoreCase = true) &&
+            effectivePort(first) == effectivePort(second) &&
+            first.rawPath.orEmpty() == second.rawPath.orEmpty() &&
+            first.rawQuery == second.rawQuery
+    }
+
     /** Reject cross-origin SPA updates because JavascriptInterface cannot identify the calling frame. */
     fun isSameOrigin(currentUrl: String?, candidateUrl: String): Boolean {
         if (currentUrl.isNullOrBlank()) return false

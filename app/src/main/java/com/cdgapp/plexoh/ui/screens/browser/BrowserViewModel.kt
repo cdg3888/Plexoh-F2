@@ -1025,7 +1025,8 @@ class BrowserViewModel @Inject constructor(
         val candidate = rawUrl.trim()
         if (candidate.isBlank()) return false
         val stream = streamSnifferEngine.detectedStreams.value.firstOrNull {
-            it.url == candidate || it.preferredDownloadUrl == candidate
+            SocialPostUrlMatcher.isSameResourceUrl(it.url, candidate) ||
+                SocialPostUrlMatcher.isSameResourceUrl(it.preferredDownloadUrl, candidate)
         } ?: return false
         openStreamPreview(stream)
         return true
