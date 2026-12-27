@@ -41,16 +41,13 @@
 ## Estado operativo vigente
 
 - **Rama de trabajo:** `Remejoras-Cambios`.
-- **HEAD funcional validado:** `0831532339cadc19efea913b85b4ebaab98fb0fd` (`fix: serialize diagnostic writes after initial history load`), rama `Remejoras-Cambios`. CI #481 (run `51989969045`) terminó `success`: APK Debug arm64-v8a, JVM, Robolectric y Lint/detekt/ktlint/Kover correctos; Release omitido. La validación cubre la corrección de sincronización del diagnóstico, no la prueba física de Chromecast.
-- **CI #449 — run 51807824885:** success. Lint/análisis estático, APK Debug, JVM y Robolectric correctos; Release skipped.
-- **CI #444 — run 51744598998:** **success**. Pruebas JVM = success; Robolectric = success; Lint/análisis estático = success; APK Debug arm64-v8a = success; Release = skipped.
-- **CI #443 — run 51739926285:** failure en las pruebas nuevas porque `android.net.Uri.parse` no está disponible en la JVM sin entorno Android; además hubo observaciones de formato/imports. Se corrigió el análisis de URI `file:` usando `java.net.URI` y se limpiaron imports/formato.
-- **CI #444 valida la corrección automatizada**, pero no valida compartir archivos en dispositivo físico ni cierra el inventario completo de emisores URI y grants.
-- **CI #458 — run 51844724395:** `success`, HEAD `b0ca465921363bd979d257df2612baeb9d93c1c6`. Árbol del commit reparado verificado con 335 entradas tras el incidente temporal del commit `631a5f4bbe811177b832598773fb1785d7277326`, cuyo árbol contenía solo el archivo maestro; el commit `b0ca465` restauró el árbol completo y la CI lo validó.
-- **Última comprobación de CI:** #481 (`51989969045`) success. El commit documental `2f8a1a61873ae3b7d8cbc16d4bdf554f99f58243` actualiza el estado y la auditoría Chromecast; no hay evidencia de una CI nueva asociada a ese commit en la consulta actual. No hay cambios funcionales pendientes de validar por ese commit documental.
-- **Alcance de CI:** validación automatizada Debug; no equivale a prueba física ni Release.
-- **Restricciones:** no modificar `main`, no hacer merge ni publicar Release, no compilar localmente. No apilar commits durante CI (`cancel-in-progress: true`).
-
+- **HEAD actual:** `9a04ddb4604701cac266c388a9e8e1854e1011eb` — `fix: report missing coordinator when casting from sniffer`.
+- **CI #509 — run `52035419430`: SUCCESS.** JVM, Robolectric, Lint/detekt/ktlint/Kover y APK Debug Test arm64-v8a finalizaron correctamente; Release quedó `skipped`. [Ver ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52035419430).
+- **CI #508 — run `52033970473`: SUCCESS**, commit documental anterior. [Ver ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52033970473).
+- **Cambio funcional #509:** `SnifferScreen.kt` ahora informa mediante Snackbar si `activityCoordinator` no está disponible, en lugar de omitir la solicitud de Cast silenciosamente. Esto mejora la observabilidad; **no demuestra que el crash real al transmitir a Chromecast esté solucionado**.
+- **Auditoría WebView/Sniffer-Cast (26 dic 2026):** auditoría estática realizada; siguen pendientes pruebas físicas de X/cierre y reapertura del navegador, navegación Browser → Sniffer → Browser y reproducción Sniffer → Chromecast en Android 10.
+- **Media3/cache:** en `PlexohMediaCache.kt` se observó `setAllowCrossProtocolRedirects(true)` y no hay exclusión explícita visible de `Cookie`/`Authorization` en el filtro revisado. Esto **no demuestra fuga**. Pendiente comprobar comportamiento real de redirecciones entre hosts y HTTPS → HTTP, y añadir pruebas de regresión específicas sin romper reproducción autenticada.
+- **Restricciones operativas:** trabajar solo en `Remejoras-Cambios`; no tocar `main`, no crear ramas, no compilar localmente, no publicar Release y no apilar commits mientras una CI esté activa (`cancel-in-progress: true`).
 ## 1. Reglas para evitar tareas repetidas
 
 1. Esta sección de estado y la sección 3 (backlog operativo) son la referencia para decidir qué sigue. El historial de CI de la sección 6 es informativo, no una lista de tareas.
@@ -218,13 +215,14 @@ Estas son propuestas que requieren inventario previo; no bloquearlas hasta termi
 
 ## 5. Próximos pasos en orden
 
-1. #425 validó el rótulo “Herramientas”. #426 introdujo validación anidada de `shield`; su job combinado falló en descargas de artefactos durante Kover.
-2. #427 validó la caché de JARs Robolectric en el job combinado y terminó con todos los jobs ejecutados en verde; Release quedó omitido. La validación anidada de respaldo queda cerrada para CI.
-3. P0-04: continuar auditoría de atomicidad de restauración entre preferencias/Room/Shield y el manejo de `headersJson`, sin alterar reproducción protegida.
-4. P0-05: completar el barrido global de logs/exportaciones y añadir prueba dirigida para saneamiento de archivos de diagnóstico heredados; revisar pérdida potencial de historial por `takeLast(MAX_LOG_CHARS)`.
-5. P0-06: las validaciones de acción de ambas actividades de compartir están implementadas y validadas en #434/#435; continuar con FileProvider, URLs locales/credenciales y consumidores reales.
-6. Actualización de estado: CI #439 (run `51729030154`) y #440 (run `51730357334`) terminaron success para JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release skipped. El HEAD revisado antes de esta actualización documental es `7cbcd3c3b518e7a2b267d830a80957031a4302d0`.
-
+1. **Actualizar continuidad:** estado reconciliado con CI #508 y #509; no repetir la auditoría estática de Navegador/Sniffer-Cast salvo regresión o evidencia nueva.
+2. **P0-02 — Media3/redirecciones (siguiente auditoría):** revisar fábricas de `PlexohMediaCache.kt` y cobertura existente; precisar si Media3 reenvía credenciales al cambiar de host o degradar HTTPS a HTTP. Añadir solo pruebas que cubran huecos identificados; no cambiar política de cabeceras hasta demostrar el comportamiento y preservar reproducción autenticada.
+3. **P0-03 — LAN/Cast:** rastrear ciclo de vida de URL tokenizada y fallos entre creación del proxy, selección de ruta, conexión de sesión y carga del medio. El crash físico sigue abierto; recoger diagnóstico Debug saneado cuando haya acceso al Samsung SM-A750G.
+4. **P0-01 — WebView/Sniffer:** completar trazabilidad de cabeceras/cookies desde interceptación hasta modelo, proxy y persistencia; revisar rutas de popup/Blob/renderer y diseñar matriz de regresión sin duplicar tests existentes.
+5. **P0-05 — Diagnóstico:** completar inventario de emisores de errores en navegador, Sniffer/Cast, descargas, reproducción y Karaoke; comprobar escritura/exportación TXT real y toggle Debug. Mantener secretos y URLs firmadas fuera de los registros.
+6. **P0-04 — Respaldo:** continuar auditoría de restauración parcial entre preferencias/Room/Shield y tratamiento de `headersJson`; no cambiar formato ni compatibilidad sin plan de migración.
+7. **Pruebas físicas pendientes:** navegador X/reapertura, Sniffer → Chromecast y Karaoke ONNX en Android 10/4 GB. CI verde no sustituye estas pruebas.
+8. **Funciones nuevas:** tras cerrar los riesgos principales de auditoría, inventariar y probar una herramienta por vez; no iniciar rediseños amplios ni tareas pesadas automáticamente.
 ## 6. Historial resumido de CI y correcciones relevantes
 
 El historial completo de Actions permanece en GitHub. Esta sección conserva hitos útiles sin convertir cada ejecución en una tarea abierta:
