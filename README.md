@@ -154,7 +154,7 @@ Basado en la auditoría estática del código fuente, se proponen las siguientes
 1. **Ampliación de Pruebas UI e Instrumentadas:** Incrementar la cobertura de pruebas de interfaz de usuario mediante Jetpack Compose UI Test (`androidx.compose.ui.test`) para flujos críticos de navegación, el reproductor multimedia y los filtros del escudo.
 2. **Optimización de Evicción de Caché:** Implementar políticas de limpieza automática en segundo plano para el almacenamiento de `SimpleCache` cuando el volumen multimedia supere los umbrales configurados por el usuario.
 3. **Accesibilidad (TalkBack):** Auditar y enriquecer sistemáticamente todas las etiquetas de accesibilidad (`contentDescription`) y tamaños mínimos de objetivo táctil (48dp) en elementos interactivos complejos de los modales de ecualización y recorte.
-4. **Soportes de Nuevas Plataformas:** Extender el soporte de TV para ofrecer una navegación por D-Pad más fluida en vistas secundarias del navegador y el gestor de descargas.
+4. **Soportes de Nuevas Plataformas:** Extender el soporte de TV para ofrecer una navegación por D-Pad más fluida en vistas secundarias del navegador y el gestor de descargas.\n5. **Navegación aislada (propuesta):** evaluar una sesión separada para sitios con anuncios/redirecciones agresivos, con excepciones por dominio acotadas y sin desactivar globalmente Plexoh Shield. Esta función aún no está implementada.
 
 
 ---
@@ -164,8 +164,8 @@ Basado en la auditoría estática del código fuente, se proponen las siguientes
 El estado operativo, los hallazgos técnicos, las correcciones, las pruebas, los enlaces de CI y el backlog se mantienen únicamente en [`SEGUIMIENTO_MAESTRO_PLEXOH_F2.md`](SEGUIMIENTO_MAESTRO_PLEXOH_F2.md). Este documento evita duplicar allí el historial de auditorías.
 
 - Rama de trabajo prevista: `Remejoras-Cambios`.
-- CI Debug Test #511 pasó en el commit `b3cbff4`; esto valida solo los trabajos ejecutados por ese workflow.
-- Los fallos reportados al reproducir vídeo en el navegador, fullscreen horizontal y Sniffer → Chromecast siguen requiriendo validación funcional y/o física.
+- CI Debug Test #532 pasó en el commit `d1e360b96025dfa53af55e286bed2acb6082825a`; [ver ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52119866010). Esto valida solo los trabajos automatizados ejecutados por ese workflow.
+- El crash al reproducir vídeo en el navegador, fullscreen horizontal y Sniffer → Chromecast siguen abiertos como incidencias que requieren validación funcional y/o física. El navegador/Shield está bajo auditoría prioritaria; las propuestas futuras y el estado detallado viven en el archivo maestro.
 - No se declara validado un APK Release ni una prueba en dispositivo físico por el mero hecho de que CI pase.
 
 Antes de corregir una incidencia, consulta el archivo maestro para comprobar evidencia reciente y evitar repetir auditorías ya cerradas.

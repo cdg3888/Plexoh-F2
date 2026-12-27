@@ -1411,3 +1411,42 @@ Esta pasada volvió a leer el código vigente de `Remejoras-Cambios` y contrast�
 - **CI:** la consulta de ejecuciones asociadas al commit no devolvió runs. Por tanto, este cambio queda **pendiente de validación CI**, no se declara probado. No se hizo build local ni prueba física.
 - **Alcance:** cambio de logging en las dos ramas de cancelación; no altera reintentos, cancelación ni resultado de WorkManager. Otros emisores de Logcat todavía deben auditarse.
 
+
+
+## Auditoría comercial consolidada — navegador, Shield y preparación de producto (27-12-2026)
+
+### Evidencia de repositorio y CI
+- Rama autorizada: `Remejoras-Cambios`.
+- HEAD auditado: `d1e360b96025dfa53af55e286bed2acb6082825a`.
+- CI Debug Test #532: [run 52119866010](https://github.com/cdg3888/Plexoh-F2/actions/runs/52119866010), `success`; la #531 también terminó en `success`. Al consultar las últimas 8 ejecuciones no había ninguna en estado `in_progress` o `queued`.
+- La CI verde confirma únicamente los jobs automatizados de esa ejecución. No confirma el crash al pulsar Play, la navegación real, los anuncios/redirecciones de sitios agresivos, la orientación horizontal ni el comportamiento en el Samsung Galaxy A7 2018 / Android 10.
+- El cambio de coincidencia segura de URL de stream ya está en HEAD y CI #532 pasó. No volver a auditar esa corrección como tarea nueva salvo regresión; permanece pendiente el recorrido integral real HTML5 Play → puente JS → detección → reproductor interno.
+
+### Hallazgo nuevo a seguir — configuración de bloqueo por sitio
+- En `PlexohWebView.kt`, el bloque que calcula la configuración efectiva establece `effectiveAds = false` y `effectiveAntiAdblock = false` cuando `isSiteAllowlisted` es verdadero (la misma excepción se aplica a varias protecciones de esa ruta). Esto puede ser intencional para sitios de confianza, pero no equivale a una excepción limitada para superar una pantalla anti-adblock: una allowlist puede apagar varias capas a la vez.
+- Clasificación: riesgo de diseño/UX por verificar, no vulnerabilidad confirmada. Antes de modificarlo, seguir el origen de `isSiteAllowlisted`, el modelo de configuración por sitio, la persistencia y la UI; distinguir claramente “sitio permitido” de “excepción temporal y limitada”. No desactivar globalmente el bloqueo ni debilitarlo por defecto.
+- La protección contra anuncios, popups, pestañas de fondo, redirecciones, rastreadores y anuncios de vídeo debe probarse como un conjunto de funciones independientes. Un sitio que detecta adblock no debe provocar automáticamente que se desactive el escudo entero.
+
+### Próxima auditoría técnica prioritaria del navegador
+1. **Aislamiento de eventos por pestaña (riesgo estático):** los callbacks URL/título/progreso que llegan desde `PlexohWebView` no incluyen `tabId`; `BrowserViewModel.onWebViewUrlChanged` y `onWebViewTitleChanged` actualizan la pestaña activa, y el progreso modifica estado global. Revisar todas las llamadas y el ciclo de vida antes de cambiar firmas. Si se confirma la ruta de eventos tardíos, asociar cada callback al ID propietario y actualizar estado global solo cuando esa pestaña siga activa. Añadir pruebas deterministas. No atribuirle el crash sin evidencia.
+2. **Matriz de Shield/adblock:** reglas de red y filtrado DOM; bloqueo de popups y pestañas de fondo; redirecciones HTTP/HTTPS y esquemas no web; anti-adblock; anuncios de vídeo; allowlist y ajustes por dominio; excepciones de permisos; consumo de CPU/memoria y posibles observadores/timers repetidos. Cubrir interacciones, no solo pruebas unitarias de reglas.
+3. **Navegación aislada (función futura, no implementada):** sesión separada de cookies/almacenamiento/caché; controles de redirección y ventanas emergentes; confirmación visible antes de destinos externos; descargas controladas; sin puente JavaScript privilegiado en sitios no confiables; permiso temporal por dominio y opción de salir/limpiar sesión. Una WebView separada por sí sola no debe anunciarse como sandbox de proceso ni como aislamiento absoluto. Evaluar compatibilidad y coste de mantenimiento antes de construirla.
+4. **Reproducción/crash:** localizar todas las rutas del botón Play, callbacks del puente, renderer destruido, selección de Media3/LibVLC, headers/cookies, Blob y cambios de pestaña. Añadir diagnóstico saneado que no registre URLs completas, cookies, tokens ni rutas privadas. Para cerrar el crash hace falta un caso reproducible o log de diagnóstico sin datos sensibles y, finalmente, prueba física.
+5. **Seguridad de navegación:** revisar `WebViewClient`, `WebChromeClient`, `shouldOverrideUrlLoading`, `onCreateWindow`, descargas, intents externos, certificados/errores TLS, mixed content, permisos de cámara/micrófono/geolocalización, `file://`/content/data/blob/javascript URLs y puente JS. No alterar flujos de medios legítimos sin regresiones.
+6. **Media3 / cabeceras y redirecciones:** pendiente probar la implementación real con mismo origen, cambio de host y HTTPS→HTTP, incluyendo HLS y reproducción autenticada. No reenviar Authorization/Cookie entre orígenes, pero tampoco quitarlos de forma global sin verificar streams protegidos.
+7. **UX y estabilidad del navegador:** ciclo de vida de WebView al cerrar X/volver/crear pestañas/restaurar sesión; fullscreen vertical y horizontal; teclado/URL input; descargas; reproducción interna y retorno al navegador; páginas pesadas y renderer crash. Prueba física pendiente.
+
+### Auditoría global para salida comercial — puertas de calidad
+No hay base para dar una fecha exacta ni afirmar “lista para vender” solo con CI verde. Evaluar y cerrar estas puertas con evidencia:
+- **P0 estabilidad:** crash de Play y Sniffer→Chromecast reproducidos/solucionados o aislados; orientación horizontal; no pérdida de estado al navegar/cerrar/restaurar pestañas.
+- **P1 seguridad y privacidad:** cabeceras entre orígenes, WebView/JS bridge, logs sin URLs/tokens/rutas, backups con datos sensibles y recuperación ante importación parcial, limpieza de servidores LAN/DLNA y permisos.
+- **P1 funciones principales:** descargas y reproducción en formatos compatibles; biblioteca/miniaturas tras escaneo; HLS/DASH y streams autenticados; karaoke IA con tiempo/RAM/errores medidos en hardware objetivo.
+- **P1 calidad de producto:** migraciones Room, pruebas de errores y cancelación, accesibilidad, estados vacíos/errores, restauración y manejo de almacenamiento limitado.
+- **P2 distribución comercial:** privacidad y licencias de dependencias/modelos, permisos declarados, versión/branding, firma y recuperación de claves, canal de distribución, política de actualizaciones, soporte y matriz mínima de dispositivos. Release permanece separada de Debug y no se considera validada aquí.
+- **Regla anti-duplicación:** antes de repetir cualquier prueba, comprobar su resultado más reciente en este archivo, el test correspondiente y CI asociada. Repetir solo por cambios en código relevante, fallo nuevo o falta de evidencia vigente. Mantener por separado “CI”, “test unitario”, “prueba manual” y “prueba en dispositivo”.
+
+### Estimación de preparación
+- Estado actual: **proyecto en estabilización avanzada, aún no certificado como comercialmente listo**. Hay correcciones y varias CI Debug exitosas, pero permanecen bloqueantes funcionales y pruebas físicas importantes.
+- La estimación debe expresarse por hitos, no por días: (1) cerrar P0 navegador/Cast/fullscreen; (2) cerrar P1 seguridad, privacidad y datos; (3) completar regresión de funciones principales; (4) validar en dispositivos físicos; (5) preparar y validar el proceso de distribución Release. Solo tras la evidencia de cada hito se podrá recalcular el trabajo restante con mayor precisión.
+- Esta revisión no cambió código funcional, no ejecutó build local, no generó Release ni afirmó pruebas físicas.
+
