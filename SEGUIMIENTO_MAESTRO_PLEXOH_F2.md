@@ -1,3 +1,13 @@
+# Seguimiento operativo — CI #524 aprobado; próxima auditoría navegador (27 de diciembre de 2026)
+
+- **CI #524:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52066459405), commit `b3b2de7035c79f2caf1b027e19cabed056769c0b`: **SUCCESS**. JVM, Robolectric, APK Debug Test arm64-v8a y Lint/análisis estático pasaron; Release quedó omitida.
+- **Cookies:** corregido el error de compilación causado por dos `companion object` en `PlexohCookieManager.kt`. Se consolidaron los límites (2 MiB por archivo, 5 MiB por lote), lectura UTF-8 acotada y conjuntos de cookies en un solo bloque. La compilación y las pruebas automatizadas pasan; falta validar comportamiento en dispositivo.
+- **Auditoría siguiente:** navegador→reproductor interno. Puntos a revisar: coincidencia exacta de URL entre URL detectada y `preferredDownloadUrl`, URLs redirigidas/normalizadas, callback de reproducción y manejo de errores de MediaPlayer. Preservar validación de origen del puente WebMessage y restricción de subframes; no relajar seguridad.
+- **Estado de otras áreas:** pruebas dirigidas DLNA/Sniffer→Chromecast, privacidad de logs de transcoder, miniaturas de biblioteca y fullscreen horizontal siguen pendientes. Prueba física en Samsung SM-A750G Android 10 pendiente.
+- **Restricciones:** rama `Remejoras-Cambios`; no tocar `main`, no crear ramas, no build local ni Release. No hacer otro commit mientras CI esté activa.
+
+---
+
 # Seguimiento operativo — CI #523 falló por compilación de cookies; corrección (27 de diciembre de 2026)
 
 - **CI #523:** [ejecución](https://github.com/cdg3888/Plexoh-F2/actions/runs/52065464680), commit `65796f203f655a06fc8dbc5d7ede3d9f655ca9c1`: **FAILURE** en compilación Kotlin; JVM, Robolectric, APK Debug y Lint fallaron como consecuencia de ese error de compilación. Release quedó omitida.
