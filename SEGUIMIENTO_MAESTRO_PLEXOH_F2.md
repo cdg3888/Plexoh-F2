@@ -1818,3 +1818,43 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - Total recibido en estos tres archivos: **1.357 líneas** (no incluye líneas del maestro ni lecturas de rangos repetidos en otros turnos).
 - Cobertura global de archivos grandes: se mantiene **80,6 % provisional** (29/36 parciales según el inventario histórico). No subir el porcentaje: el inventario requiere reconciliación con el árbol actual y el criterio de cobertura integral.
 - Estado: hallazgos estáticos pendientes de pruebas; ninguna corrección funcional aplicada. El siguiente bloque será la auditoría profunda de `PlexohWebView.kt`, comenzando por el puente JavaScript y las transferencias Blob, y registrando rangos realmente leídos.
+
+
+## Continuación de auditoría — verificación de pendientes y cierre de tanda (28 de diciembre de 2026)
+
+- **Rama comprobada:** `Plexoh-Update-Code`.
+- **CI antes de actualizar este registro:** última ejecución consultada #564, run ID `52320725242`, estado `completed / success`; las cinco ejecuciones recientes visibles estaban completadas, sin una ejecución activa al iniciar esta tanda. [Ejecución #564](https://github.com/cdg3888/Plexoh-F2/actions/runs/52320725242).
+- **Inventario actual consultado:** árbol recursivo de la rama. Se mantienen como métricas distintas el total de archivos del repositorio y los archivos fuente grandes; no se publica un porcentaje global nuevo porque el registro histórico mezcla archivos parcialmente revisados, rangos solicitados cuya salida no siempre fue íntegra y criterios de tamaño/inventario que deben reconciliarse. No se atribuye como auditado un archivo por el mero hecho de haberlo listado.
+- **Cambios de implementación:** ninguno. Esta tanda es auditoría estática; no se ejecutaron pruebas locales ni builds. Los hallazgos nuevos se registran como pendientes de prueba/corrección, no como fallos ya reproducidos en ejecución.
+
+### Verificaciones realizadas en esta tanda
+
+1. `app/src/main/java/com/cdgapp/plexoh/ui/components/PlexohVideoPlayerPanel.kt`: lectura de las secciones de inicialización del reproductor, listeners, construcción de la lista de MediaItem, ciclo de vida y controles de reproducción.
+   - **Riesgo funcional a probar:** si se omite un elemento de `items` por URI vacía/no válida, la lista `mediaItems` ya no conserva necesariamente los mismos índices que `latestItems`. En `onMediaItemTransition`, si no se encuentra el `mediaId`, se usa `currentMediaItemIndex` y luego se indexa `latestItems`; esto podría notificar el elemento equivocado tras una omisión. Prueba sugerida: lista con un elemento intermedio no reproducible y transición a los siguientes elementos.
+   - **Riesgo de comportamiento a validar:** el observer pausa en `ON_PAUSE` y llama incondicionalmente a `play()` en `ON_RESUME` cuando no hay PiP. Verificar que volver a la app no reanude contenido que el usuario había pausado manualmente antes de salir.
+   - **Puntos positivos observados:** liberación de ExoPlayer y del observer en `onDispose`; eliminación de listener en `DisposableEffect`; fallback separado para errores de códec/contenedor; actualización de métricas con callbacks recientes vía `rememberUpdatedState`.
+   - **Estado:** revisión estática parcial registrada; no cerrar como validado hasta comprobar el resto de interacciones y pruebas.
+
+2. `app/src/main/java/com/cdgapp/plexoh/ui/screens/browser/BrowserViewModel.kt`, función `saveEncodedLocalDownload` (líneas 1160–1220 aproximadamente).
+   - **Defecto de callback confirmado por inspección:** `onFinished` se invoca desde el bloque `finally` de la coroutine y también desde `job.invokeOnCompletion`. Cuando la coroutine se ejecuta normalmente, ambas rutas pueden invocar el callback, por lo que la finalización no es exactamente-una-vez. Esto es especialmente relevante para el presupuesto/limpieza de transferencias Blob en WebView. No se cambió código.
+   - **Prueba sugerida:** contar invocaciones en éxito, error de decodificación, error de guardado y cancelación antes/durante la ejecución; establecer contrato de una sola invocación y cubrir la cancelación antes de que el cuerpo empiece.
+
+3. `app/src/main/java/com/cdgapp/plexoh/data/shield/RuleMatcher.kt`:
+   - **Hallazgo confirmado por código:** `FLAG_DOCUMENT` está fuera de `POSITIVE_TYPE_MASK`, aunque `resourceTypeFlag(DOCUMENT)` devuelve ese flag. Además, el parser asigna `document`, `doc` y `all` al mismo flag. El filtro de tipo positivo solo se aplica cuando la máscara positiva es distinta de cero, de modo que esas opciones no restringen las reglas como su nombre sugiere y `all` no se diferencia de `document`. Añadir pruebas de tipo DOCUMENT y tipos no-documento para ambas opciones antes de corregir.
+   - **Limitación de dominio confirmada:** `DomainUtils.registrableDomain` mantiene una lista manual de ocho sufijos multi-etiqueta; no implementa una Public Suffix List completa. El resultado puede ser incorrecto para sufijos no incluidos. No se ha demostrado en esta tanda un bypass concreto; mapear consumidores y añadir casos de prueba antes de cambiarlo.
+
+4. `app/src/main/java/com/cdgapp/plexoh/domain/model/ShieldAndStreamModels.kt`:
+   - **Inconsistencia de estado confirmada:** `isAnyShieldActive` considera `dohMode != OFF` como protección activa, pero `protectionMode` devuelve `OFF` cuando todos los módulos de filtrado están apagados, incluso si DoH sigue activado. Definir explícitamente si DoH debe contar como modo de protección y cubrir los cuatro casos (módulos apagados/encendidos × DoH apagado/encendido).
+
+5. Tests de Shield:
+   - Confirmada existencia de `RuleMatcherTest.kt` y `RealShieldFilterProviderTest.kt`. Los fragmentos visibles cubren opciones de reglas comunes, hosts, allowlist, listas desde archivo/URL, redirecciones y backups.
+   - No se encontraron en el inventario actual tests con nombres `DomainUtilsTest`, `ShieldAndStreamModelsTest` ni `PlexohVideoPlayerPanelTest`. Esta ausencia por nombre no excluye pruebas indirectas en otras clases.
+   - Pendientes de añadir/correr: regresiones `$document/$all`, dominios señuelo, límite de tamaño para importación de reglas, callback Blob exactamente-una-vez, cambio de modo DoH durante consulta activa y transiciones del reproductor con elementos omitidos.
+
+### Estado actualizado de los pendientes prioritarios
+
+- **Alta:** corregir y probar el callback de finalización potencialmente doble en `BrowserViewModel.saveEncodedLocalDownload`; pruebas específicas de `$document/$all`; completar validación de WAV de salida y límites en Karaoke.
+- **Media/alta:** límites de lectura/importación y persistencia atómica de reglas de Shield; confirmar los casos de dominio señuelo en cookies y hosts; validar redirecciones antes de realizar solicitudes externas en resolución de enlaces sociales.
+- **Media:** mapping de índices/lifecycle del reproductor; semántica de modo DoH; sufijos públicos; límites de descarga binaria y cancelación/cleanup en motores multimedia.
+- **División de archivos:** no comenzar divisiones adicionales en esta tanda. Mantenerlas como segunda fase tras priorizar defectos, añadir pruebas de contrato y proponer el lote de cambios. Conservar APIs y comportamiento existente.
+- **Porcentaje y líneas:** sigue pendiente el inventario reconciliado que relacione cada archivo grande con rangos efectivamente leídos y líneas únicas. No usar 99 % como cobertura global ni sumar rangos solapados. El porcentaje global queda sin certificar hasta ese recuento.
