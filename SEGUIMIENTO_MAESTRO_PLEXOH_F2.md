@@ -1890,3 +1890,30 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 ### Métrica de auditoría
 
 El árbol de `Plexoh-Update-Code` consultado contiene 222 archivos de tipo blob. `YoutubeDLMediaEngine.kt` tiene 2387 líneas y se confirmó su EOF. Esta cifra es solo un inventario del árbol, no una cobertura de auditoría. El porcentaje global permanece **sin certificar** hasta reconciliar archivo por archivo los rangos realmente leídos, los solapamientos y el alcance exacto de la auditoría. No se infiere que el repositorio entero esté auditado por el hecho de haber examinado los archivos principales.
+
+
+## Continuación de auditoría — normalización social y políticas NewPipe (28 de diciembre de 2026)
+
+- **Rama:** `Plexoh-Update-Code`.
+- **CI previa:** ejecución #566, run ID `52336573177`, completada con `success` para el commit `bdb9057c9620d86fee357f382c54f5fedcc0bf09`. No se observó una CI activa antes de esta actualización.
+- **Cambios de código:** ninguno. Se actualiza únicamente este registro de auditoría; no se ejecutaron builds ni pruebas locales.
+- **Archivos revisados:** `SocialUrlNormalizer.kt`, `SocialUrlNormalizerTest.kt`, `ShortsPaginationPolicyTest.kt`, secciones de `NewPipeMediaEngine.kt` y `PlexohVideoPlayerPanel.kt`. La lectura de `SocialUrlNormalizer.kt` y ambas suites de pruebas recibidas fue completa; la lectura de NewPipe continúa por rangos y no se declara completo el archivo.
+
+### Hallazgos nuevos
+
+1. **Alta — redirecciones seguidas antes de validar cada destino.** `SocialUrlNormalizer.resolveShortShareUrl` crea un OkHttpClient con `followRedirects(true)` y `followSslRedirects(true)`. La validación `isAllowedResolvedSocialUrl` se aplica después de que la solicitud ya siguió la cadena. La prueba `resolveShortShareUrlFollowsRedirectToCanonicalPost` incluye un caso de redirección a `example.com` y comprueba que el resultado final se rechaza, pero no comprueba que el cliente no haya contactado ese destino. Por tanto, el rechazo del resultado no evita la petición intermedia; una URL social manipulada podría inducir solicitudes a hosts externos o destinos locales. **Corrección propuesta:** resolver redirecciones manualmente, validar cada Location antes de seguirla y rechazar hosts no autorizados; probar que un destino no permitido no recibe ninguna solicitud.
+2. **Media — posible doble codificación en canonicalización de URLs.** `canonicalizeSocialHost` construye una nueva `URI` usando `uri.rawPath`, `uri.rawQuery` y `uri.rawFragment` en el constructor de componentes que vuelve a escapar componentes. Los escapes existentes como `%2F` o `%20` pueden convertirse en `%252F` o `%2520` al canonicalizar hosts móviles (`m.instagram.com`, `m.youtube.com`, etc.). Las pruebas actuales cubren canonicalización sin una matriz suficiente de componentes percent-encoded. **Corrección propuesta:** preservar el URI raw con una sustitución segura únicamente del host, o reconstruir usando componentes decodificados; agregar pruebas de ida y vuelta para path/query codificados, caracteres Unicode y fragmentos.
+3. **Media — validación del esquema y host en `NewPipeMediaEngine.supportsUrl`.** La función usa `lower.contains("youtube.com/")`, `contains("youtu.be/")` y `contains("music.youtube.com/")` sobre la cadena completa. Esto no valida el host y puede producir falsos positivos para URLs externas que incluyan esas cadenas en ruta, consulta o nombre de host. **Corrección propuesta:** parsear la URI, limitar a HTTP(S) y comparar el host exacto o subdominio legítimo con frontera de punto; cubrir dominios señuelo.
+4. **Media — cuerpos HTTP completos sin límite explícito en downloader NewPipe.** `OkHttpNewPipeDownloader.execute` consume `resp.body?.string()` y devuelve el texto entero a NewPipe. En el bloque revisado no se observó un límite de bytes, aunque el cliente tiene timeouts. Un timeout no limita el tamaño de una respuesta rápida. **Corrección propuesta:** introducir límite para respuestas de extracción y error explícito ante exceso, sin truncamiento silencioso; validar respuestas con y sin `Content-Length`.
+5. **Media — semántica de altura para vídeo vertical.** `NewPipeDownloadPolicy.videoHeight` usa `minOf(width, height)` cuando ambas dimensiones existen. Esto equivale al lado menor, no a la altura de un vídeo vertical, y puede afectar etiquetas, agrupación de variantes y selección según resolución objetivo. El criterio podría ser intencional para una resolución normalizada, por lo que no cambiarlo sin definir el contrato de UI/selección y agregar pruebas horizontales y verticales.
+
+### Verificación de pruebas y límites de la conclusión
+
+- `ShortsPaginationPolicyTest.kt` cubre offsets, páginas sin repetición, límites de página, deduplicación de IDs de YouTube y mezcla entre proveedor primario y fallback. No se observó un defecto evidente en los casos presentes; no se ejecutó la suite.
+- `SocialUrlNormalizerTest.kt` cubre normalización, deduplicación, claves canónicas y un redirect controlado. El test del redirect externo verifica el valor devuelto, pero no verifica ausencia de acceso al destino rechazado.
+- En el árbol consultado no se encontró una suite con nombre específico para `NewPipeMediaEngine` ni para `PlexohVideoPlayerPanel`; esto no descarta cobertura indirecta.
+- Se confirma el hallazgo previo del reproductor: el observador de ciclo de vida llama a `exoPlayer.play()` en `ON_RESUME` fuera de PiP; verificar con prueba que una pausa manual no se pierda al volver a primer plano.
+
+### Métrica
+
+El árbol recursivo consultado contiene 222 blobs. Esta tanda no permite certificar cobertura global: el porcentaje y las líneas únicas auditadas siguen **sin certificar** hasta reconciliar archivos, rangos recibidos y solapamientos. No se modificó código ni se ejecutó una compilación local.
