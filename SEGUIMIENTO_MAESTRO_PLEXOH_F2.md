@@ -1642,3 +1642,22 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Hallazgo de miniaturas:** durante el reescaneo, la asociación heredada por nombre+tamaño podía quedar ambigua si varios archivos compartían firma; aun así, el camino de ruta ya existente intentaba reparar la miniatura usando esa coincidencia ambigua, o no reparaba nada. Se añade un índice por identidad exacta de ruta y se prioriza antes de la coincidencia heredada; la política de no asociar por nombre+tamaño cuando hay colisiones se mantiene.
 - **Validación pendiente:** estas correcciones requieren su propia CI Debug Test. No se hizo build local ni Release. Las pruebas físicas de cierre/Blob en WebView y miniaturas AV1/VP9 en Samsung SM-A750G Android 10 siguen pendientes.
 - **Auditorías aún abiertas:** evitar análisis duplicados concurrentes en CaptureQueue y probar persistencia fallida/cancelación; diseñar una estrategia de importación de respaldo resistente a fallos parciales sin asumir una transacción única entre DataStore/Room/Shield; ampliar pruebas DLNA para errores de protocolo y cierre (ya existe una prueba de integración de rangos, token desconocido y HEAD en `CastAndProxyTest`); comprobar compatibilidad de Media3 con redirecciones legítimas/HLS y credenciales entre orígenes. La revisión estática no sustituye pruebas físicas.
+
+
+---
+
+# Continuidad actualizada — CI #555 y nueva ronda de auditoría pendiente (28 de diciembre de 2026)
+
+- **Base verificada antes de esta actualización:** rama `Remejoras-Cambios`, HEAD `adf7c5ba09ffc79af5fac07493c6612e33863976` (`Fix popup close cleanup and thumbnail path matching`).
+- **Última CI confirmada:** [CI #555](https://github.com/cdg3888/Plexoh-F2/actions/runs/52203955630), **SUCCESS**. La #554 también terminó SUCCESS; la #552 falló y la #553 corrigió el problema de redacción de diagnósticos. Entre las diez ejecuciones más recientes consultadas no había runs en curso ni en cola.
+- **Cambios funcionales ya presentes en HEAD:** limpieza centralizada de popup WebView cuando se cierra con `window.close()`; priorización de identidad de ruta exacta al reparar miniaturas para evitar asociaciones ambiguas por nombre+tamaño. La CI #555 valida el estado del commit indicado, pero no sustituye las pruebas físicas.
+- **Estado del maestro:** el contenido previo no incluía todavía el resultado de CI #555 y seguía describiendo la validación de la corrección como pendiente. Esta sección deja registrada la evidencia más reciente y evita tratar la #555 como una ejecución aún pendiente. No se modifica ni se reescribe el historial anterior.
+- **Siguiente fase — auditoría estática antes de corregir:** 
+  1. `CaptureQueueRepository`: determinar si puede iniciarse más de un análisis simultáneo para el mismo ID; verificar transiciones `ANALYZING/PENDING/FAILED`, persistencia fallida y cancelación/reinicio. Diferenciar riesgos de defectos reproducibles.
+  2. Importación de respaldos en `PlexohBackupManager`: seguir `headersJson` hasta su consumidor y comprobar qué ocurre si falla una escritura intermedia. No asumir que DataStore, Shield y Room comparten transacción.
+  3. Proxy local/LAN y DLNA: inspeccionar cierre, cancelación de sockets/llamadas, errores de protocolo y limpieza si fallan `SetAVTransportURI` o `Play`; contrastar con las pruebas existentes.
+  4. WebView: revisar el predicado real de confianza del puente y cada método expuesto; comprobar el alcance de `MIXED_CONTENT_COMPATIBILITY_MODE` sin relajar la validación de origen.
+  5. Miniaturas y HLS: determinar si la comprobación ligera de legibilidad puede aceptar imágenes truncadas y bloquear la reparación; verificar redirecciones HTTP(S) legítimas, preservación de tokens/rangos y eliminación de credenciales al cambiar de origen.
+  6. Workflow Debug Test: revisar todos los jobs y condiciones para confirmar que las rutas de Debug no ejecuten Release por accidente y que el APK de prueba mantenga el objetivo arm64-v8a.
+- **Pruebas físicas pendientes:** Samsung SM-A750G con Android 10 para WebView popup/Blob y miniaturas de medios AV1/VP9/audio. No afirmar que estas rutas están verificadas por CI.
+- **Política de cambios:** esta fase es auditoría, sin cambios de código ni correcciones hasta cerrar y clasificar los hallazgos. Mantenerse en `Remejoras-Cambios`; no crear ramas, no ejecutar builds locales ni Release y no hacer commits funcionales mientras haya CI activa. Agrupar futuras correcciones funcionales con la actualización del maestro para reducir ejecuciones documentales aisladas.
