@@ -2098,3 +2098,36 @@ Esta es una lista inicial basada en el árbol y la inspección parcial, no un in
 - Antes de esta actualización, la ejecución #574 (`52378316367`) para el registro WebView había terminado con éxito.
 - No se ejecutaron pruebas locales ni builds. La auditoría es estática y parcial.
 - Porcentaje global y total de líneas únicas auditadas siguen sin certificarse hasta reconciliar todos los archivos y rangos.
+
+
+---
+
+# Auditoría continuada — recuperación de yt-dlp, procesamiento FFmpeg y controles de Shorts (28 de diciembre de 2026)
+
+- **Base inspeccionada:** rama `Plexoh-Update-Code`; código fuente leído desde GitHub. CI #575 terminó **SUCCESS** (commit `42b56efd0cfff01e6e9a027bcfc1a3efe2508150`) y las diez ejecuciones más recientes consultadas están completadas; no había ejecución activa antes de esta actualización.
+- **Alcance:** auditoría estática; no se cambió código funcional, no se ejecutaron pruebas locales, builds ni Release. Los hallazgos requieren pruebas de regresión antes de corregirse.
+
+## Hallazgos nuevos o reconfirmados
+
+1. **Alta — recuperación de binario yt-dlp sin validar la copia de seguridad.** En `app/src/main/java/com/cdgapp/plexoh/data/engines/ytdlp/YtDlpBinaryInstaller.kt`, `recoverInterruptedInstall()` tiene una rama `!target.exists() && backup.exists()` que renombra la copia de seguridad al destino y marca ejecutable sin llamar antes a `isValidBinary(backup)`. La rama alternativa valida el backup, pero esta no. Si el backup está truncado o corrupto y falta el destino, se puede restaurar un binario inválido y retrasar la detección hasta la ejecución. **Cobertura:** `YtDlpBinaryInstallerTest.kt` prueba recuperación de backup válido con destino ausente y backup válido con destino inválido; no se observó caso para backup inválido con destino ausente. Propuesta: validar el backup antes de restaurarlo y definir un error explícito que preserve los archivos recuperables; agregar pruebas para backup truncado/cabecera inválida y verificar que no se declare recuperación exitosa.
+2. **Alta — salida de FFmpeg acumulada sin límite y proceso sin limpieza garantizada por cancelación.** En `YoutubeDLMediaEngine.executeCommand()` (aprox. líneas 1475–1515), cada línea del proceso se añade a un `StringBuilder` sin límite; la cadena completa se materializa después. Una operación larga o muy verbosa puede consumir memoria de forma creciente. El proceso se inicia dentro de `runCatching`, pero no hay `finally` visible que destruya el proceso si la coroutine se cancela o la lectura falla. El bloque `runCatching` también puede convertir `CancellationException` en `Result.failure` en vez de propagar la cancelación. Propuesta: salida acotada, terminación/cierre del proceso en `finally`, espera limitada y propagación explícita de cancelación; conservar suficientes últimas líneas para diagnóstico. Confirmar con pruebas de cancelación y salida extensa antes de modificar.
+3. **Media — coste de escaneo del directorio en progreso de descarga.** El lector de progreso recorre recursivamente `downloadDirectory.walkTopDown()`, filtra archivos y suma tamaños en un ciclo periódico (aprox. cada segundo). En descargas HLS con muchos segmentos puede repetir trabajo proporcional al número de archivos y competir con la descarga. Medir/validar primero; considerar intervalo adaptativo o limitar el recorrido sin degradar ETA/progreso.
+4. **Media — restauración de binario y permisos.** En recuperación, el permiso ejecutable se aplica después del renombrado; si `setExecutable` falla, el destino ya ha cambiado. La rutina debe dejar el estado de recuperación explícito y comprobable, y las pruebas deben cubrir fallo de permisos/renombrado cuando el entorno de test permita simularlo.
+5. **Media/baja — interacción de búsqueda y cancelación.** `search()` usa `extractMetadata(...).map { listOf(it) }.recover { emptyList() }`; el flujo de `extractMetadata` repropaga explícitamente `CancellationException` en los reintentos examinados, así que no se registra como defecto confirmado en este punto. Mantenerlo como verificación positiva, no como hallazgo de cancelación.
+6. **Media — controles de búsqueda temporal en Shorts.** Se inspeccionaron las secciones finales de `ShortsScreen.kt` (líneas 3561–4005) y controles de calidad/audio (2960–3200). Los sliders de búsqueda de vídeo actualizan posición local durante el arrastre y hacen `seekTo` al terminar; el control de progreso de página llama a `onSeekTo` en cada cambio de valor, lo que puede emitir muchas búsquedas durante un arrastre. Es candidato a mejora de fluidez, no defecto funcional demostrado. Las barras de segmentos SponsorBlock deben probarse con rangos vacíos, invertidos, fuera de duración y cerca del final para asegurar que el dibujo no se sale del ancho.
+7. **Positivo — ejecución de metadatos yt-dlp.** La salida estándar y de error se conserva mediante buffers acotados; la cancelación registrada destruye el proceso y el waiter hace limpieza final de lectores/estado. En la extracción de metadatos se repropaga la cancelación en los reintentos examinados. Esto contrasta con la ruta separada de procesamiento FFmpeg y no debe generalizarse a ella.
+
+## Alcance y estado de lectura
+
+- `YtDlpBinaryInstaller.kt`: archivo completo leído.
+- `YtDlpBinaryInstallerTest.kt`: archivo completo leído; cuatro pruebas visibles, ninguna cubre backup inválido con destino ausente.
+- `YoutubeDLMediaEngine.kt`: revisados los bloques de extracción de metadatos/cancelación (aprox. 250–510) y ejecución de FFmpeg (aprox. 1475–1550), además de bloques de descarga previamente auditados. No se considera una lectura secuencial completa de todo el archivo.
+- `ShortsScreen.kt`: revisados los bloques 2960–3200 y 3561–4005; no se declara cerrada toda la auditoría de la pantalla.
+- No se certifica porcentaje global ni líneas únicas nuevas. Mantener el porcentaje provisional existente hasta reconciliar inventario y lecturas completas.
+
+## Próximo tramo
+
+1. Completar auditoría secuencial de `ShortsScreen.kt` y comprobar interacciones entre pausa manual, PiP y ciclo de vida.
+2. Revisar el resto de `YoutubeDLMediaEngine.kt`, especialmente todos los caminos de terminación de procesos y temporales, y localizar pruebas de procesamiento.
+3. Trazar cómo se usan `VideoFormat.height` y `resolutionLabel` para confirmar si la resolución basada en el lado corto en vídeos verticales es una convención deliberada.
+4. Antes de cualquier corrección, presentar un lote pequeño con archivos y pruebas concretas; no hacer refactor amplio ni cambiar la extracción instrumental Karaoke a FFmpeg.
