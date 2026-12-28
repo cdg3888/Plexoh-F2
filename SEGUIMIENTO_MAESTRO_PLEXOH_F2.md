@@ -1999,3 +1999,55 @@ El árbol consultado sigue conteniendo 222 blobs. El porcentaje global y las lí
 - Revalidada `applyAndPersistRules()`: analiza el contenido, luego escribe con `activeRulesFile.writeText(content)` y solo después sustituye `compiledRules` y actualiza estadísticas/preferencias. La escritura no es atómica; un fallo durante la escritura podría dejar el archivo persistido parcial sin completar la actualización en memoria. No reproducido.
 - Cobertura revisada en `RealShieldFilterProviderTest.kt` (líneas 1–240 devueltas por GitHub): hay pruebas de carga desde archivo/URL y listas inválidas, pero en el fragmento revisado no aparecen pruebas específicas de entrada por encima del límite, detección de exceso de bytes ni fallo de escritura a mitad de operación. No se afirma que no existan en otros archivos.
 - Estado: auditoría estática; no se ejecutaron tests ni builds locales. Corrección mínima propuesta para una fase posterior: lectura acotada de archivos locales/URI, rechazo explícito al exceder el máximo y escritura mediante archivo temporal más reemplazo atómico cuando el sistema de archivos lo permita, con pruebas de regresión antes de modificar código funcional.
+
+
+### Continuación de auditoría — WebView, puente JavaScript y observadores multimedia (28-12-2026)
+
+#### Alcance revisado
+
+- Revisados de forma progresiva los tramos de `app/src/main/java/com/cdgapp/plexoh/ui/screens/browser/PlexohWebView.kt`, desde el inicio hasta los helpers finales (tramos consultados hasta la zona de la línea 4.360; el contenido se obtuvo por rangos, no se declara cobertura completa de cada línea ni pruebas ejecutadas).
+- Revisadas las pruebas `WebViewBridgeSecurityPolicyTest.kt` y `WebViewRequestContextPolicyTest.kt`.
+- Se revisaron políticas de origen del puente, permisos de métodos desde iframes y popups, estado de página, captura de cabeceras, procesamiento de descargas Blob, interceptación de solicitudes, decisiones de redirección, limpieza de WebView temporal, y scripts JS de Shield/Sniffer/observación de medios.
+- No se ejecutaron tests ni builds locales. No se modificó código funcional.
+
+#### Verificaciones positivas
+
+1. El puente principal usa `WebViewCompat.addWebMessageListener` con orígenes web HTTP/HTTPS y vuelve a comprobar el origen normalizado contra el documento que llama. La política compara esquema, host y puerto efectivo; rechaza orígenes opacos, URL con credenciales y métodos privilegiados desde iframes no principales.
+2. La política de popup restringe los métodos del puente y evita que una ventana temporal altere directamente el estado de navegación de la pestaña principal. Las transferencias Blob tienen un máximo de ventanas temporales pendientes y una limpieza temporizada.
+3. La lectura de URL de descarga rechaza esquemas distintos de HTTP/HTTPS/Blob/Data antes de derivar el flujo correspondiente. Los nombres de archivo se limpian de separadores y caracteres de ruta.
+4. El estado de directorios de segmentos inspeccionados tiene límite de 64 entradas y sincroniza el acceso.
+5. Los observadores JS de medios acotan sus conjuntos de deduplicación y los lotes de inspección de elementos multimedia. Los observadores DOM no se clasifican como fuga demostrada sin evidencia de retención o acumulación entre navegaciones.
+
+#### Hallazgos / riesgos que deben mantenerse diferenciados
+
+1. **Riesgo de memoria ya documentado — Blob materializado antes de comprobar su tamaño.** `buildBlobFetchScript()` ejecuta `fetch(...).then(resp => resp.blob())` y solo después comprueba `blob.size > 24.000.000`. Por tanto, el límite evita continuar el procesamiento de un Blob demasiado grande, pero no evita que el cuerpo completo se materialice primero en memoria. Reconfirmación del hallazgo histórico; no contarlo como nuevo. La solución debe investigar lectura/transferencia con límite efectivo y preservar compatibilidad de descargas.
+2. **Riesgo de memoria asociado — múltiples representaciones de Blob.** El flujo convierte Blob a Data URL/base64 y después transfiere/copia cadenas entre JavaScript, puente nativo y callback de guardado. Los presupuestos de caracteres no equivalen directamente al pico de memoria real: las cadenas, buffers y representaciones intermedias pueden coexistir. Riesgo estático; no se midió memoria en ejecución.
+3. **Hallazgo de baja severidad — detección de URL de Shorts por subcadena.** `isYouTubeShortUrl(url)` comprueba si la URL completa contiene `youtube.com/shorts/`, en vez de analizar esquema y hostname. Una URL de otro host que incluya esa cadena en la ruta o query puede recibir la variante de User-Agent destinada a Shorts. Impacto esperado limitado al User-Agent; requiere prueba de regresión antes de corregir. No se debe convertir en una restricción que rompa enlaces legítimos.
+4. **Riesgo de compatibilidad ya documentado — respuesta HTTP 204 con cuerpo vacío.** En el script anti-popup/Strict Network se usa `new Response('', { status: 204, statusText: 'No Content' })`. Las implementaciones Fetch que prohíben cuerpos para estados 204 pueden lanzar `TypeError`; ya figuraba en los hallazgos previos y no debe duplicarse. Confirmar con prueba JS o entorno compatible antes de modificarlo.
+5. **Privacidad a verificar — callback de error HTTP de página principal.** `onReceivedHttpError()` entrega la URL completa de la solicitud principal a `onHttpErrorReceived`. Las query strings pueden contener identificadores o tokens. No se confirma exposición sin revisar los consumidores del callback; rastrear sus usos antes de concluir impacto o proponer redacción.
+6. **Observadores y estado por documento.** Los scripts de observación se protegen con flags por documento y limitan algunas colecciones; aun así, las funciones se concentran en un único archivo y mezclan puente, gestión de WebView, redirecciones, Shield, descarga Blob, detección de medios y scripts JS extensos. Esto refuerza que `PlexohWebView.kt` es un candidato prioritario para planificación de división por responsabilidades, no autoriza una extracción automática sin mapear dependencias y pruebas.
+
+#### Pruebas existentes examinadas
+
+- `WebViewBridgeSecurityPolicyTest.kt` cubre reglas de origen, esquema/host/puerto, iframes, política de cookies por sitio, métodos de popup, origen de documento popup y protección básica del puente JS.
+- `WebViewRequestContextPolicyTest.kt` cubre prioridad del Referer válido, fallback al WebView propietario y rechazo de contextos no web.
+- En los archivos de prueba revisados no se observó cobertura específica para presión de memoria Blob antes del límite, nombre de host de Shorts falso positivo, retención de query strings en errores HTTP ni ciclo de vida prolongado de los observadores. Esto describe únicamente los tests consultados; no certifica ausencia en todo el repositorio.
+
+#### Inventario preliminar para división de código
+
+El árbol actual de la rama contiene 222 blobs (sin truncamiento de la respuesta de árbol). Los archivos con mayor tamaño en bytes incluyen `PlexohWebView.kt`, `ShortsScreen.kt`, `NewPipeMediaEngine.kt`, `YoutubeDLMediaEngine.kt`, `ShortsViewModel.kt`, `BrowserScreen.kt`, `SettingsScreen.kt`, `MusicHubSheet.kt`, `HomeScreen.kt` y `RealStreamSnifferEngine.kt`. El tamaño en bytes no se debe presentar como número de líneas; falta medir líneas reales de cada candidato.
+
+Prioridad preliminar de análisis:
+- `PlexohWebView.kt`: puente y estado de página; controlador/ciclo de vida WebView; política de interceptación y redirecciones; descarga Blob; generadores de scripts Shield/Sniffer; observadores multimedia/sociales. Separar solo después de identificar funciones compartidas y visibilidad.
+- `ShortsScreen.kt` y `ShortsViewModel.kt`: revisar UI, navegación, estado y lógica de captura por responsabilidades.
+- `NewPipeMediaEngine.kt` y `YoutubeDLMediaEngine.kt`: separar coordinación, resolución de formatos, parsing/progreso y ejecución/diagnósticos únicamente si el código real confirma cohesión suficiente.
+- `RealStreamSnifferEngine.kt`: revisar límites entre captura de solicitudes, normalización/cabeceras, deduplicación y persistencia.
+
+Esta es una lista inicial basada en el árbol y la inspección parcial, no un inventario definitivo de archivos de 4.000 líneas. El siguiente paso es medir líneas reales y auditar cada candidato antes de proponer cambios.
+
+#### Estado de GitHub Actions
+
+- La ejecución #573 (`52371555867`), commit `41ef08e7338e06c2e133dab9f230fc7f0ce6e5da`, terminó con `success`.
+- En la consulta posterior, las últimas cinco ejecuciones visibles (#569–#573) estaban completadas con éxito y no aparecía ninguna en `queued` o `in_progress`.
+- Esta entrada es documentación de auditoría. No se ejecutaron pruebas ni builds locales.
+- El porcentaje global y las líneas únicas auditadas acumuladas continúan **sin certificar** hasta reconciliar inventario, rangos y solapamientos.
