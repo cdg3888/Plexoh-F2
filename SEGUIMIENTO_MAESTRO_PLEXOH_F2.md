@@ -1670,3 +1670,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Miniaturas:** `isImageFileReadable()` ya no se limita a comprobar dimensiones; después de leerlas decodifica una muestra acotada y libera el bitmap. Esto permite que la reparación detecte más archivos truncados o corruptos sin cargar la imagen completa en memoria.
 - **Validación:** cambios preparados para CI Debug Test. No se ejecutó build local ni Release. La CI debe confirmar compilación y pruebas; las pruebas físicas de AV1/VP9/audio en Samsung SM-A750G Android 10 siguen pendientes.
 - **Pendientes no resueltos en este lote:** deduplicación concurrente y persistencia de reintentos en CaptureQueue; importación de backup ante fallo intermedio; integración de errores/cierre DLNA/LAN; revisión profunda de handlers WebView y prueba física de popup/Blob. No se marcan como corregidos.
+
+# Reorganización estructural — primera extracción de YouTube Hub (28 de diciembre de 2026)
+
+- **Rama aislada:** `Plexoh-Update-Code`; base de trabajo `3b1d07e7ba1498b286326e97a4b00e997ce04449`. No se modifican `main` ni `Remejoras-Cambios`.
+- **Cambio:** extraer `YouTubeHubSettingsSheet`, `HubSettingsSectionCard`, `HubSettingItem`, `HubShareDownloadQualitySetting` y `HubStartupCategorySetting` desde `ShortsScreen.kt` hacia `app/src/main/java/com/cdgapp/plexoh/ui/screens/shorts/YouTubeHubSettings.kt`.
+- **Criterio de conservación:** mantener firmas, callbacks, textos, estilos, estado local `remember` y comportamiento de selección/eliminación de sugerencias; no alterar lógica de reproducción.
+- **Alcance:** primera extracción estructural, sin rediseño funcional. La extracción no se considera validada hasta que termine CI.
+- **Validación previa:** al preparar el cambio, la rama no tenía ejecuciones de GitHub Actions registradas. No se realizaron builds locales ni Release.
+- **Pendiente:** revisar diff y resultado de CI; si falla, corregir de forma mínima antes de extraer otro bloque.
