@@ -2051,3 +2051,50 @@ Esta es una lista inicial basada en el árbol y la inspección parcial, no un in
 - En la consulta posterior, las últimas cinco ejecuciones visibles (#569–#573) estaban completadas con éxito y no aparecía ninguna en `queued` o `in_progress`.
 - Esta entrada es documentación de auditoría. No se ejecutaron pruebas ni builds locales.
 - El porcentaje global y las líneas únicas auditadas acumuladas continúan **sin certificar** hasta reconciliar inventario, rangos y solapamientos.
+
+
+### Continuación de auditoría — YouTube Hub / Shorts: pantalla, ViewModel y paginación (28-12-2026)
+
+#### Alcance consultado
+
+- `app/src/main/java/com/cdgapp/plexoh/ui/screens/shorts/ShortsScreen.kt`: revisados varios rangos desde el inicio hasta aproximadamente la línea 760; quedan tramos posteriores por examinar. No declarar el archivo completamente auditado.
+- `app/src/main/java/com/cdgapp/plexoh/ui/screens/shorts/ShortsViewModel.kt`: revisados rangos iniciales y tramos hasta aproximadamente la línea 2.160, incluyendo estado, cargas de categoría/búsqueda/canales, paginación, resolución de streams, precarga, selección de audio y calidad, reproducción, historial, descargas y guardados. No declarar el archivo completamente auditado.
+- `app/src/test/java/com/cdgapp/plexoh/data/engines/newpipe/ShortsPaginationPolicyTest.kt`: revisado el contenido completo visible.
+- No se ejecutaron pruebas ni builds locales; no se modificó código funcional.
+
+#### Verificaciones positivas
+
+1. La carga de búsqueda/categoría/canal utiliza generaciones para ignorar resultados obsoletos y cancela trabajos previos.
+2. La paginación valida el token, estado de carga y generación; los resultados se deduplican mediante `ShortsPaginationPolicy.uniqueByVideo`, conservando la aparición previa.
+3. `ShortsPaginationPolicyTest` incluye pruebas de offsets, tamaños negativos, páginas fuera de rango, ausencia de siguiente página, deduplicación entre URLs equivalentes de YouTube, duplicados en límites de página y combinación de proveedores.
+4. Se limita la cantidad de algunas estructuras de estado y claves de precarga; las resoluciones fuera de ventana se cancelan, con URLs protegidas para reproducción/selección activa.
+5. El listener del ciclo de vida de la pantalla se elimina en `onDispose`; el listener de ExoPlayer también se elimina en `onDispose`.
+
+#### Hallazgos que requieren seguimiento
+
+1. **Posible error de feedback al borrar un elemento guardado.** `deleteSavedYouTubeItem(id)` ejecuta `runCatching { watchLaterDao.deleteById(id) }` e informa “Elemento eliminado de Guardados” incluso si la operación falla. Hallazgo estático confirmado en el fragmento revisado; impacto: interfaz puede afirmar éxito sin que se haya eliminado. Revisar el contrato de DAO y añadir prueba de éxito/fallo antes de corregir.
+2. **Posible cancelación de coroutine absorbida.** `toggleFollowChannel()` captura `Exception` sin un caso previo para `CancellationException`. Si la coroutine se cancela durante el trabajo, la cancelación podría convertirse en un mensaje de error en lugar de propagarse. Hallazgo estático; confirmar el comportamiento real y alinear con otros métodos del ViewModel que sí vuelven a lanzar cancelación.
+3. **Feedback de limpieza de historial no verifica el resultado.** `clearWatchHistory()` usa `runCatching { youtubeHistoryDao.clearHistory() }` y notifica “Historial de YouTube Hub limpiado” independientemente de fallo. Mismo patrón que el hallazgo de borrado, pero operación distinta; comprobar manejo de errores y pruebas.
+4. **Guardado en playlist sin manejo explícito de error visible.** `saveToPlaylist()` llama a `watchLaterDao.upsert` dentro de coroutine y solo actualiza feedback después; una excepción puede terminar el trabajo sin notificación clara. Riesgo estático; verificar si el DAO/dispatcher o capas superiores ya gestionan el error.
+5. **Riesgo de mantenibilidad y división.** `ShortsScreen.kt` combina estado Compose, ciclo de vida/PiP, navegación, drawer, UI de listas, reproductor, descargas, detalles y diálogos. `ShortsViewModel.kt` combina carga/paginación, resolución/precarga, reproducción/audio, historial, ajustes, comentarios, guardados y descargas. Son candidatos claros a un plan de extracción por responsabilidades, pero no se deben dividir sin completar el mapeo del resto del archivo, referencias cruzadas y pruebas.
+
+#### Pruebas pendientes recomendadas
+
+- DAO de guardados: eliminación exitosa y fallo de eliminación; comprobar el mensaje mostrado.
+- DAO de historial: limpieza exitosa y fallo; no mostrar éxito ante error.
+- Seguir/dejar de seguir canal: cancelación de coroutine y error real del repositorio de ajustes.
+- Guardar en playlist: fallo de `upsert` y feedback apropiado.
+- ViewModel: resultados de carga obsoletos, cambio rápido de pestaña/categoría, cancelación de resolución y paginación repetida.
+- No asumir que las pruebas propuestas están ausentes del repositorio completo; solo se inspeccionó directamente `ShortsPaginationPolicyTest.kt` en este bloque.
+
+#### Inventario de división — Shorts
+
+- `ShortsScreen.kt` (202 KB según árbol): medir líneas reales y revisar todo el archivo. Candidatos conceptuales: barras/drawer, feed de Shorts, reproductor de vídeo, listas de vídeos, diálogos/hojas de detalle y helpers de presentación.
+- `ShortsViewModel.kt` (96 KB según árbol): medir líneas reales y revisar todo el archivo. Candidatos conceptuales: coordinador de feed/paginación, gestor de resolución y precarga, selección/reproducción de audio/vídeo, acciones de guardados/historial/descargas y ajustes. Antes de extraer, comprobar si parte de la lógica ya existe en `YouTubeHubPlaybackManager`, `NewPipeMediaEngine` u otros componentes.
+- La lista de candidatos se basa en el árbol y el contenido inspeccionado; el tamaño en bytes no equivale a líneas y no certifica que estos archivos superen 4.000 líneas.
+
+#### CI
+
+- Antes de esta actualización, la ejecución #574 (`52378316367`) para el registro WebView había terminado con éxito.
+- No se ejecutaron pruebas locales ni builds. La auditoría es estática y parcial.
+- Porcentaje global y total de líneas únicas auditadas siguen sin certificarse hasta reconciliar todos los archivos y rangos.
