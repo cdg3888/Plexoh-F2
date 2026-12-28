@@ -1604,3 +1604,11 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Auditoría transversal:** el árbol de la rama contiene un solo callsite en `MediaTrimmerEngine.kt` para este uso antiguo. No se ha reintroducido el parámetro en el inicializador.
 - **Validación pendiente:** ejecutar CI Debug Test sobre este commit. No se hizo build local ni Release; no se marca como resuelto hasta revisar el resultado completo de CI.
 - **Otras auditorías abiertas, no causantes de #549:** regex y tests de saneamiento de diagnósticos Karaoke; redirecciones Media3 con credenciales; atomicidad de importación del backup; persistencia/concurrencia de CaptureQueue; pruebas de integración DLNA/LAN; Blob WebView y pruebas físicas Android 10; miniaturas AV1/VP9 y ONNX en dispositivo.
+
+
+## Auditoría de saneamiento de diagnósticos Karaoke — 27 dic 2026
+
+- **Hallazgo reproducible por inspección de regex:** el patrón anterior de secretos se detenía en espacios; con `Authorization: Bearer <token>` podía ocultar la palabra `Bearer` y dejar el token real visible. La cabecera Cookie también podía dejar expuestos pares adicionales separados por punto y coma.
+- **Corrección agrupada:** separar el tratamiento de Cookie/Set-Cookie, Authorization/Proxy-Authorization y secretos en asignaciones. Añadir pruebas de regresión para Bearer, Proxy-Authorization, cookies múltiples y preservar la detección de rutas locales después de la cabecera.
+- **Estado:** corrección enviada para validación en CI; no se afirma que los tests pasen hasta ver el resultado del workflow. Sin build local ni Release.
+- **Pendientes de auditoría:** redirecciones Media3 y eliminación de credenciales entre orígenes/downgrade HTTPS→HTTP; atomicidad de importación de respaldos; persistencia/concurrencia de CaptureQueue; integración DLNA/LAN; ciclo de vida de popup/Blob y pruebas físicas WebView Android 10; miniaturas AV1/VP9 y rendimiento ONNX en SM-A750G.
