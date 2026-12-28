@@ -1612,3 +1612,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Corrección agrupada:** separar el tratamiento de Cookie/Set-Cookie, Authorization/Proxy-Authorization y secretos en asignaciones. Añadir pruebas de regresión para Bearer, Proxy-Authorization, cookies múltiples y preservar la detección de rutas locales después de la cabecera.
 - **Estado:** corrección enviada para validación en CI; no se afirma que los tests pasen hasta ver el resultado del workflow. Sin build local ni Release.
 - **Pendientes de auditoría:** redirecciones Media3 y eliminación de credenciales entre orígenes/downgrade HTTPS→HTTP; atomicidad de importación de respaldos; persistencia/concurrencia de CaptureQueue; integración DLNA/LAN; ciclo de vida de popup/Blob y pruebas físicas WebView Android 10; miniaturas AV1/VP9 y rendimiento ONNX en SM-A750G.
+
+
+## Corrección del fallo de saneamiento en CI #552 — 27 dic 2026
+
+- **Ejecución revisada:** [Debug Test #552](https://github.com/cdg3888/Plexoh-F2/actions/runs/52196138916), commit `e06e39bb644035632bbcda0e160b908a654bb013`, terminó FAILURE. Lint/análisis estático, APK Debug y Robolectric aprobaron; falló una prueba JVM.
+- **Causa confirmada:** `diagnosticAuthorizationPattern` estaba declarado como regex raw Kotlin con barras invertidas duplicadas (`\\b`, `\\s`). En una cadena raw eso busca barras literales, por lo que no detecta las cabeceras Authorization/Proxy-Authorization; el test `redactsBearerTokenAndProxyAuthorizationValue` detectó el defecto.
+- **Corrección mínima:** usar escapes regex simples dentro de la cadena raw (`\b`, `\s`) para que se interpreten como límite de palabra y espacios. Se conservan las pruebas de regresión existentes y no se cambia la política de registro fuera de este saneador.
+- **Estado de validación:** corrección preparada para CI; todavía no marcar como resuelta hasta revisar una ejecución nueva. No se hicieron builds locales ni Release.
+- **Próximo bloque de auditoría tras CI:** WebView popup/ciclo de vida y descargas Blob; luego redirecciones Media3 y credenciales, importación de respaldos, CaptureQueue y DLNA/LAN.

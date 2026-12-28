@@ -6,7 +6,7 @@ private val diagnosticCookiePattern = Regex(
     """(?i)\b(cookie|set-cookie)\b\s*[:=]\s*([^\s;]+(?:\s*;\s*[^\s;]+)*)"""
 )
 private val diagnosticAuthorizationPattern = Regex(
-    """(?i)\\b(authorization|proxy-authorization)\\b\\s*[:=]\\s*(?:[a-z]+\\s+)?[^\\s,;]+"""
+    """(?i)\b(authorization|proxy-authorization)\b\s*[:=]\s*(?:[a-z]+\s+)?[^\s,;]+"""
 )
 private val diagnosticSecretPattern = Regex(
     """(?i)\b(token|access[_-]?token|refresh[_-]?token|api[_-]?key|x-api-key|x-auth-token|signature|sig)\b\s*[:=]\s*[^\s,;]+"""
