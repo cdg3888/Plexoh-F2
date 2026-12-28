@@ -1688,4 +1688,16 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **CI habilitada para la rama:** el workflow existente `.github/workflows/android-ci Compilación y Pruebas.yml` ahora incluye `Plexoh-Update-Code` en su filtro de `push`; no se creó un workflow duplicado.
 - **Ejecución inicial:** [#558](https://github.com/cdg3888/Plexoh-F2/actions/runs/52230338922) falló en compilación Mobile y TV, y por dependencia también fallaron pruebas y Lint. Causa confirmada: referencia sin importar `androidx.compose.material.icons.rounded.Close` en `YouTubeHubSettings.kt:314`.
 - **Corrección aplicada:** agregado el import explícito `androidx.compose.material.icons.rounded.Close` en commit `1f967479fbcb0b0250c0176af3b70fca12a5ddf0`.
-- **Estado:** pendiente de nueva validación CI del commit de corrección. No se realizó build local ni Release. No continuar con nuevas extracciones hasta confirmar CI satisfactoria.
+- **CI #560 validada:** [ejecución 52231687328](https://github.com/cdg3888/Plexoh-F2/actions/runs/52231687328), sobre commit `46c420010a4290801049021cc773a472ffa3577a`. Pruebas JVM, Robolectric, Lint/detekt/ktlint/Kover y compilación APK Debug arm64-v8a finalizaron correctamente; Release quedó omitida según la política del proyecto.
+- **Incidencia corregida:** la ejecución #558 falló por el import de `Close`; se añadió el import y la ejecución #560 confirmó la corrección.
+- **Siguiente extracción preparada:** mover `YouTubeHubNavigationDrawerSheet`, `YouTubeHubChannelsSectionView`, `YouTubeHubSavedSectionView` y `YouTubeHubHistorySectionView` a `app/src/main/java/com/cdgapp/plexoh/ui/screens/shorts/YouTubeHubLibrarySections.kt`, preservando firmas, callbacks, textos y comportamiento.
+- **Validación de esta segunda extracción:** pendiente de CI tras el commit estructural. No se ejecutó build local ni Release.
+
+
+# Reorganización de Shorts — segunda extracción: navegación, canales, guardados e historial (28 de diciembre de 2026)
+
+- **Rama:** `Plexoh-Update-Code`; base verificada `46c420010a4290801049021cc773a472ffa3577a`. Se comprobó que no había ejecuciones CI activas antes de preparar el cambio.
+- **Archivos:** `app/src/main/java/com/cdgapp/plexoh/ui/screens/shorts/ShortsScreen.kt` y nuevo `app/src/main/java/com/cdgapp/plexoh/ui/screens/shorts/YouTubeHubLibrarySections.kt`; actualización de este archivo maestro.
+- **Alcance:** mover cuatro composables visuales a un archivo de responsabilidad específica. Las funciones pasan de `private` a `internal` para permitir su uso desde `ShortsScreen.kt`; sus parámetros y lógica interna se conservan.
+- **Validación anterior:** CI #560 pasó en su totalidad para JVM, Robolectric, análisis estático y APK Debug arm64-v8a; Release quedó omitida.
+- **Estado de esta extracción:** cambios agrupados en un único commit; pendiente de ejecutar y revisar CI. No se hicieron builds locales ni Release.
