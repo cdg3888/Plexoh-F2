@@ -25,7 +25,7 @@ import com.cdgapp.plexoh.ui.theme.PlexohColors
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun YouTubeHubSettingsSheet(
+fun YouTubeHubSettingsSheet(
     uiState: ShortsUiState,
     onDismiss: () -> Unit,
     onSetInitialTab: (YouTubeHubTab) -> Unit,
