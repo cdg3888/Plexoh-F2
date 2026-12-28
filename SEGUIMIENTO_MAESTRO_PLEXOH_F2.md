@@ -1917,3 +1917,32 @@ El árbol de `Plexoh-Update-Code` consultado contiene 222 archivos de tipo blob.
 ### Métrica
 
 El árbol recursivo consultado contiene 222 blobs. Esta tanda no permite certificar cobertura global: el porcentaje y las líneas únicas auditadas siguen **sin certificar** hasta reconciliar archivos, rangos recibidos y solapamientos. No se modificó código ni se ejecutó una compilación local.
+
+
+### Continuación de auditoría — WebView: descarga Blob, red estricta y scripts de medios (28 de diciembre de 2026)
+
+**Alcance inspeccionado:** `app/src/main/java/com/cdgapp/plexoh/ui/screens/browser/PlexohWebView.kt` (líneas 3200–4360, además de segmentos de scripts cercanos), `app/src/main/AndroidManifest.xml`, `RealStreamSnifferEngine.kt` y pruebas `WebViewBridgeSecurityPolicyTest.kt` / `WebViewRequestContextPolicyTest.kt`. Revisión estática; no se ejecutaron pruebas ni compilaciones locales.
+
+#### Hallazgos nuevos de esta tanda
+
+1. **Media — límite Blob aplicado después de cargar el cuerpo completo.** `buildBlobFetchScript` hace `fetch(targetUrl)`, convierte la respuesta completa a `Blob` con `resp.blob()` y solo después comprueba `blob.size > 24000000`. El límite impide continuar el traspaso, pero no impide que una respuesta excesiva se haya descargado y almacenado previamente en memoria. En dispositivos con memoria limitada puede causar presión de memoria/OOM. Propuesta: limitar el flujo mientras se consume, abortar al exceder el máximo y probar respuestas sin `Content-Length` fiable; mantener el límite funcional de 24 MB salvo decisión explícita.
+
+2. **Media — respuesta sintética posiblemente inválida al bloquear fetch.** En `buildAntiPopupScript`, `shouldBlockStrictFetchOrXhr` retorna `new Response('', { status: 204, statusText: 'No Content' })`. La API Fetch prohíbe un cuerpo no nulo para estado 204, por lo que el constructor puede lanzar `TypeError` en vez de entregar la respuesta sintética esperada. Propuesta: usar un cuerpo nulo para 204 o elegir un estado compatible con cuerpo, y añadir una prueba que evalúe la rama bloqueada en WebView/entorno JS.
+
+3. **Media — cobertura de políticas de red estricta incompleta en pruebas visibles.** Las suites localizadas verifican origen del puente y contexto de petición, pero no se identificó en los archivos inspeccionados una prueba dedicada a `shouldBlockStrictFetchOrXhr` ni a la respuesta sintética. Esto es una brecha de pruebas observada, no prueba de ausencia de otras coberturas indirectas.
+
+4. **Media — `usesCleartextTraffic=true` global.** El manifiesto principal permite tráfico HTTP sin cifrar para la aplicación entera. Puede ser requisito para compatibilidad con streams, servidores LAN/DLNA u orígenes heredados; no cambiar globalmente sin inventariar dependencias y probar las funciones que usan HTTP. Evaluar política de seguridad de red más específica y excepciones justificadas.
+
+5. **Pendiente de seguimiento — cabeceras de autenticación del Sniffer.** `PlexohWebView.kt` recupera cookies de la URL de petición y las incorpora al contexto de solicitud; `RealStreamSnifferEngine.kt` representa flujos detectados y cabeceras asociadas. La inspección de esta tanda no demuestra exposición a un host no autorizado ni persistencia insegura. Hace falta seguir el flujo de datos hasta almacenamiento, logs, exportación y reproducción para determinar alcance y posibles mitigaciones sin romper medios autenticados.
+
+#### Verificaciones positivas y límites
+
+- `WebViewBridgeSecurityPolicyTest.kt` incluye casos de esquema, host, puerto, origen coincidente y permisos diferenciados para iframes; `WebViewRequestContextPolicyTest.kt` prioriza el Referer válido y rechaza contextos no web. No se ejecutaron.
+- `buildSocialPostObserverScript` valida hostname mediante igualdad o sufijo con punto para YouTube, Instagram, Facebook y TikTok; en este segmento no se observó el error de subcadena de host completo.
+- `buildBlobFetchScript` ya valida el tamaño final, trocea cargas grandes y trata errores de transferencia. El defecto identificado es específicamente que el límite de tamaño llega después de materializar el Blob.
+- Los observadores DOM usan límites para ciertos lotes (p. ej., hasta 30 publicaciones, 60 imágenes y 10 URLs JSON-LD por escaneo). No se concluye fuga de memoria solo por el uso de `MutationObserver`; requiere medir ciclo de vida/navegaciones.
+- No se modificó código ni se ejecutaron compilaciones locales.
+
+#### Métrica
+
+El árbol consultado sigue conteniendo 222 blobs. El porcentaje global y las líneas únicas auditadas permanecen **sin certificar**, porque no existe aún una reconciliación completa por archivo/rango y solapamientos. Este registro es una tanda de revisión, no certifica cobertura integral.
