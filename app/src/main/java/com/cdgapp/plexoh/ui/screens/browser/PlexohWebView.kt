@@ -1928,6 +1928,13 @@ fun PlexohWebView(
                                 }
                             }
                         }
+                        // Ensure window.close() releases the temporary popup immediately.
+                        // The timeout remains a fallback for pages that never close themselves.
+                        tempWebView.webChromeClient = object : WebChromeClient() {
+                            override fun onCloseWindow(window: WebView?) {
+                                if (window == null || window === tempWebView) cleanup()
+                            }
+                        }
                         pendingTempCleanups.add(cleanup)
                         tempWebView.postDelayed(timeoutRunnable, 30_000L)
                         transport.webView = tempWebView

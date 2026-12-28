@@ -658,6 +658,9 @@ class RoomLibraryRepository @Inject constructor(
 
             val existingCompleted = downloadDao.getCompletedDownloadsSnapshot()
             val existingPaths = HashSet<String>(existingCompleted.size)
+            // Exact path identity must win over legacy name+size matching. This also lets
+            // rescans repair a missing thumbnail when another file shares the same signature.
+            val existingByPath = HashMap<String, DownloadItemEntity>(existingCompleted.size * 2)
             val existingBySignature = HashMap<String, MutableList<DownloadItemEntity>>(existingCompleted.size * 2)
 
             fun addSignatureCandidate(signature: String, entity: DownloadItemEntity) {
@@ -668,7 +671,9 @@ class RoomLibraryRepository @Inject constructor(
             existingCompleted.forEach { entity ->
                 val rawPath = entity.localFilePath?.trim().orEmpty()
                 if (rawPath.isNotBlank()) {
-                    existingPaths.add(PlexohDownloadsFolderScanner.buildPathIdentity(rawPath))
+                    val pathIdentity = PlexohDownloadsFolderScanner.buildPathIdentity(rawPath)
+                    existingPaths.add(pathIdentity)
+                    existingByPath.putIfAbsent(pathIdentity, entity)
                     val fileName = if (rawPath.startsWith("content://", ignoreCase = true)) {
                         resolveDisplayNameFromContentUri(rawPath) ?: "${entity.title}.${entity.format}"
                     } else {
@@ -701,14 +706,16 @@ class RoomLibraryRepository @Inject constructor(
                     discovered.displayName,
                     discovered.sizeBytes
                 )
-                // Legacy name+size matching is safe only when both sides are unambiguous.
-                val matchedExisting = existingBySignature[signature]
+                // Prefer exact path identity. Legacy name+size matching is safe only
+                // when both sides are unambiguous.
+                val matchedByPath = existingByPath[normalizedPath]
+                val matchedExisting = matchedByPath ?: existingBySignature[signature]
                     ?.distinctBy { it.id }
                     ?.singleOrNull()
                     ?.takeIf { discoveredSignatureCounts[signature] == 1 }
 
                 if (normalizedPath in existingPaths) {
-                    matchedExisting?.let { repairThumbnailIfNeeded(it, discovered.pathOrUri, thumbsDir) }
+                    matchedByPath?.let { repairThumbnailIfNeeded(it, discovered.pathOrUri, thumbsDir) }
                     continue
                 }
 
@@ -716,6 +723,7 @@ class RoomLibraryRepository @Inject constructor(
                     if (!checkLocalFileExists(matchedExisting.localFilePath) && checkLocalFileExists(discovered.pathOrUri)) {
                         toUpsert += matchedExisting.copy(localFilePath = discovered.pathOrUri)
                         existingPaths.add(normalizedPath)
+                        existingByPath[normalizedPath] = matchedExisting
                         newlyImportedCount++
                     } else {
                         repairThumbnailIfNeeded(matchedExisting, discovered.pathOrUri, thumbsDir)
@@ -730,6 +738,7 @@ class RoomLibraryRepository @Inject constructor(
                 )
                 toUpsert += importedEntity
                 existingPaths.add(normalizedPath)
+                existingByPath[normalizedPath] = importedEntity
                 addSignatureCandidate(signature, importedEntity)
                 newlyImportedCount++
             }
