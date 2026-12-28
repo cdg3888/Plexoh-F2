@@ -1774,3 +1774,47 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Estado de auditoría:** inventario estructural inicial completado; todavía no se ha movido ni modificado `PlexohWebView.kt`. Pendiente revisar el código por secciones y clasificar dependencias compartidas, puntos de entrada y pruebas antes de proponer la primera extracción.
 - **Siguiente paso:** auditar en detalle `PlexohJavascriptBridge` y las transferencias Blob; después revisar callbacks de WebView/interceptación y scripts. Separar primero las piezas de menor acoplamiento y añadir los tests existentes o necesarios antes de extraer. No realizar cambios funcionales en esta fase de auditoría.
 - **Restricciones:** mantener la rama aislada `Plexoh-Update-Code`; no tocar `main` ni `Remejoras-Cambios`, no crear ramas adicionales, no compilar localmente ni ejecutar Release y no hacer commits mientras haya una CI activa.
+
+
+# Auditoría adicional — cookies y reproductor de vídeo; candidatos de división (28 de diciembre de 2026)
+
+- **Rama auditada:** `Plexoh-Update-Code`.
+- **HEAD comprobado antes de esta anotación:** `2be0777b7a517e0869458d2409c0fe0ab6a3cf6f`.
+- **CI previa:** [Debug Test #563 — SUCCESS](https://github.com/cdg3888/Plexoh-F2/actions/runs/52312309056), sobre el HEAD indicado. Consulta de las diez ejecuciones más recientes: todas completadas; no se observó una ejecución activa antes de esta actualización documental.
+- **Alcance:** lectura estática del archivo completo `PlexohCookieManager.kt` (679 líneas), prueba `PlexohCookieManagerReadBoundedTest.kt` (36 líneas) y archivo completo `PlexohVideoPlayerPanel.kt` (642 líneas). Sin builds locales, sin Release, sin cambios de implementación ni pruebas ejecutadas localmente.
+
+## Hallazgos: `PlexohCookieManager.kt`
+
+1. **Alta — frontera de dominio insuficiente en `rootCookieDomain()`.** Para varias plataformas usa `clean.endsWith("youtube.com")` (y equivalentes para Instagram, Facebook, Google, TikTok, X/Twitter) sin exigir igualdad exacta o un punto de separación. Por tanto, nombres como `evilyoutube.com` pueden clasificarse como `youtube.com`. El mismo archivo contiene otras funciones que sí usan comprobaciones con frontera (`host == domain || host.endsWith(".$domain")`), por lo que la política es inconsistente. Confirmado estáticamente; falta prueba de regresión del flujo de exportación/uso.
+2. **Media/alta — detección de sesión por coincidencia parcial.** `analyzeSessions()` usa `dom.contains(token)` para atribuir cookies a plataformas. Un dominio señuelo que contenga `youtube.com`, `instagram.com` u otro token puede contribuir a un resumen de sesión falso. El resumen no prueba autenticación válida, pero puede mostrar un estado incorrecto.
+3. **Media — lectura del archivo maestro sin límite.** Las importaciones individuales pasan por `readBoundedUtf8` (2 MiB por archivo; lote de 5 MiB), pero `readMasterCookies()` lee el archivo persistido con `file.readText()`, y otras rutas leen el archivo completo con `readLines()`. El límite de entrada no protege estas lecturas posteriores si el archivo maestro crece o se corrompe.
+4. **Media — escritura directa no atómica.** `importRawCookies()` usa `netscapeCookiesFile.writeText(netscapeContent)` antes de terminar la inyección de cookies en WebView y actualizar el estado. Un fallo durante la escritura puede dejar el archivo incompleto; un fallo posterior puede dejar persistencia y estado en memoria desincronizados. No se ha demostrado una interrupción real.
+5. **Cobertura de pruebas:** `PlexohCookieManagerReadBoundedTest.kt` contiene cuatro pruebas útiles para UTF-8, límite exacto, exceso y límite no positivo. No cubre fronteras de dominio señuelo, falsos positivos de `analyzeSessions`, lectura del archivo maestro acumulado ni recuperación ante fallo de escritura.
+6. **Candidatos de división del archivo (679 líneas):**
+   - **Primero, bajo acoplamiento:** extraer la política pura de dominio (`rootCookieDomain`, `canonicalMergeDomain`, clasificación de hosts y selección de URLs) a `CookieDomainPolicy.kt`, tras añadir pruebas para dominio exacto, subdominio válido y dominio señuelo.
+   - **Segundo:** extraer parseo/serialización Netscape y fusión/deduplicación a `NetscapeCookieCodec.kt` con un modelo de cookie interno compartido. Mantener límites de tamaño y compatibilidad del formato.
+   - **Tercero, opcional:** aislar persistencia atómica del archivo maestro en un pequeño almacén; mantener importación, inyección WebView, preferencias y `sessionState` en el coordinador hasta que los contratos estén probados.
+   - **No dividir todavía:** `importRawCookies()` mezcla persistencia, inyección WebView y actualización de preferencias/estado. Separarla sin pruebas de fallos parciales podría cambiar el orden observable de importación. La extracción propuesta es estructural, no una autorización para cambiar comportamiento.
+
+## Revisión de `PlexohVideoPlayerPanel.kt` (642 líneas)
+
+- **Media — efecto de carga y sustitución de reproductor:** el reproductor se crea con `remember(headers)`, mientras la carga de elementos depende de `LaunchedEffect(items, initialIndex)`. Si cambian las cabeceras y la lista/índice permanecen iguales, puede crearse otra instancia de ExoPlayer sin que ese efecto vuelva a cargar/preparar los elementos en la nueva instancia. Requiere prueba de recomposición con cambio de cabeceras antes de corregir.
+- **Media — reanudación automática:** el observador de ciclo de vida ejecuta `play()` en `ON_RESUME` cuando no está en PiP, sin una condición visible que distinga una pausa voluntaria anterior. Puede reanudar contenido que el usuario había pausado. Confirmar con prueba de lifecycle y estado de reproducción.
+- **Puntos positivos observados:** el listener se elimina en `DisposableEffect`; el player se libera al disponer; el callback de fallback usa `rememberUpdatedState` para evitar capturar una lambda obsoleta. No se ejecutaron pruebas de dispositivo.
+
+## Decisión de división y orden de trabajo
+
+1. **Prioridad estructural máxima:** `PlexohWebView.kt` (~221 KB; puente JavaScript/origen, ciclo de vida WebView, callbacks, intercepción y scripts). Dividir por límites claros, empezando por código puro o scripts aislados; conservar las validaciones de origen, límites Blob y filtrado de cabeceras. Es más grande y sensible que CookieManager, por lo que exige mapa de referencias antes de mover código.
+2. **Prioridad alta:** continuar la extracción gradual de `ShortsScreen.kt` y `ShortsViewModel.kt`. Ya hay dos extracciones validadas para YouTube Hub; preservar esa estrategia de lotes pequeños, con CI después de cada lote y sin cambiar comportamiento.
+3. **Prioridad media:** `PlexohCookieManager.kt`, primero pruebas de frontera de dominio y codec; luego extracción de funciones puras. No realizar la división antes de definir contratos.
+4. **Prioridad media:** `PlexohVideoPlayerPanel.kt`; extraer controles visuales solo después de resolver y probar el efecto de carga y el estado de pausa/reanudación.
+5. **Regla de tamaño:** preferir 2–4 archivos con responsabilidades cohesivas por área, no multiplicar archivos pequeños ni mover lógica sensible en un solo lote.
+
+## Métricas y límites de esta tanda
+
+- `PlexohCookieManager.kt`: 679/679 líneas recibidas en la lectura completa.
+- `PlexohCookieManagerReadBoundedTest.kt`: 36/36 líneas recibidas.
+- `PlexohVideoPlayerPanel.kt`: 642/642 líneas recibidas en la lectura completa.
+- Total recibido en estos tres archivos: **1.357 líneas** (no incluye líneas del maestro ni lecturas de rangos repetidos en otros turnos).
+- Cobertura global de archivos grandes: se mantiene **80,6 % provisional** (29/36 parciales según el inventario histórico). No subir el porcentaje: el inventario requiere reconciliación con el árbol actual y el criterio de cobertura integral.
+- Estado: hallazgos estáticos pendientes de pruebas; ninguna corrección funcional aplicada. El siguiente bloque será la auditoría profunda de `PlexohWebView.kt`, comenzando por el puente JavaScript y las transferencias Blob, y registrando rangos realmente leídos.
