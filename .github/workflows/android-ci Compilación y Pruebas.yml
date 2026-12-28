@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [ "main" ]
   push:
-    branches: [ "Remejoras-Cambios" ]
+    branches: [ "Remejoras-Cambios", "Plexoh-Update-Code" ]
   workflow_dispatch:
     inputs:
       tarea:
