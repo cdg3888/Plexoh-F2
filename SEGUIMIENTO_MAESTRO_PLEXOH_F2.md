@@ -1,3 +1,64 @@
+# Auditoría transversal continuada — registro de lectura, hallazgos y candidatos a división (28 de diciembre de 2026)
+
+- **Rama de documentación:** `Plexoh-Update-Code`. El archivo maestro se actualiza preservando el contenido previo completo. HEAD consultado antes de documentar: `0b43c9da8b9905610f2801ffb9a214b69f4019d8`; CI #562 [SUCCESS](https://github.com/cdg3888/Plexoh-F2/actions/runs/52286547851). Las ejecuciones recientes consultadas estaban completadas; no se observó una CI activa antes de esta actualización.
+- **Alcance de este registro:** auditoría estática y lectura de fragmentos de código. No se modificaron archivos de implementación ni se ejecutaron pruebas locales. No se declara validación funcional de los hallazgos.
+- **Inventario/porcentaje:** se conserva el cálculo provisional previo de 80,6 % (29/36 archivos grandes parcialmente examinados; 7 pendientes de comenzar en el inventario anterior). Se detectó además `PlexohVideoPlayerPanel.kt` como archivo de 30.152 bytes que debe conciliarse con el inventario actual. No aumentar el porcentaje hasta terminar integralmente archivos del inventario reconciliado. El número de líneas es aproximado por fragmentos solicitados; no es un acumulado de líneas únicas.
+
+## Fragmentos examinados en este tramo
+
+- `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/MdxNetAudioProcessor.kt`: fragmentos de procesamiento ONNX/ISTFT, FFT, lectura de cabecera WAV, lectura PCM y escritura de cabecera (solicitudes de líneas 1–180, 380–620 y 620–760; la salida efectiva de algunas llamadas fue parcial). Hallazgos: la ruta de entrada vacía puede producir WAV válido estructuralmente pero sin muestras; conversión de contador `Long` a `Int` para el tamaño WAV sin límite visible; el lector PCM calcula marcos completos a partir de bytes leídos y no informa explícitamente de una lectura truncada/no alineada; el lector WAV usa valores por defecto y no se observó validación completa de formato PCM/bit depth antes de interpretar bytes como PCM16. Confirmar el flujo completo y pruebas antes de cerrar.
+- `karaoke-studio/src/main/java/com/cdgapp/plexoh/karaoke/data/ai/OnnxStemSeparatorEngine.kt`: fragmento final 380–526 y revisión previa del flujo de conversión, cancelación y limpieza. Se observó cierre de sesión/opciones y propagación de cancelación en el finalizador; conversión FFmpeg a WAV 44,1 kHz, estéreo, PCM16 como preparación para ONNX; no se debe confundir conversión de entrada con separación de stems. Pruebas existentes leídas, no ejecutadas.
+- `karaoke-studio/src/test/java/com/cdgapp/plexoh/karaoke/OnnxStemSeparatorEngineTest.kt`: líneas 1–181. Casos revisados: cancelación después de conversión sin fallback de separación, fallo ONNX sin instrumental falso y limpieza de WAV temporales, cancelación de descarga de modelo y cancelación de mux. Añadir caso de WAV sin muestras/salida inválida y límites de tamaño.
+- `app/src/main/java/com/cdgapp/plexoh/data/shield/RealShieldFilterProvider.kt`: fragmentos 250–430, 600–900, 900–1160 y 1160–1420. Revisión de carga de listas, allowlist, evaluación de solicitudes, excepciones persistentes de redirección, importación/exportación y persistencia. Hallazgo: las rutas de archivo y URI `content://` usan `readText()` sin límite visible, mientras las descargas de URL tienen límite. El escritor de reglas usa `activeRulesFile.writeText(content)`, sin escritura atómica visible; un corte durante la escritura podría dejar archivo parcial. `readStreamBounded` limita lo acumulado, pero si alcanza el máximo no distingue explícitamente entre archivo exacto al límite y contenido truncado adicional.
+- `app/src/test/java/com/cdgapp/plexoh/data/shield/RuleMatcherTest.kt`: líneas 1–260. Cubre formato hosts, excepciones, opciones de red, dominio, redirecciones, selectores cosméticos, JSON y extracción de host/dominio registrable. No se encontró en el fragmento una regresión específica para la opción `$document`.
+- `app/src/test/java/com/cdgapp/plexoh/data/shield/RealShieldFilterProviderTest.kt`: se solicitó un fragmento inicial 1–240; la respuesta de la herramienta en este tramo no quedó disponible en el registro de lectura visible, por tanto no contabilizar como revisión completa.
+- `app/src/main/java/com/cdgapp/plexoh/ui/components/PlexohVideoPlayerPanel.kt`: archivo de 30.152 bytes; fragmentos solicitados alrededor de 1–170, 120–280, 281–440 y 440–650. Se observó ExoPlayer, data source cacheada con cabeceras, fallback ante errores de codec/contenedor y liberación de player/vista en el fragmento final. Falta completar el archivo de forma secuencial y comprobar cambios de lista/cabeceras, listeners, callbacks tardíos, índice actual y lifecycle.
+- `app/src/test/java/com/cdgapp/plexoh/data/shield/RuleMatcherTest.kt` y `RealShieldFilterProviderTest.kt`: inspección estática solamente; no se ejecutaron.
+
+## Hallazgos acumulados que siguen abiertos o requieren reconfirmación
+
+1. **Alta — opción `$document` en `RuleMatcher.kt`:** `resourceTypeFlag(DOCUMENT)` devuelve `FLAG_DOCUMENT`, pero la máscara positiva examinada no incluye ese flag y el filtro por tipo solo se aplica si la máscara positiva no es cero. Por ello, las reglas `$document` podrían no restringir al tipo DOCUMENT. Añadir prueba positiva y negativa de regresión.
+2. **Alta — validación de salida Karaoke:** comprobar que el WAV de salida contenga muestras y duración esperada; no basta con que el archivo tenga más de cero bytes. Evitar reportar éxito para WAV de 44 bytes sin audio.
+3. **Media/alta — tamaño WAV:** validar límites antes de convertir tamaños `Long` a `Int`; documentar o manejar el límite del contenedor RIFF/WAV.
+4. **Media — WAV/PCM malformado:** validar RIFF/WAVE, formato PCM, bit depth, canales, offsets/tamaños de chunks y lecturas parciales. El lector actual usa defaults para sample rate/canales cuando la cabecera es corta; confirmar si el llamador siempre garantiza WAV normalizado.
+5. **Media — carga de reglas locales:** aplicar límite de bytes a archivo y `content://`, rechazar exceso en lugar de leer ilimitadamente. Considerar lectura atómica/temporal al persistir reglas y preservar el último archivo válido ante fallo.
+6. **Media — descarga de listas:** detectar explícitamente si el cuerpo excede `maxBytes`; ahora la lectura termina al alcanzar el límite y puede aceptar contenido truncado si el parser todavía encuentra reglas válidas.
+7. **Media — normalización/allowlist de Shield:** revisar `normalizeAllowlistHost`, `DomainUtils.extractHost` y `registrableDomain`; probar hosts malformados, puertos, userinfo, sufijos públicos como `co.uk`, y equivalencias de subdominios. No afirmar todavía que el caso `co.uk` sea explotable sin confirmar el normalizador real.
+8. **Media — cookies:** `rootCookieDomain()` usa comprobaciones `endsWith("youtube.com")`/equivalentes sin frontera de etiqueta, y `analyzeSessions()` usa `contains(token)`; probar dominios señuelo como `evilyoutube.com`. Revisar escritura no atómica, errores ocultos y caducidades inválidas.
+9. **Media — motores de medios:** revisar comprobaciones de URL basadas en substring en NewPipe y clasificación de URLs de YouTube/DLNA; preferir comparación de hostname con límites de subdominio. Auditar propagación de `CancellationException` y carreras de resultados obsoletos.
+10. **Media — tareas asíncronas:** revisar `BrowserViewModel.saveEncodedLocalDownload()` por callback de finalización potencialmente doble; `BulkDownloadViewModel` y `ShareDownloadActivity` por estados de envío sin `finally`; importación TXT sin límite de tamaño; resultados de búsqueda que puedan llegar fuera de orden.
+11. **Media — reproductor y proxy:** en `PlexohVideoPlayerPanel.kt`, completar auditoría de lifecycle y callback de fallback. En `GoogleDlnaScreencastProvider.kt`, revisar carreras de desconexión/cancelación y la clasificación de YouTube por substring de URL.
+12. **Media — WebView:** la respuesta `new Response('', {status: 204})` debería revisarse porque las respuestas 204 no admiten cuerpo; revisar también callbacks dobles `reader.onerror/onloadend` y tareas tardías tras cierre de pestaña. No debilitar la validación de origen del puente.
+13. **Media — biblioteca:** revisar reparación de miniaturas/orfandad y carreras de escaneo en `RoomLibraryRepository.kt`; la causa del fallo de miniaturas AV1/VP9/audio importadas no está confirmada.
+14. **Media — estado de música:** revisar propagación de cabeceras en precarga, guardas contra resultados obsoletos y cancelación en `MusicPlaybackController.kt` y `HomeViewModel.kt`.
+
+## Candidatos a dividir para facilitar futuras auditorías
+
+Estos son candidatos estructurales, no propuestas para refactorizar ahora. No dividir archivos hasta revisar dependencias, visibilidad, pruebas y riesgo de regresión; priorizar cambios mecánicos pequeños y conservar APIs públicas.
+
+- `PlexohWebView.kt` (~221 KB): separar por responsabilidades el puente/origen seguro, interceptación y transformación de respuestas, blobs/descargas, inyección/observadores DOM y gestión de pestañas; mantener el contrato de seguridad del puente en un módulo claramente testeable.
+- `ShortsScreen.kt` (~202 KB) y `ShortsViewModel.kt` (~96 KB): extraer componentes visuales puros y coordinadores de estado/paginación en unidades testeables, sin cambiar navegación ni comportamiento.
+- `BrowserScreen.kt` (~93 KB), `BrowserViewModel.kt` (~50 KB) y `PlexohNavigation.kt` (~60 KB): separar barra/controles, gestión de pestañas, flujo de detección→preview→reproductor y navegación; conservar validación de origen y cabeceras.
+- `SettingsScreen.kt` (~81 KB), `MusicHubSheet.kt` (~77 KB), `HomeScreen.kt` (~76 KB), `LibraryScreen.kt` (~71 KB): dividir por secciones composables y subcomponentes con parámetros explícitos, no trasladar lógica de negocio de forma amplia.
+- `BulkDownloadScreen.kt` (~35 KB) y `BulkDownloadViewModel.kt` (~35 KB): separar parseo/validación de entrada, análisis de enlaces y orquestación de descargas; añadir límites de tamaño y pruebas antes de mover lógica.
+- `CaptureQueueScreen.kt` (~42 KB), `SnifferScreen.kt` (~33 KB), `LibraryComponents.kt` (~33 KB) y `PlexohVideoPlayerPanel.kt` (~30 KB): candidatos secundarios a extraer componentes visuales/estados de reproducción, solo si la auditoría integral confirma acoplamiento alto.
+- `RealShieldFilterProvider.kt`: separar normalización de hosts, carga/persistencia de listas y evaluación de reglas tras añadir pruebas; mantener los controles de allowlist y precedencia.
+- `MdxNetAudioProcessor.kt`: separar en clases internas testeables el parser/lector WAV, conversión PCM y STFT/FFT/ISTFT; medir memoria y rendimiento en dispositivo antes de cambiar el algoritmo.
+- `OnnxStemSeparatorEngine.kt`: separar gestión del modelo/sesión, preparación de audio y ciclo de vida de temporales solo tras asegurar cancelación y limpieza.
+- Archivos con cadenas de texto enormes o responsabilidades múltiples deben priorizarse por complejidad y acoplamiento, no solo por número de bytes. Antes de extraer, añadir pruebas de contrato; no crear nuevas ramas.
+
+## Próximas acciones de auditoría
+
+1. Reconciliar el inventario de archivos grandes con el árbol actual y enumerar exactamente los 7 pendientes; no asumir que la lista histórica sigue vigente.
+2. Completar lectura secuencial de `PlexohVideoPlayerPanel.kt` y confirmar los fragmentos pendientes de `RealShieldFilterProviderTest.kt`.
+3. Encontrar y revisar la implementación real de `DomainUtils`; añadir casos de pruebas sugeridos, sin modificar código hasta presentar el lote de correcciones.
+4. Revisar `MdxNetAudioProcessor.kt` completo, especialmente cabecera WAV, límites de tamaño y comportamiento de lectura truncada.
+5. Continuar por los archivos grandes restantes, registrando ruta, rangos de líneas leídos, hallazgos, prioridad y estado de verificación.
+6. Mantener la cobertura provisional en 80,6 % hasta que el inventario actualizado permita un cálculo reproducible. No reportar como líneas únicas el volumen aproximado leído.
+7. No ejecutar builds locales ni Release. Antes de cualquier commit, comprobar que no haya CI activa y respetar la rama de trabajo indicada por el usuario.
+
+---
+
 # Correcciones de CI #537 — cierre concurrente del proxy y formato ktlint (27 de diciembre de 2026)
 
 - **Base verificada:** rama `Remejoras-Cambios`, commit `f0196ea048d54e0de63fec20583d865e2711643b`. La ejecución [#537](https://github.com/cdg3888/Plexoh-F2/actions/runs/52130468410) finalizó con fallo; no había trabajos activos antes de preparar este lote.
