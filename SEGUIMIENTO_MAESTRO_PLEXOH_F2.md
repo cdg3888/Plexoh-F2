@@ -1679,3 +1679,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Alcance:** primera extracción estructural, sin rediseño funcional. La extracción no se considera validada hasta que termine CI.
 - **Validación previa:** al preparar el cambio, la rama no tenía ejecuciones de GitHub Actions registradas. No se realizaron builds locales ni Release.
 - **Pendiente:** revisar diff y resultado de CI; si falla, corregir de forma mínima antes de extraer otro bloque.
+
+
+# Reorganización de Shorts — validación CI y corrección del primer fallo (28 de diciembre de 2026)
+
+- **Rama aislada:** `Plexoh-Update-Code`; no se modifican `main` ni `Remejoras-Cambios`.
+- **Primera extracción:** funciones de ajustes de YouTube Hub movidas desde `ShortsScreen.kt` a `YouTubeHubSettings.kt`.
+- **CI habilitada para la rama:** el workflow existente `.github/workflows/android-ci Compilación y Pruebas.yml` ahora incluye `Plexoh-Update-Code` en su filtro de `push`; no se creó un workflow duplicado.
+- **Ejecución inicial:** [#558](https://github.com/cdg3888/Plexoh-F2/actions/runs/52230338922) falló en compilación Mobile y TV, y por dependencia también fallaron pruebas y Lint. Causa confirmada: referencia sin importar `androidx.compose.material.icons.rounded.Close` en `YouTubeHubSettings.kt:314`.
+- **Corrección aplicada:** agregado el import explícito `androidx.compose.material.icons.rounded.Close` en commit `1f967479fbcb0b0250c0176af3b70fca12a5ddf0`.
+- **Estado:** pendiente de nueva validación CI del commit de corrección. No se realizó build local ni Release. No continuar con nuevas extracciones hasta confirmar CI satisfactoria.
