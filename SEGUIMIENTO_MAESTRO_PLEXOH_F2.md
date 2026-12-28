@@ -1858,3 +1858,35 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Media:** mapping de índices/lifecycle del reproductor; semántica de modo DoH; sufijos públicos; límites de descarga binaria y cancelación/cleanup en motores multimedia.
 - **División de archivos:** no comenzar divisiones adicionales en esta tanda. Mantenerlas como segunda fase tras priorizar defectos, añadir pruebas de contrato y proponer el lote de cambios. Conservar APIs y comportamiento existente.
 - **Porcentaje y líneas:** sigue pendiente el inventario reconciliado que relacione cada archivo grande con rangos efectivamente leídos y líneas únicas. No usar 99 % como cobertura global ni sumar rangos solapados. El porcentaje global queda sin certificar hasta ese recuento.
+
+
+## Continuación de auditoría — extracción de imágenes sociales y motores yt-dlp (28 de diciembre de 2026)
+
+- **Rama:** `Plexoh-Update-Code`.
+- **CI anterior a esta actualización:** ejecución #565, run ID `52334430516`, finalizó `completed / success`. [Ejecución #565](https://github.com/cdg3888/Plexoh-F2/actions/runs/52334430516).
+- **Cambios de código:** ninguno; solo se amplía el registro de auditoría. No se ejecutaron builds ni pruebas locales.
+- **Archivos revisados en esta tanda:** `SocialImageExtractor.kt` (621 líneas, lectura completa), secciones de `PlexohCookieManager.kt` (incluidas las funciones de dominio raíz, importación, limpieza y análisis de sesiones), `YoutubeDLMediaEngine.kt` (EOF confirmado en 2387 líneas; secciones 1641–2387 y repaso de formato/playlist) y tests disponibles de `YtDlpDownloadPolicy` / `YtDlpBinaryInstaller`.
+
+### Hallazgos nuevos
+
+1. **Alta — posible envío de cookies a host de imagen no confiable.** En `SocialImageExtractor.extractAndDownload`, el `cookieHeader` obtenido de la página de origen se pasa a `downloadBinaryImage` para cada URL extraída. Esta función combina ese valor con las cookies obtenidas para el host de la imagen y construye el encabezado `Cookie` de la solicitud a `imageUrl`. A su vez, `isAcceptableHighResImage` permite URLs porque la cadena completa contiene `.jpg`, `.webp` o `.png`, sin exigir en todos los casos un host CDN autorizado. Una página o HTML manipulado podría introducir una URL de imagen de otro host y provocar que se le envíen cookies de origen. Es un riesgo sustentado por el flujo de datos; todavía no se ha reproducido con un servidor de prueba. **Corrección propuesta:** validar esquema y host de cada destino, aplicar allowlist por plataforma y no reenviar cookies de la página origen a un host distinto; añadir test con servidor de origen y servidor externo que compruebe que el segundo nunca recibe cookies.
+2. **Alta — falta de límites explícitos en descargas de imagen.** `fetchText` consume `resp.body?.string()` completo y `downloadBinaryImage` copia el cuerpo entero con `input.copyTo(out)` sin un límite de bytes visible. Una respuesta enorme puede agotar memoria (HTML) o almacenamiento (imagen). Añadir límites por tipo de respuesta, comprobar `Content-Length` cuando exista y cortar el flujo al superar el máximo; probar también respuestas chunked sin longitud declarada. Definir límites compatibles con imágenes de alta resolución legítimas.
+3. **Media — clasificación de Facebook por subcadena.** `SocialImageExtractor.isFacebookUrl` usa `contains("facebook.com")`, `contains("fb.watch")` o `contains("fb.com")` sobre la URL completa, en lugar de validar host y límites de etiqueta. Puede clasificar como Facebook una URL externa con esos textos en ruta/consulta o un host señuelo. Sustituir por parseo de host y allowlist con sufijo de dominio delimitado, tras agregar pruebas.
+4. **Alta — canonicalización insegura de dominio raíz en cookies.** `PlexohCookieManager.rootCookieDomain` clasifica mediante `clean.endsWith("instagram.com")`, `endsWith("facebook.com")`, `endsWith("youtube.com")`, etc., sin exigir igualdad o punto previo. Hosts como `evilinstagram.com` pueden asignarse a la familia de cookies de Instagram. Otras rutas de código usan comprobaciones con límites de dominio, por lo que la política no es consistente. Cambiar a `host == domain || host.endsWith(".$domain")` y cubrir todos los proveedores con dominios señuelo.
+5. **Media — opciones de calidad para video vertical.** En `YtDlpFormatMapper.parseVideoOptions`, la dimensión presentada como `height` se calcula con el mínimo entre ancho y alto. Para un video vertical (por ejemplo, 1080×1920) eso puede mostrar una etiqueta de 1080p en vez de la altura real 1920. No se encontraron tests con nombres específicos para `YtDlpFormatMapper`, `YoutubeDLMediaEngine` o el parser de playlists en el inventario de esta rama. Añadir pruebas de metadatos horizontal/vertical y selección de formatos antes de cambiar la semántica visible.
+6. **Media — fallback de miniatura depende del orden de origen.** `YoutubeDLPlaylistParser.extractBestThumbnail` toma primero el campo `thumbnail` y, si no existe, recorre `thumbnails` desde el último elemento al primero, sin comparar dimensiones o calidad. La calidad del resultado depende del orden que entregue la fuente. Validar con fixtures en distintos órdenes y elegir por dimensiones cuando estén disponibles.
+7. **Media — ausencia de límites de tamaño al leer cookies.** Se confirma que `importRawCookies` procesa `rawText` completo y `readMasterCookies` usa `file.readText()` sin límite explícito. La lectura acotada existente cubre una ruta de URI, no todas las rutas de importación/archivo maestro. Aplicar límites compartidos antes de parsear, conservando el límite de la prueba existente y el formato Netscape.
+
+### Pruebas pendientes añadidas al inventario
+
+- [ ] SocialImageExtractor: cookies de origen nunca se envían a una CDN/host externo.
+- [ ] SocialImageExtractor: respuesta HTML e imagen sobredimensionadas, incluyendo transferencia chunked.
+- [ ] SocialImageExtractor: hosts señuelo y URL con `facebook.com` solo en ruta/query.
+- [ ] PlexohCookieManager: `evilinstagram.com`, `evilfacebook.com`, `evilyoutube.com` y hosts legítimos/subdominios.
+- [ ] YtDlpFormatMapper: dimensiones landscape/portrait, formatos sin ancho/alto y tamaños estimados.
+- [ ] YoutubeDLPlaylistParser: miniaturas en orden inverso, sin dimensiones, URL vacía o inválida.
+- [ ] PlexohCookieManager: límite de bytes aplicado tanto a importación raw como a archivo maestro.
+
+### Métrica de auditoría
+
+El árbol de `Plexoh-Update-Code` consultado contiene 222 archivos de tipo blob. `YoutubeDLMediaEngine.kt` tiene 2387 líneas y se confirmó su EOF. Esta cifra es solo un inventario del árbol, no una cobertura de auditoría. El porcentaje global permanece **sin certificar** hasta reconciliar archivo por archivo los rangos realmente leídos, los solapamientos y el alcance exacto de la auditoría. No se infiere que el repositorio entero esté auditado por el hecho de haber examinado los archivos principales.
