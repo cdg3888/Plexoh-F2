@@ -49,7 +49,7 @@ class PlexohMediaCache @Inject constructor(
             .setUserAgent(resolvedUa)
             .setConnectTimeoutMs(10_000)
             .setReadTimeoutMs(15_000)
-            .setAllowCrossProtocolRedirects(true)
+            .setAllowCrossProtocolRedirects(false)
             .apply {
                 if (filteredHeaders.isNotEmpty()) {
                     setDefaultRequestProperties(filteredHeaders)
@@ -94,7 +94,7 @@ class PlexohMediaCache @Inject constructor(
                 .setUserAgent(resolvedUa)
                 .setConnectTimeoutMs(10_000)
                 .setReadTimeoutMs(15_000)
-                .setAllowCrossProtocolRedirects(true)
+                .setAllowCrossProtocolRedirects(false)
                 .apply {
                     if (filteredHeaders.isNotEmpty()) {
                         setDefaultRequestProperties(filteredHeaders)

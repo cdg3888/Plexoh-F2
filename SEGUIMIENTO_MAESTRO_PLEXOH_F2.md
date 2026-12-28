@@ -1621,3 +1621,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Corrección mínima:** usar escapes regex simples dentro de la cadena raw (`\b`, `\s`) para que se interpreten como límite de palabra y espacios. Se conservan las pruebas de regresión existentes y no se cambia la política de registro fuera de este saneador.
 - **Estado de validación:** corrección preparada para CI; todavía no marcar como resuelta hasta revisar una ejecución nueva. No se hicieron builds locales ni Release.
 - **Próximo bloque de auditoría tras CI:** WebView popup/ciclo de vida y descargas Blob; luego redirecciones Media3 y credenciales, importación de respaldos, CaptureQueue y DLNA/LAN.
+
+
+---
+
+# Auditoría y corrección de redirecciones HTTP de Media3 (27 de diciembre de 2026)
+
+- **Base:** rama `Remejoras-Cambios`, HEAD `342f2dc9816055c127e669d21a88d92c5765270c`; CI #553 finalizó SUCCESS.
+- **Hallazgo confirmado:** las dos fábricas de `PlexohMediaCache.kt` habilitaban explícitamente `setAllowCrossProtocolRedirects(true)`. Esto permitía redirecciones entre HTTP y HTTPS, incluyendo la posibilidad de degradar una solicitud HTTPS a HTTP.
+- **Corrección funcional:** ambas fábricas ahora configuran `setAllowCrossProtocolRedirects(false)`, manteniendo las cabeceras filtradas, los timeouts y las fábricas de caché. No se cambia FFmpeg, Sniffer ni la lógica de extracción.
+- **Validación pendiente:** requiere CI en GitHub Actions; no se hizo build local ni Release. Tras CI, verificar reproducción HLS y URLs con redirección en fuentes compatibles.
+- **Auditorías abiertas:** ciclo de vida/cierre de popups WebView y Blob; restauración parcialmente fallida de respaldos; deduplicación y persistencia de reintentos CaptureQueue; pruebas de integración de DLNA/LAN; reproducción del fallo de miniaturas AV1/VP9 en Android 10.
