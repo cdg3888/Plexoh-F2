@@ -1661,3 +1661,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
   6. Workflow Debug Test: revisar todos los jobs y condiciones para confirmar que las rutas de Debug no ejecuten Release por accidente y que el APK de prueba mantenga el objetivo arm64-v8a.
 - **Pruebas físicas pendientes:** Samsung SM-A750G con Android 10 para WebView popup/Blob y miniaturas de medios AV1/VP9/audio. No afirmar que estas rutas están verificadas por CI.
 - **Política de cambios:** esta fase es auditoría, sin cambios de código ni correcciones hasta cerrar y clasificar los hallazgos. Mantenerse en `Remejoras-Cambios`; no crear ramas, no ejecutar builds locales ni Release y no hacer commits funcionales mientras haya CI activa. Agrupar futuras correcciones funcionales con la actualización del maestro para reducir ejecuciones documentales aisladas.
+
+
+## Correcciones agrupadas — Robolectric y validación de miniaturas (28 de diciembre de 2026)
+
+- **Base:** rama `Remejoras-Cambios`, HEAD previo `2a5422bb7cdaffb1bb1cdade87b2cf3decb5d19d`. La consulta previa al cambio confirmó que las diez ejecuciones más recientes estaban terminadas; no se detectó CI activa al preparar este lote.
+- **Workflow Robolectric:** el job ignoraba el input `flavor` y ejecutaba siempre las pruebas unitarias de mobile y TV. Se cambia para respetar `mobile` o `tv`; con `todos` mantiene ambas suites. No se altera la selección del build APK ni se activa Release.
+- **Miniaturas:** `isImageFileReadable()` ya no se limita a comprobar dimensiones; después de leerlas decodifica una muestra acotada y libera el bitmap. Esto permite que la reparación detecte más archivos truncados o corruptos sin cargar la imagen completa en memoria.
+- **Validación:** cambios preparados para CI Debug Test. No se ejecutó build local ni Release. La CI debe confirmar compilación y pruebas; las pruebas físicas de AV1/VP9/audio en Samsung SM-A750G Android 10 siguen pendientes.
+- **Pendientes no resueltos en este lote:** deduplicación concurrente y persistencia de reintentos en CaptureQueue; importación de backup ante fallo intermedio; integración de errores/cierre DLNA/LAN; revisión profunda de handlers WebView y prueba física de popup/Blob. No se marcan como corregidos.

@@ -87,12 +87,27 @@ object VideoThumbnailExtractor {
         val clean = resolveFilesystemPathOrNull(rawPath) ?: return false
         val file = File(clean)
         if (!file.isFile || file.length() <= 0L) return false
-        val options = BitmapFactory.Options().apply {
-            inJustDecodeBounds = true
-        }
         return runCatching {
-            BitmapFactory.decodeFile(file.absolutePath, options)
-            options.outWidth > 0 && options.outHeight > 0
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching false
+
+            // Decode a bounded sample as well as reading dimensions. Bounds-only checks can
+            // accept truncated/corrupt thumbnails and prevent the library repair path from running.
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 128 || bounds.outHeight / sampleSize > 128) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return@runCatching false
+            try {
+                decoded.width > 0 && decoded.height > 0
+            } finally {
+                decoded.recycle()
+            }
         }.getOrDefault(false)
     }
 

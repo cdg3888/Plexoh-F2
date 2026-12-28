@@ -140,13 +140,15 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Ejecutar pruebas Robolectric
-        run: >-
-          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
-          --continue
-          --no-configuration-cache
-          --max-workers=1
-          --stacktrace
-          --info
+        run: |
+          FLAVOR="${{ github.event.inputs.flavor }}"
+          if [ "$FLAVOR" = "tv" ]; then
+            ./gradlew testTvDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
+          elif [ "$FLAVOR" = "mobile" ]; then
+            ./gradlew testMobileDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
+          else
+            ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
+          fi
 
       - name: Publicar reporte de Robolectric
         if: always()
