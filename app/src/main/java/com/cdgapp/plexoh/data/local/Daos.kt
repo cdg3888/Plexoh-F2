@@ -104,9 +104,9 @@ interface DownloadDao {
     )
 
     @Query(
-        "UPDATE download_items SET status = 'COMPLETED', progress = 100, localFilePath = :filePath, title = :title, sizeBytes = :sizeBytes, downloadedBytes = :sizeBytes, durationSeconds = :duration, thumbnailPath = :thumbnailPath, speedLabel = 'Completado', errorMessage = NULL WHERE id = :id"
+        "UPDATE download_items SET status = 'COMPLETED', progress = 100, localFilePath = :filePath, title = :title, sizeBytes = :sizeBytes, downloadedBytes = :sizeBytes, durationSeconds = :duration, thumbnailPath = :thumbnailPath, speedLabel = 'Completado', errorMessage = NULL WHERE id = :id AND status NOT IN ('PAUSED', 'COMPLETED')"
     )
-    suspend fun markCompleted(id: String, filePath: String, title: String, sizeBytes: Long, duration: Long, thumbnailPath: String?)
+    suspend fun markCompleted(id: String, filePath: String, title: String, sizeBytes: Long, duration: Long, thumbnailPath: String?): Int
 
     @Query("UPDATE download_items SET status = :status, errorMessage = :errorMessage WHERE id = :id")
     suspend fun updateStatus(id: String, status: String, errorMessage: String? = null)

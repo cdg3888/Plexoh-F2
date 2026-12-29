@@ -125,6 +125,49 @@ class DownloadDaoTerminalStateTest {
         assertEquals("network error", actual.errorMessage)
     }
 
+
+    @Test
+    fun lateCompletionDoesNotOverwritePausedDownload() = runTest {
+        dao.upsert(item(status = "PAUSED", progress = 40, title = "Paused title"))
+
+        val changedRows = dao.markCompleted(
+            id = "download-1",
+            filePath = "/late.mp4",
+            title = "Late completion",
+            sizeBytes = 500L,
+            duration = 30L,
+            thumbnailPath = "/late.jpg"
+        )
+
+        val actual = dao.getById("download-1")!!
+        assertEquals(0, changedRows)
+        assertEquals("PAUSED", actual.status)
+        assertEquals(40, actual.progress)
+        assertEquals("Paused title", actual.title)
+        assertNull(actual.localFilePath)
+    }
+
+    @Test
+    fun markCompletedUpdatesNonTerminalDownload() = runTest {
+        dao.upsert(item(status = "DOWNLOADING", progress = 75, title = "Downloading"))
+
+        val changedRows = dao.markCompleted(
+            id = "download-1",
+            filePath = "/final.mp4",
+            title = "Final",
+            sizeBytes = 500L,
+            duration = 30L,
+            thumbnailPath = "/final.jpg"
+        )
+
+        val actual = dao.getById("download-1")!!
+        assertEquals(1, changedRows)
+        assertEquals("COMPLETED", actual.status)
+        assertEquals(100, actual.progress)
+        assertEquals("Final", actual.title)
+        assertEquals("/final.mp4", actual.localFilePath)
+    }
+
     private fun item(
         status: String,
         progress: Int,

@@ -1752,3 +1752,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Validación previa:** las cinco ejecuciones más recientes consultadas estaban completadas; no había CI activa ni en cola al preparar este commit. HEAD fue comprobado antes de editar.
 - **Validación posterior:** pendiente de la nueva CI Debug Test. No ejecutar build local ni Release y no dar por cerrada la deduplicación hasta que compilación, pruebas JVM, Robolectric y análisis estático terminen correctamente.
 - **Siguiente trabajo tras CI verde:** investigar con prueba determinista la posible carrera entre pausa y `DownloadDao.markCompleted`; mantener intactas las funciones existentes y registrar la evidencia en este archivo maestro.
+
+
+## Validación CI #587 y protección de finalización frente a pausa (29 de diciembre de 2026)
+
+- **CI confirmada:** [Debug Test #587](https://github.com/cdg3888/Plexoh-F2/actions/runs/52439969514), commit `6a3a3d1e7987a99b1eebd9f6d2b9941a6e5a1670`, terminó `SUCCESS`. APK Debug, JVM, Robolectric y lint/análisis estático aprobaron; Release quedó `skipped`.
+- **Paquete de CaptureQueue:** la declaración de paquete de `AnalysisInFlightRegistry.kt` queda validada en compilación. Las pruebas unitarias del registro pasan; la prueba de integración del repositorio con extractor controlado sigue pendiente.
+- **Hallazgo de descarga:** `markCompleted` actualizaba por ID sin proteger estados terminales. Se cambia a una actualización SQL condicionada para no sobrescribir `PAUSED` ni reescribir una fila ya `COMPLETED`; devuelve número de filas afectadas.
+- **Pruebas agregadas:** una prueba confirma que una finalización tardía no cambia una descarga pausada; otra confirma que una descarga no terminal sí puede completarse. Validación pendiente de CI tras este commit; no se ejecuta build local ni Release.
+- **Siguientes pasos:** revisar el resultado de la nueva CI; luego completar prueba de integración de CaptureQueueRepository y auditar las transiciones de descarga restantes. La extracción de helpers de archivos grandes se hará en lotes pequeños, tras inventario de dependencias.
+- **Restricciones:** únicamente `Remejoras-Cambios`; no commits mientras haya CI activa; no tocar `main`; no modificar funciones de Sniffer/NewPipe/yt-dlp ni usar FFmpeg para karaoke IA.
