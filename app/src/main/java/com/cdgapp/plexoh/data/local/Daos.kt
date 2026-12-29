@@ -67,9 +67,9 @@ interface DownloadDao {
     suspend fun upsertAll(items: List<DownloadItemEntity>)
 
     @Query(
-        "UPDATE download_items SET progress = :progress, sizeBytes = :sizeBytes, downloadedBytes = :downloadedBytes, status = :status, speedLabel = :speedLabel, errorMessage = :errorMessage WHERE id = :id"
+        "UPDATE download_items SET progress = :progress, sizeBytes = :sizeBytes, downloadedBytes = :downloadedBytes, status = :status, speedLabel = :speedLabel, errorMessage = :errorMessage WHERE id = :id AND status NOT IN ('COMPLETED', 'PAUSED')"
     )
-    suspend fun updateProgress(
+    suspend fun updateProgressUnlessTerminal(
         id: String,
         progress: Int,
         sizeBytes: Long,
@@ -77,6 +77,30 @@ interface DownloadDao {
         status: String,
         speedLabel: String?,
         errorMessage: String?
+    )
+
+    /**
+     * Persists refreshed metadata without replacing a potentially newer row snapshot.
+     * Completed and explicitly paused downloads are left untouched.
+     */
+    @Query(
+        """
+        UPDATE download_items
+        SET title = :title,
+            format = :format,
+            resolution = :resolution,
+            thumbnailPath = :thumbnailPath,
+            durationSeconds = :durationSeconds
+        WHERE id = :id AND status NOT IN ('COMPLETED', 'PAUSED')
+        """
+    )
+    suspend fun updateMetadataUnlessTerminal(
+        id: String,
+        title: String,
+        format: String,
+        resolution: String,
+        thumbnailPath: String?,
+        durationSeconds: Long
     )
 
     @Query(

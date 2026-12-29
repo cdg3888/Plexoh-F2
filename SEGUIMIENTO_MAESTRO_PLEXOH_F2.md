@@ -1709,3 +1709,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Validación pendiente:** CI de Debug (lint/análisis estático, pruebas JVM, Robolectric y APK Debug). No se ejecutó build local ni Release. Aún falta una prueba determinista de la carrera y una prueba de integración del DAO; no declarar cerrada esa cobertura hasta añadirla y verla pasar.
 - **CaptureQueueRepository:** continúa pendiente una prueba determinista de deduplicación/concurrencia y verificación del estado tras cancelación. La inspección actual no basta para afirmar que el problema se reproduce.
 - **Siguiente auditoría:** revisar el resto de las rutas de estado y la consistencia entre `enqueueDownload` y la actualización `QUEUED`; después continuar con la auditoría por límites de módulos antes de dividir archivos grandes.
+
+
+## Corrección dirigida — proteger progreso y metadatos frente a estados terminales (29 de diciembre de 2026)
+
+- **Base verificada:** rama `Remejoras-Cambios`, HEAD `66ec11b001331e86c8d06d6820d7a173a68dde21`. La ejecución [Debug Test #582](https://github.com/cdg3888/Plexoh-F2/actions/runs/52424627224) estaba completada con `SUCCESS`; no había ejecuciones en cola ni activas al preparar este lote.
+- **Hallazgo confirmado por inspección SQL:** `DownloadDao.updateProgress` escribía `status` incondicionalmente por ID. Un evento tardío del motor podía revertir una fila `COMPLETED` o `PAUSED`. El worker también persistía metadatos mediante `upsert(item.copy(...))`, reemplazando la fila entera con una instantánea tomada al inicio de `doWork`.
+- **Cambio aplicado en este lote:** sustituir la escritura de progreso por `updateProgressUnlessTerminal`, SQL atómico que excluye `COMPLETED` y `PAUSED`; guardar metadatos con `updateMetadataUnlessTerminal`, que actualiza solo los campos de metadatos y no reemplaza el resto de la entidad; cambiar las rutas de error final y espera de Wi-Fi a `updateStatusUnlessTerminal` para evitar sobrescribir estados terminales.
+- **Alcance:** cambios mínimos en `Daos.kt` y `MediaDownloadWorker.kt`. No se modifican NewPipe, yt-dlp, Sniffer, karaoke ni FFmpeg.
+- **Validación:** commit de este lote sujeto a CI Debug Test (lint/análisis estático, JVM, Robolectric y APK Debug); no se ejecutó build local ni Release. La CI por sí sola no demuestra la carrera; queda pendiente añadir pruebas de DAO deterministas para progreso tardío, metadatos y estados `COMPLETED/PAUSED`.
+- **Siguiente tarea después de CI:** añadir cobertura determinista con la infraestructura de Room/Robolectric existente; luego auditar y probar la deduplicación de análisis por ID en `CaptureQueueRepository`. No marcar estos riesgos como cerrados antes de las pruebas.

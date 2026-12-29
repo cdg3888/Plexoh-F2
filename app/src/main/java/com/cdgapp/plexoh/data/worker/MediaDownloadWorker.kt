@@ -79,11 +79,11 @@ class MediaDownloadWorker @AssistedInject constructor(
                 downloadDao.updateStatusUnlessTerminal(item.id, STATUS_QUEUED, "Esperando conexión de red...")
                 return Result.retry()
             }
-            downloadDao.updateStatus(item.id, STATUS_FAILED, msg)
+            downloadDao.updateStatusUnlessTerminal(item.id, STATUS_FAILED, msg)
             return Result.failure()
         }
         if (settings.wifiOnlyDownloads && !networkChecker.isWifiOrUnmetered()) {
-            downloadDao.updateStatus(item.id, STATUS_PAUSED, "Esperando conexión Wi-Fi")
+            downloadDao.updateStatusUnlessTerminal(item.id, STATUS_PAUSED, "Esperando conexión Wi-Fi")
             return Result.retry()
         }
 
@@ -132,14 +132,13 @@ class MediaDownloadWorker @AssistedInject constructor(
                             resolvedResolution = "IMG"
                             resolvedFormatId = singleOption.id
                         }
-                        downloadDao.upsert(
-                            item.copy(
-                                title = resolvedTitle,
-                                format = resolvedFormat,
-                                resolution = resolvedResolution,
-                                thumbnailPath = resolvedThumb,
-                                durationSeconds = fetchedMeta.durationSeconds.coerceAtLeast(item.durationSeconds)
-                            )
+                        downloadDao.updateMetadataUnlessTerminal(
+                            id = item.id,
+                            title = resolvedTitle,
+                            format = resolvedFormat,
+                            resolution = resolvedResolution,
+                            thumbnailPath = resolvedThumb,
+                            durationSeconds = fetchedMeta.durationSeconds.coerceAtLeast(item.durationSeconds)
                         )
                         notificationManager.notify(
                             notificationIdFor(item.id),
@@ -222,7 +221,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                                     lastFailureMessage = "El motor informó que terminó, pero no existe un archivo de salida válido."
                                     Log.e(TAG, "Descarga ${item.id}: $lastFailureMessage")
                                     DiagnosticLogger.record("MediaDownloadWorker", "Descarga ${item.id}: $lastFailureMessage")
-                                    downloadDao.updateStatus(item.id, STATUS_FAILED, lastFailureMessage)
+                                    downloadDao.updateStatusUnlessTerminal(item.id, STATUS_FAILED, lastFailureMessage)
                                 }
                             }
                             else -> {
@@ -253,7 +252,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                                     } else {
                                         null
                                     }
-                                    downloadDao.updateProgress(
+                                    downloadDao.updateProgressUnlessTerminal(
                                         id = item.id,
                                         progress = displayPct,
                                         sizeBytes = progress.totalBytes,
@@ -301,7 +300,7 @@ class MediaDownloadWorker @AssistedInject constructor(
             if (!succeeded && lastFailureMessage == null) {
                 lastFailureMessage = "El flujo de descarga terminó sin completar ni informar un error."
                 Log.e(TAG, "Descarga ${item.id}: $lastFailureMessage")
-                downloadDao.updateStatus(item.id, STATUS_FAILED, lastFailureMessage)
+                downloadDao.updateStatusUnlessTerminal(item.id, STATUS_FAILED, lastFailureMessage)
             }
         } catch (timeout: TimeoutCancellationException) {
             lastFailureMessage = "La descarga no reportó progreso durante el tiempo límite."
@@ -357,7 +356,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                 DiagnosticLogger.record("MediaDownloadWorker", "Fallo en la descarga ${item.id}", t)
                 lastFailureMessage = errorMessage
                 withContext(NonCancellable) {
-                    downloadDao.updateStatus(item.id, STATUS_FAILED, errorMessage)
+                    downloadDao.updateStatusUnlessTerminal(item.id, STATUS_FAILED, errorMessage)
                 }
             }
         } finally {
