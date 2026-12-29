@@ -51,7 +51,6 @@ class CaptureAnalysisFailurePolicyTest {
         }
     }
 
-
     @Test
     fun cancellationRollbackRestoresOnlyTheCancelledAttempt() {
         val attempts = mutableMapOf("capture-1" to 2, "capture-2" to 3)

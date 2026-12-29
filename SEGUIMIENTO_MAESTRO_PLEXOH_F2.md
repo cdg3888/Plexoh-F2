@@ -1,3 +1,14 @@
+## Revisión de cancelaciones de análisis estático — 29 de diciembre de 2026
+
+- **Evidencia:** CI #594 ([run 52548815883](https://github.com/cdg3888/Plexoh-F2/actions/runs/52548815883)) cancelada por el límite explícito de 20 minutos del job `lint-y-analisis`. Android Lint Mobile/TV terminó correctamente en 6 min 24 s; Detekt y ktlint se ejecutaron; al generar Kover el runner comenzó otra vez `testMobileDebugUnitTest` y GitHub canceló el job alrededor de los 20 minutos.
+- **Comparación histórica:** CI #592 ([run 52524273079](https://github.com/cdg3888/Plexoh-F2/actions/runs/52524273079)) completó el job estático; #591 ([run 52460369724](https://github.com/cdg3888/Plexoh-F2/actions/runs/52460369724)) tuvo cancelación durante Detekt/ktlint/Kover; #590 ([run 52456470594](https://github.com/cdg3888/Plexoh-F2/actions/runs/52456470594)) completó análisis estático, aunque Robolectric se canceló. El patrón depende de la duración del trabajo, no demuestra un fallo de Android Lint.
+- **Corrección del workflow:** el job estático queda dedicado a Android Lint, Detekt y ktlint. La cobertura Kover Debug se mueve al job JVM que ya ejecuta las pruebas, para que Gradle pueda reutilizar sus outputs en el mismo runner; el timeout JVM aumenta de 20 a 30 minutos para dar margen a la cobertura. Los artefactos Kover y su resumen se publican desde ese job. Release continúa sin ejecutarse automáticamente.
+- **Corrección de formato:** eliminada una línea vacía redundante en `CaptureAnalysisFailurePolicyTest.kt`.
+- **Hallazgo Detekt pendiente:** `YoutubeDLMediaEngine.executeCancellableMetadataCommand` supera los umbrales de longitud y complejidad. No se divide todavía: requiere extraer etapas de preparación/gestión del proceso con pruebas de regresión para preservar cancelación, lectura de stdout/stderr y limpieza de procesos de yt-dlp.
+- **Estado:** cambios preparados en un solo commit para `Remejoras-Cambios`. La validación definitiva queda pendiente de la nueva CI; no se ejecutaron builds locales ni Release.
+- **Siguiente verificación:** confirmar que el job estático ya no ejecuta pruebas por dependencia de Kover, que la cobertura Debug genera XML y que los jobs relevantes terminan sin cancelación.
+
+---
 # Correcciones de CI #537 — cierre concurrente del proxy y formato ktlint (27 de diciembre de 2026)
 
 - **Base verificada:** rama `Remejoras-Cambios`, commit `f0196ea048d54e0de63fec20583d865e2711643b`. La ejecución [#537](https://github.com/cdg3888/Plexoh-F2/actions/runs/52130468410) finalizó con fallo; no había trabajos activos antes de preparar este lote.

@@ -38,7 +38,7 @@ jobs:
   pruebas-unitarias:
     name: Pruebas Unitarias (JVM)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
@@ -72,6 +72,55 @@ jobs:
           --no-configuration-cache
           --max-workers=1
           --stacktrace
+
+      - name: Generar cobertura Kover Debug en el mismo runner
+        if: success()
+        run: |
+          available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet)"
+          selected=""
+          for task in koverXmlReportMobileDebug koverXmlReportTvDebug; do
+            if echo "$available_tasks" | grep -qE "(^|:)${task}([[:space:]]|$)"; then
+              selected="${selected} ${task}"
+            fi
+          done
+          if [ -n "$selected" ]; then
+            echo "Generando cobertura tras las pruebas ya ejecutadas:${selected}"
+            ./gradlew ${selected} --continue --warning-mode all --no-configuration-cache --max-workers=1 --stacktrace
+          else
+            echo "::notice::No se detectaron tareas Kover por variante Debug."
+          fi
+
+      - name: Publicar reportes de cobertura Kover
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Plexoh-Kover-Coverage-Debug
+          path: |
+            **/build/reports/kover/
+          if-no-files-found: warn
+
+      - name: Resumen de cobertura Kover en GitHub Summary
+        if: always()
+        run: |
+          python3 - << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import xml.etree.ElementTree as ET
+
+          files = glob.glob("**/build/reports/kover/*.xml", recursive=True)
+          counters = [
+              c
+              for path in files
+              for c in ET.parse(path).getroot().findall('./counter[@type="LINE"]')
+          ]
+          covered = sum(int(c.attrib.get("covered", 0)) for c in counters)
+          missed = sum(int(c.attrib.get("missed", 0)) for c in counters)
+          total = covered + missed
+          print("## Cobertura Kover Debug")
+          if total:
+              print(f"- **Cobertura de líneas:** {covered}/{total} ({covered * 100.0 / total:.1f}%)")
+          else:
+              print("- **Cobertura:** no se generó un XML con contadores de líneas.")
+          EOF
 
       - name: Publicar reportes de pruebas unitarias (Mobile y TV)
         if: always()
@@ -252,25 +301,23 @@ jobs:
             app/build/reports/lint-results-*.xml
           if-no-files-found: warn
 
-      - name: Ejecutar detekt, ktlint y cobertura kover
+      - name: Ejecutar Detekt y ktlint
         run: |
           available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet)"
           selected=""
-          # Evitar el agregado koverXmlReport, que puede ejecutar pruebas Release.
-          # Ejecutar solo los reportes Kover de las variantes Debug.
-          for task in detekt ktlintCheck koverXmlReportMobileDebug koverXmlReportTvDebug; do
+          for task in detekt ktlintCheck; do
             if echo "$available_tasks" | grep -qE "(^|:)${task}([[:space:]]|$)"; then
               selected="${selected} ${task}"
             fi
           done
           if [ -n "$selected" ]; then
-            echo "Ejecutando tareas opcionales:${selected}"
-            ./gradlew ${selected} --continue --warning-mode all --no-configuration-cache --max-workers=1
+            echo "Ejecutando análisis estático:${selected}"
+            ./gradlew ${selected} --continue --warning-mode all --no-configuration-cache --max-workers=1 --stacktrace
           else
-            echo "::notice::No se detectaron tareas detekt, ktlintCheck ni reportes Kover por variante Debug configurados."
+            echo "::notice::No se detectaron tareas Detekt ni ktlint configuradas."
           fi
 
-      - name: Subir reportes de detekt, ktlint y kover
+      - name: Subir reportes de Detekt y ktlint
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -278,7 +325,6 @@ jobs:
           path: |
             **/build/reports/detekt/
             **/build/reports/ktlint/
-            **/build/reports/kover/
           if-no-files-found: ignore
 
       - name: Resumen de Lint y Kover en GitHub Summary
@@ -300,18 +346,7 @@ jobs:
           else:
               print("- **Android Lint:** reportes no generados")
 
-          kover_files = glob.glob("**/build/reports/kover/*.xml", recursive=True)
-          counters = [
-              c
-              for kf in kover_files
-              for c in ET.parse(kf).getroot().findall('./counter[@type="LINE"]')
-          ]
-          lc = sum(int(c.attrib.get("covered", 0)) for c in counters)
-          lm = sum(int(c.attrib.get("missed", 0)) for c in counters)
-          tot = lc + lm
-          if tot > 0:
-              pct = lc * 100.0 / tot
-              print(f"- **Cobertura Kover (lineas):** {lc}/{tot} ({pct:.1f}%)")
+          print("- **Cobertura Kover:** se genera en el job de pruebas JVM para reutilizar el mismo runner.")
           EOF
 
   build-debug:
