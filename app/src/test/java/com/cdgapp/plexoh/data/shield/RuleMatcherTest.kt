@@ -140,6 +140,12 @@ class RuleMatcherTest {
     }
 
     @Test
+    fun unsupportedRemoveparamOnlyRuleIsIgnoredInsteadOfBecomingBlockRule() {
+        assertNull(RuleOptions.parse("removeparam=utm_source"))
+        assertNull(RuleOptions.parse("removeparam"))
+    }
+
+    @Test
     fun extractsHostsAndRegistrableDomains() {
         assertEquals("sub.example.com", DomainUtils.extractHost("https://www.sub.example.com/path?x=1"))
         assertNull(DomainUtils.extractHost("   "))

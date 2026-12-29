@@ -713,7 +713,7 @@ class RealShieldFilterProvider @Inject constructor(
             )
         }
         val lowerUrl = url.lowercase(Locale.US)
-        if (TRACKER_EXPLICIT_SCRIPT_REGEX.containsMatchIn(lowerUrl) ||
+        if ((isThirdParty && TRACKER_EXPLICIT_SCRIPT_REGEX.containsMatchIn(lowerUrl)) ||
             (isThirdParty && TRACKER_URL_REGEX.containsMatchIn(lowerUrl))
         ) {
             return ShieldEvaluation(
@@ -750,7 +750,11 @@ class RealShieldFilterProvider @Inject constructor(
                 matchedRule = matchedHost
             )
         }
-        if (YOUTUBE_VIDEO_AD_URL_REGEX.containsMatchIn(lowerUrl)) {
+        val isYouTubeOrGoogleVideoHost = reqHost?.let { host ->
+            host == "youtube.com" || host.endsWith(".youtube.com") ||
+                host == "googlevideo.com" || host.endsWith(".googlevideo.com")
+        } == true
+        if (isYouTubeOrGoogleVideoHost && YOUTUBE_VIDEO_AD_URL_REGEX.containsMatchIn(lowerUrl)) {
             return ShieldEvaluation(
                 shouldBlock = true,
                 reason = BlockReason.VIDEO_AD,

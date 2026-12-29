@@ -198,6 +198,7 @@ internal data class RuleOptions(
                         token.startsWith("~") -> {
                         if (token.startsWith("redirect=") ||
                             token.startsWith("redirect-rule=") ||
+                            token.startsWith("removeparam") ||
                             token.startsWith("csp=") ||
                             token.startsWith("replace=")
                         ) {

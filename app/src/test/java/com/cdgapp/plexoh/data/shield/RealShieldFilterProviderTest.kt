@@ -213,4 +213,29 @@ class RealShieldFilterProviderTest {
         assertFalse(provider.isModuleBlockingActiveForSite("deemixweb.com", ShieldModule.ADS))
     }
 
+    @Test
+    fun trackerExplicitScriptPatternDoesNotBlockFirstPartyResource() = runTest {
+        provider.applyProtectionMode(ShieldProtectionMode.STRICT)
+
+        val evaluation = provider.evaluateTrackerRequest(
+            url = "https://example.org/gtm.js",
+            pageHost = "example.org",
+            isThirdParty = false
+        )
+
+        assertFalse(evaluation.shouldBlock)
+    }
+
+    @Test
+    fun youtubeVideoAdPatternRequiresYouTubeOrGoogleVideoHost() = runTest {
+        provider.applyProtectionMode(ShieldProtectionMode.STRICT)
+
+        val evaluation = provider.evaluateVideoAdRequest(
+            url = "https://example.org/path/youtube.com/pagead/test",
+            pageHost = "youtube.com",
+            isThirdParty = true
+        )
+
+        assertFalse(evaluation.shouldBlock)
+    }
 }
