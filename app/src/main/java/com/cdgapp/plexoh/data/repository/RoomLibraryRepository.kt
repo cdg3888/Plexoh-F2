@@ -128,32 +128,70 @@ class RoomLibraryRepository @Inject constructor(
         secondarySourceUrl: String?,
         thumbnailUrl: String?
     ) {
-        val id = UUID.randomUUID().toString()
-        val baseDir = resolvePlexohBaseDir()
-        val normalizedUrl = SocialUrlNormalizer.normalize(sourceUrl)
-        val entity = DownloadItemEntity(
-            id = id,
-            sourceUrl = normalizedUrl,
-            title = title,
-            localFilePath = null,
-            format = format.extension,
-            resolution = format.resolution ?: format.extension.uppercase(),
-            sizeBytes = format.estimatedSizeBytes,
-            category = if (format.category == MediaCategory.AUDIO) "MUSIC" else "VIDEO",
-            status = MediaDownloadWorker.STATUS_QUEUED,
-            progress = 0,
-            batchId = if (isBatch) "manual_batch" else null,
-            outputDirectory = baseDir.absolutePath,
-            headersJson = HeaderJsonCodec.encode(headers),
-            secondarySourceUrl = secondarySourceUrl,
-            platform = SocialUrlNormalizer.detectPlatform(normalizedUrl),
-            thumbnailPath = thumbnailUrl?.takeIf { it.isNotBlank() },
-            canonicalMediaKey = SocialUrlNormalizer.extractCanonicalMediaKey(normalizedUrl)
-        )
         repoScope.launch {
-            downloadDao.upsert(entity)
-            enqueueWork(id)
+            enqueueDownloadPersisted(
+                sourceUrl = sourceUrl,
+                title = title,
+                format = format,
+                isBatch = isBatch,
+                headers = headers,
+                secondarySourceUrl = secondarySourceUrl,
+                thumbnailUrl = thumbnailUrl
+            ).onFailure { error ->
+                Log.w("RoomLibraryRepository", "No se pudo persistir la descarga en cola", error)
+            }
         }
+    }
+
+    override suspend fun enqueueDownloadPersisted(
+        sourceUrl: String,
+        title: String,
+        format: MediaFormatOption,
+        isBatch: Boolean,
+        headers: Map<String, String>,
+        secondarySourceUrl: String?,
+        thumbnailUrl: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        try {
+            val baseDir = resolvePlexohBaseDir()
+            val normalizedUrl = SocialUrlNormalizer.normalize(sourceUrl)
+            val entity = DownloadItemEntity(
+                id = id,
+                sourceUrl = normalizedUrl,
+                title = title,
+                localFilePath = null,
+                format = format.extension,
+                resolution = format.resolution ?: format.extension.uppercase(),
+                sizeBytes = format.estimatedSizeBytes,
+                category = if (format.category == MediaCategory.AUDIO) "MUSIC" else "VIDEO",
+                status = MediaDownloadWorker.STATUS_QUEUED,
+                progress = 0,
+                batchId = if (isBatch) "manual_batch" else null,
+                outputDirectory = baseDir.absolutePath,
+                headersJson = HeaderJsonCodec.encode(headers),
+                secondarySourceUrl = secondarySourceUrl,
+                platform = SocialUrlNormalizer.detectPlatform(normalizedUrl),
+                thumbnailPath = thumbnailUrl?.takeIf { it.isNotBlank() },
+                canonicalMediaKey = SocialUrlNormalizer.extractCanonicalMediaKey(normalizedUrl)
+            )
+            downloadDao.upsert(entity)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return@withContext Result.failure(error)
+        }
+
+        // The row is durable now. WorkManager enqueue is a separate asynchronous operation;
+        // if requesting it throws, retain the row so startup recovery can schedule it again.
+        try {
+            enqueueWork(id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w("RoomLibraryRepository", "Descarga persistida; WorkManager deberá recuperarla", error)
+        }
+        Result.success(Unit)
     }
 
     override suspend fun saveLocalDownloadBytes(

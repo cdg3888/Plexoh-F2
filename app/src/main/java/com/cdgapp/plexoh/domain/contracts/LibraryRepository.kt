@@ -32,6 +32,23 @@ interface LibraryRepository {
         thumbnailUrl: String? = null
     )
 
+    /**
+     * Persists a download before returning. Success confirms Room persistence, not that
+     * WorkManager has started executing the request. Implementations that cannot provide
+     * this guarantee must keep the default failure result.
+     */
+    suspend fun enqueueDownloadPersisted(
+        sourceUrl: String,
+        title: String,
+        format: MediaFormatOption,
+        isBatch: Boolean = false,
+        headers: Map<String, String> = emptyMap(),
+        secondarySourceUrl: String? = null,
+        thumbnailUrl: String? = null
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("La implementación no confirma la persistencia del encolado")
+    )
+
     suspend fun saveLocalDownloadBytes(
         bytes: ByteArray,
         fileName: String,

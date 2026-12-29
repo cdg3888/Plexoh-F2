@@ -1831,3 +1831,16 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Decisión para el siguiente cambio:** añadir una API suspendible compatible para el flujo de captura que espere a la persistencia y propague fallos; mantener `enqueueDownload()` sin cambios para los consumidores existentes. No marcar la captura de origen `QUEUED` si la persistencia falla. Para WorkManager, reportar explícitamente el límite de confirmación de su API y no confundir encolado solicitado con ejecución iniciada. Diseñar pruebas con dependencias inyectables/fakes deterministas antes de extender el cambio a los lotes.
 - **Estado:** inventario inicial de consumidores completado y falta de cobertura identificada. No se ha aplicado aún el cambio funcional ni se declara resuelto el riesgo.
 - **Siguiente paso:** implementar el método suspendible compatible y pruebas de éxito/fallo en un lote pequeño; actualizar este maestro y dejar que Debug Test valide el commit. No hacer otro commit hasta que la nueva CI termine.
+
+
+## Corrección funcional — persistencia confirmada en la cola de capturas (29 de diciembre de 2026)
+
+- **Base comprobada:** rama `Remejoras-Cambios`, HEAD previo `f39139db2768b26b43d4c4594f0f0f9a36f7a1a1`; CI #593 terminó `SUCCESS` y no había ejecuciones posteriores en cola/activas al iniciar el cambio.
+- **Riesgo corregido:** los flujos de un único elemento en `CaptureQueueRepository` marcaban la captura como `QUEUED` inmediatamente después de invocar una API que persistía de forma asíncrona y devolvía `Unit`. Un fallo de Room no podía llegar al llamador.
+- **Cambio:** se añade `LibraryRepository.enqueueDownloadPersisted(...): Result<Unit>` como API suspendible compatible. La implementación Room espera a `downloadDao.upsert` y devuelve fallo si la persistencia falla; el contrato anterior `enqueueDownload()` se conserva para los consumidores existentes y ahora delega en la nueva vía desde su scope de fondo.
+- **WorkManager:** el éxito de la nueva API significa que la fila quedó persistida, no que el worker haya comenzado. La solicitud de WorkManager se intenta después de persistir; si esa solicitud lanza una excepción, la fila se conserva y se registra para recuperación posterior. No se afirma ejecución iniciada.
+- **Capturas:** `enqueueSingleItem` y el caso unitario de `enqueueSelectedForDownload` solo cambian el estado de origen a `QUEUED` si la nueva API devuelve éxito. Ante fallo de persistencia, conservan el estado anterior y devuelven `false`/cero.
+- **Compatibilidad de pruebas:** `FakeLibraryRepository` implementa la API suspendible y registra la llamada, sin cambiar la API existente.
+- **Pruebas/limitaciones:** no se ejecutó build local. La cobertura automatizada de integración para forzar fallo real de Room y comprobar el estado de origen sigue pendiente; esta implementación debe validarse con CI Debug Test antes de darla por cerrada.
+- **Siguiente paso:** comprobar compilación, pruebas JVM, Robolectric y lint/análisis estático en la nueva CI. Si está verde, añadir una prueba de integración controlada de fallo de persistencia y continuar la revisión de lotes con duplicados y transiciones restantes.
+- **Restricciones:** solo esta rama; no modificar `main`, no crear ramas, no ejecutar Release ni builds locales, no hacer commits mientras CI esté activa.

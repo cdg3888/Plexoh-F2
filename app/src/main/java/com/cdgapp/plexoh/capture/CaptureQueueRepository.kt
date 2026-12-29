@@ -401,12 +401,13 @@ class CaptureQueueRepository @Inject constructor(
             audioOnly = audioOnly,
             quality = preferences.state.value.defaultBulkQuality
         )
-        libraryRepository.enqueueDownload(
+        val enqueueResult = libraryRepository.enqueueDownloadPersisted(
             sourceUrl = single.normalizedUrl,
             title = single.titleHint?.takeIf { it.isNotBlank() } ?: "${single.platform} Video",
             format = option,
             isBatch = false
         )
+        if (enqueueResult.isFailure) return@withContext false
         capturedLinkDao.updateStatusForIds(listOf(single.id), "QUEUED")
         true
     }
@@ -423,14 +424,18 @@ class CaptureQueueRepository @Inject constructor(
         if (snapshot.size == 1) {
             val single = snapshot.first()
             val option = buildDefaultFormatOption(audioOnly = audioOnly, quality = quality)
-            libraryRepository.enqueueDownload(
+            val enqueueResult = libraryRepository.enqueueDownloadPersisted(
                 sourceUrl = single.normalizedUrl,
                 title = single.titleHint?.takeIf { it.isNotBlank() } ?: "${single.platform} Video",
                 format = option,
                 isBatch = false
             )
-            capturedLinkDao.updateStatusForIds(listOf(single.id), "QUEUED")
-            1
+            if (enqueueResult.isFailure) {
+                0
+            } else {
+                capturedLinkDao.updateStatusForIds(listOf(single.id), "QUEUED")
+                1
+            }
         } else {
             val titlesMap = snapshot.associate { link ->
                 link.normalizedUrl to (link.titleHint?.takeIf { it.isNotBlank() } ?: "${link.platform} Video")

@@ -373,6 +373,19 @@ class FakeLibraryRepository : LibraryRepository {
         )
     }
 
+    override suspend fun enqueueDownloadPersisted(
+        sourceUrl: String,
+        title: String,
+        format: MediaFormatOption,
+        isBatch: Boolean,
+        headers: Map<String, String>,
+        secondarySourceUrl: String?,
+        thumbnailUrl: String?
+    ): Result<Unit> {
+        enqueueDownload(sourceUrl, title, format, isBatch, headers, secondarySourceUrl, thumbnailUrl)
+        return Result.success(Unit)
+    }
+
     override suspend fun saveLocalDownloadBytes(
         bytes: ByteArray,
         fileName: String,
