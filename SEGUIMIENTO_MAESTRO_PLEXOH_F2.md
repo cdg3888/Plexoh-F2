@@ -1762,3 +1762,20 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Pruebas agregadas:** una prueba confirma que una finalización tardía no cambia una descarga pausada; otra confirma que una descarga no terminal sí puede completarse. Validación pendiente de CI tras este commit; no se ejecuta build local ni Release.
 - **Siguientes pasos:** revisar el resultado de la nueva CI; luego completar prueba de integración de CaptureQueueRepository y auditar las transiciones de descarga restantes. La extracción de helpers de archivos grandes se hará en lotes pequeños, tras inventario de dependencias.
 - **Restricciones:** únicamente `Remejoras-Cambios`; no commits mientras haya CI activa; no tocar `main`; no modificar funciones de Sniffer/NewPipe/yt-dlp ni usar FFmpeg para karaoke IA.
+
+
+## Actualización de continuidad — CI #588 y siguientes tareas (29 de diciembre de 2026)
+
+- **Rama y HEAD funcional:** `Remejoras-Cambios`, commit `1be84cd5a2cd0a1466d117a622ce4add097fbcfb` (`fix: preserve paused downloads on late completion`).
+- **CI Debug Test #588:** [ejecución 52442286276](https://github.com/cdg3888/Plexoh-F2/actions/runs/52442286276) terminó `SUCCESS` para el HEAD anterior. Jobs confirmados: Lint y análisis estático, Compilar APK Debug, Pruebas Unitarias (JVM) y Pruebas Robolectric = `success`; Compilar APK Release = `skipped`. No se ejecutó build local ni Release.
+- **Validación cerrada en CI:** la protección de `DownloadDao.markCompleted` frente a finalizaciones tardías quedó compilada y probada con `DownloadDaoTerminalStateTest`: una fila `PAUSED` no se modifica (0 filas afectadas) y una descarga no terminal puede pasar a `COMPLETED` (1 fila afectada). Esto valida el DAO y la suite CI, pero no sustituye la validación física en el dispositivo.
+- **Historial reciente reconciliado:** #587 y #588 `SUCCESS`; #586 `FAILURE` por referencia no resuelta de `AnalysisInFlightRegistry`, corregida al declarar el paquete correcto y validada por #587; #585 fue cancelada. Se conserva el historial, no se borran entradas previas.
+- **Estado de ejecución al actualizar:** la consulta de las 20 ejecuciones más recientes de la rama no muestra ejecuciones `queued` ni `in_progress`. Se puede registrar esta actualización documental; la escritura del maestro generará una nueva ejecución CI que deberá revisarse antes de cualquier otro commit.
+- **Siguientes tareas, en orden:**
+  1. Esperar y revisar la CI disparada por esta actualización del maestro; no hacer otro commit mientras esté activa o en cola.
+  2. Añadir prueba de integración determinista de `CaptureQueueRepository` con extractor controlado: doble lanzamiento para el mismo ID, independencia entre IDs distintos, cancelación/limpieza y retry. El test actual de `AnalysisInFlightRegistry` no demuestra por sí solo la integración completa con repositorio, extractor y DAO.
+  3. Auditar las transiciones restantes de descargas (`QUEUED`, cancelación, timeout, pausa, reintento y finalización), verificando actualizaciones atómicas y eventos tardíos; añadir pruebas específicas antes de declarar cada riesgo cerrado.
+  4. Inventariar archivos grandes y dependencias antes de dividirlos. Extraer helpers puros y de bajo acoplamiento en lotes pequeños, con pruebas y CI por lote; no hacer refactor masivo.
+  5. Continuar auditoría pendiente de WebView/seguridad de origen, miniaturas y HLS/redirecciones, condiciones de Debug Test y pruebas físicas en Samsung SM-A750G (Android 10), según el inventario previo.
+- **Pendientes que siguen abiertos:** integración real de `CaptureQueueRepository`; pruebas físicas WebView popup/Blob y miniaturas AV1/VP9/audio; revisión restante de transiciones de descarga; inventario cuantificado de archivos grandes y componentes de auditoría. No atribuir un porcentaje global de auditoría sin inventario completo con denominador verificable.
+- **Restricciones:** trabajar solo en `Remejoras-Cambios`; no modificar `main`, no crear ramas, no ejecutar build local ni Release, no hacer commits con CI activa; conservar Sniffer/NewPipe/yt-dlp y FFmpeg para herramientas generales; no usar FFmpeg para extracción IA de karaoke.
