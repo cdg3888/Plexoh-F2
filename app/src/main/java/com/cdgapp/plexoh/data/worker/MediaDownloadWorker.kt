@@ -76,7 +76,7 @@ class MediaDownloadWorker @AssistedInject constructor(
         if (!networkChecker.isNetworkAvailable()) {
             val msg = networkChecker.getNetworkErrorMessage()
             if (runAttemptCount < 4) {
-                downloadDao.updateStatus(item.id, STATUS_QUEUED, "Esperando conexión de red...")
+                downloadDao.updateStatusUnlessTerminal(item.id, STATUS_QUEUED, "Esperando conexión de red...")
                 return Result.retry()
             }
             downloadDao.updateStatus(item.id, STATUS_FAILED, msg)
@@ -312,9 +312,9 @@ class MediaDownloadWorker @AssistedInject constructor(
                 val latest = downloadDao.getById(item.id)
                 if (latest != null && latest.status != STATUS_PAUSED && !isStopped && runAttemptCount < 2) {
                     shouldRetryWorker = true
-                    downloadDao.updateStatus(item.id, STATUS_QUEUED, "Sin respuesta; reintentando en segundo plano...")
+                    downloadDao.updateStatusUnlessTerminal(item.id, STATUS_QUEUED, "Sin respuesta; reintentando en segundo plano...")
                 } else if (latest != null && latest.status != STATUS_PAUSED) {
-                    downloadDao.updateStatus(item.id, STATUS_FAILED, lastFailureMessage)
+                    downloadDao.updateStatusUnlessTerminal(item.id, STATUS_FAILED, lastFailureMessage)
                 }
             }
         } catch (ce: CancellationException) {
@@ -324,7 +324,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                 when {
                     latest == null -> Unit
                     latest.status == STATUS_PAUSED -> Unit
-                    else -> downloadDao.updateStatus(item.id, STATUS_QUEUED, "En cola para continuar en segundo plano")
+                    else -> downloadDao.updateStatusUnlessTerminal(item.id, STATUS_QUEUED, "En cola para continuar en segundo plano")
                 }
             }
             throw ce
@@ -336,7 +336,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                     when {
                         latest == null -> Unit
                         latest.status == STATUS_PAUSED -> Unit
-                        else -> downloadDao.updateStatus(item.id, STATUS_QUEUED, "En cola para continuar en segundo plano")
+                        else -> downloadDao.updateStatusUnlessTerminal(item.id, STATUS_QUEUED, "En cola para continuar en segundo plano")
                     }
                 }
                 if (t is CancellationException) throw t
@@ -347,7 +347,7 @@ class MediaDownloadWorker @AssistedInject constructor(
                 withContext(NonCancellable) {
                     val latest = downloadDao.getById(item.id)
                     if (latest != null && latest.status != STATUS_PAUSED) {
-                        downloadDao.updateStatus(item.id, STATUS_QUEUED, "Conexión inestable; reintentando en segundo plano...")
+                        downloadDao.updateStatusUnlessTerminal(item.id, STATUS_QUEUED, "Conexión inestable; reintentando en segundo plano...")
                     }
                 }
             } else {

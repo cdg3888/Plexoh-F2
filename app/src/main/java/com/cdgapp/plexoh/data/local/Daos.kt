@@ -87,6 +87,16 @@ interface DownloadDao {
     @Query("UPDATE download_items SET status = :status, errorMessage = :errorMessage WHERE id = :id")
     suspend fun updateStatus(id: String, status: String, errorMessage: String? = null)
 
+    /**
+     * Atomically changes a non-terminal download state. Prevents cancellation/retry
+     * handlers from reverting a completed download or overwriting an explicit pause.
+     */
+    @Query(
+        "UPDATE download_items SET status = :status, errorMessage = :errorMessage " +
+            "WHERE id = :id AND status NOT IN ('COMPLETED', 'PAUSED')"
+    )
+    suspend fun updateStatusUnlessTerminal(id: String, status: String, errorMessage: String? = null)
+
     @Query("UPDATE download_items SET enginePreference = :enginePreference WHERE id = :id")
     suspend fun updateEnginePreference(id: String, enginePreference: String?)
 

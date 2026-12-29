@@ -1699,3 +1699,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Jobs:** Lint y análisis estático, Robolectric, pruebas unitarias JVM y compilación APK Debug completados correctamente; Release omitido conforme a las restricciones del proyecto.
 - **Conclusión:** las correcciones de `removeparam` y de los patrones de detección del Shield quedan validadas por CI. La validación CI no sustituye pruebas físicas en el dispositivo.
 - **Siguiente foco:** auditoría de `CaptureQueueRepository` con pruebas deterministas de deduplicación/concurrencia y estados, seguida de la revisión restante de `MediaDownloadWorker`. No afirmar un defecto de concurrencia hasta reproducirlo.
+
+
+## Corrección dirigida — transiciones de estado de descargas (28 de diciembre de 2026)
+
+- **Hallazgo confirmado por inspección:** las rutas de cancelación, timeout y reintento consultaban el estado actual y luego ejecutaban una actualización separada. Entre ambas operaciones, una descarga podía pasar a `COMPLETED`; la actualización posterior podía sobrescribir ese estado con `QUEUED` o `FAILED`.
+- **Corrección aplicada:** se añadió `DownloadDao.updateStatusUnlessTerminal`, una actualización SQL atómica que no modifica filas ya `COMPLETED` ni `PAUSED`. Se utiliza en los caminos de reintento/cancelación y en la salida por timeout.
+- **Archivos afectados:** `app/src/main/java/com/cdgapp/plexoh/data/local/Daos.kt`, `app/src/main/java/com/cdgapp/plexoh/data/worker/MediaDownloadWorker.kt`.
+- **Validación pendiente:** CI de Debug (lint/análisis estático, pruebas JVM, Robolectric y APK Debug). No se ejecutó build local ni Release. Aún falta una prueba determinista de la carrera y una prueba de integración del DAO; no declarar cerrada esa cobertura hasta añadirla y verla pasar.
+- **CaptureQueueRepository:** continúa pendiente una prueba determinista de deduplicación/concurrencia y verificación del estado tras cancelación. La inspección actual no basta para afirmar que el problema se reproduce.
+- **Siguiente auditoría:** revisar el resto de las rutas de estado y la consistencia entre `enqueueDownload` y la actualización `QUEUED`; después continuar con la auditoría por límites de módulos antes de dividir archivos grandes.
