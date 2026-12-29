@@ -1,3 +1,14 @@
+## Resultado de CI #596 y cierre de optimización Kover (29 de diciembre de 2026)
+
+- **CI confirmada:** [Debug Test #596](https://github.com/cdg3888/Plexoh-F2/actions/runs/52570703972), commit `ed40e6d27c7f2a5829ba97919bdc6d79069cbbfa`, terminó `success`. Jobs JVM, Robolectric, Debug APK arm64-v8a y Lint/Detekt/ktlint finalizaron correctamente; Release quedó `skipped`.
+- **Kover validado:** `:app:koverXmlReportMobileDebug` y `:app:koverXmlReportTvDebug` se ejecutaron en la misma invocación de Gradle que `:karaoke-studio:testDebugUnitTest`, `:app:testMobileDebugUnitTest` y `:app:testTvDebugUnitTest`. El log muestra una ejecución de cada suite en esa invocación y `BUILD SUCCESSFUL`; los dos reportes Kover terminaron correctamente. La repetición de pruebas de la invocación Kover separada queda corregida para esta ejecución.
+- **Auditoría yt-dlp:** `YoutubeDLMediaEngine.executeCancellableMetadataCommand` sigue siendo la siguiente tarea de mantenimiento indicada por Detekt (longitud 107; complejidad ciclomática 21). La función combina validación/configuración de binarios y entorno, inicio del proceso, drenaje concurrente de stdout/stderr, espera, propagación de cancelación y limpieza final.
+- **Cobertura existente revisada:** los tests `YtDlpDownloadPolicyTest`, `YtDlpBinaryInstallerTest` y `YtDlpVersionComparisonTest` cubren política/instalador/versión, pero no se identificó una prueba directa del ciclo de vida del proceso de metadatos. No refactorizar hasta decidir una extracción testeable que no requiera ejecutar binarios Android reales ni altere la semántica de cancelación.
+- **Siguiente paso:** diseñar un seam pequeño para construir el comando/entorno y/o encapsular el ciclo de proceso, agregar pruebas de regresión para salida, error de lectura, código de salida no cero, cancelación y destrucción del proceso; después hacer la extracción mínima y validar con Actions.
+- **Restricciones vigentes:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, sin builds locales ni Release. CI #596 no tenía ejecuciones activas/en cola al cerrar esta actualización.
+
+---
+
 ## Optimización Kover tras CI #595 — evitar ejecutar dos veces las pruebas (29 de diciembre de 2026)
 
 - **Base verificada:** rama `Remejoras-Cambios`, HEAD `0cacf0fe19e71289532fe0aabe61ca9562587d18`; CI #595 ([run 52556036488](https://github.com/cdg3888/Plexoh-F2/actions/runs/52556036488)) terminó `success`. No había ejecuciones en cola ni activas al preparar este cambio.
