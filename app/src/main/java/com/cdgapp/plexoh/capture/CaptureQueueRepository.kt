@@ -354,6 +354,9 @@ class CaptureQueueRepository @Inject constructor(
                         )
                     }
                 } catch (cancelled: CancellationException) {
+                    if (attempt > 0) {
+                        CaptureAnalysisFailurePolicy.rollbackAttempt(analysisAttempts, id, attempt)
+                    }
                     throw cancelled
                 } catch (error: Exception) {
                     val exhausted = synchronized(analysisAttempts) {

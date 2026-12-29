@@ -1792,3 +1792,15 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Otros riesgos de CaptureQueue aún abiertos:** la prueba actual de `AnalysisInFlightRegistry` cubre exclusión por ID, pero no la integración completa con repositorio/DAO; siguen pendientes cancelación y retry integrados. La actualización de estados `QUEUED` después de encolar descargas requiere revisión de resultados parciales y fallos de persistencia.
 - **Siguientes pasos generales:** (1) prueba de integración de cancelación/retry; (2) deduplicación concurrente a nivel de repositorio; (3) auditoría de transiciones de descargas; (4) inventario de archivos grandes antes de extraer helpers; (5) pruebas físicas WebView/miniaturas/HLS en SM-A750G Android 10.
 - **Restricciones:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, no builds locales ni Release; no commits funcionales mientras CI esté activa. Esta actualización documental disparará una nueva CI, que debe terminar antes de otro commit.
+
+
+## Corrección dirigida — no consumir reintentos por cancelación de análisis (29 de diciembre de 2026)
+
+- **Base comprobada:** rama `Remejoras-Cambios`, HEAD `45e678c1c2037576fa825102b4d08128a7506412`; las ejecuciones recientes estaban finalizadas y no había CI activa/en cola al preparar este cambio.
+- **Hallazgo:** `launchLinkAnalysis` incrementaba `analysisAttempts[id]` antes de extraer metadatos y propagaba `CancellationException` sin restaurar ese intento. El contador podía conservar un intento que no correspondía a un fallo real.
+- **Corrección mínima:** al capturar una cancelación, revertir solo el intento actual si sigue siendo el valor esperado; si era el primer intento, retirar la entrada. Se conservan intentos anteriores y se propaga la cancelación. La limpieza de `analysisInFlight` permanece en `finally`.
+- **Pruebas añadidas:** reversión de un intento sin tocar otros IDs; eliminación del primer intento; protección frente a una reversión obsoleta que no coincide con el contador actual.
+- **Archivos:** `CaptureQueueRepository.kt`, `CaptureAnalysisFailurePolicy.kt`, `CaptureAnalysisFailurePolicyTest.kt` y este archivo maestro.
+- **Estado de validación:** corrección y pruebas escritas; todavía **no validadas por CI**. La CI nueva debe completar Debug APK, JVM, Robolectric y lint/análisis estático; Release queda fuera. No se ejecutan builds locales.
+- **Siguiente auditoría:** revisar la consistencia de `enqueueSingleItem` y `enqueueSelectedForDownload` cuando el enqueue tiene éxito pero falla la persistencia de estado `QUEUED`; después continuar con transiciones de descarga y pruebas de integración de CaptureQueue.
+- **Restricciones:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, no commits mientras CI esté activa, preservar funciones existentes y no usar FFmpeg para karaoke IA.

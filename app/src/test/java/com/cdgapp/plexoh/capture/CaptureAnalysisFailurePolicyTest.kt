@@ -50,4 +50,26 @@ class CaptureAnalysisFailurePolicyTest {
             assertEquals("cancelled", expected.message)
         }
     }
+
+
+    @Test
+    fun cancellationRollbackRestoresOnlyTheCancelledAttempt() {
+        val attempts = mutableMapOf("capture-1" to 2, "capture-2" to 3)
+
+        CaptureAnalysisFailurePolicy.rollbackAttempt(attempts, "capture-1", 2)
+
+        assertEquals(1, attempts["capture-1"])
+        assertEquals(3, attempts["capture-2"])
+    }
+
+    @Test
+    fun cancellationRollbackRemovesFirstAttemptAndIgnoresStaleAttempt() {
+        val attempts = mutableMapOf("capture-1" to 1, "capture-2" to 2)
+
+        CaptureAnalysisFailurePolicy.rollbackAttempt(attempts, "capture-1", 1)
+        CaptureAnalysisFailurePolicy.rollbackAttempt(attempts, "capture-2", 1)
+
+        assertFalse(attempts.containsKey("capture-1"))
+        assertEquals(2, attempts["capture-2"])
+    }
 }
