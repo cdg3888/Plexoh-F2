@@ -64,18 +64,9 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas unitarias (Mobile y TV)
-        run: >-
-          ./gradlew :karaoke-studio:testDebugUnitTest testMobileDebugUnitTest testTvDebugUnitTest
-          --continue
-          --warning-mode all
-          --no-configuration-cache
-          --max-workers=1
-          --stacktrace
-
-      - name: Generar cobertura Kover Debug en el mismo runner
-        if: success()
+      - name: Ejecutar pruebas unitarias y cobertura Kover (Mobile y TV)
         run: |
+          # Descubrir las tareas Kover disponibles sin ejecutar pruebas.
           available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet)"
           selected=""
           for task in koverXmlReportMobileDebug koverXmlReportTvDebug; do
@@ -83,12 +74,15 @@ jobs:
               selected="${selected} ${task}"
             fi
           done
-          if [ -n "$selected" ]; then
-            echo "Generando cobertura tras las pruebas ya ejecutadas:${selected}"
-            ./gradlew ${selected} --continue --warning-mode all --no-configuration-cache --max-workers=1 --stacktrace
-          else
-            echo "::notice::No se detectaron tareas Kover por variante Debug."
-          fi
+          echo "Tareas de cobertura Kover seleccionadas: ${selected:-ninguna}"
+          # Ejecutar tests y reportes en una sola invocación de Gradle.
+          ./gradlew :karaoke-studio:testDebugUnitTest testMobileDebugUnitTest testTvDebugUnitTest \
+            ${selected} \
+            --continue \
+            --warning-mode all \
+            --no-configuration-cache \
+            --max-workers=1 \
+            --stacktrace
 
       - name: Publicar reportes de cobertura Kover
         if: always()

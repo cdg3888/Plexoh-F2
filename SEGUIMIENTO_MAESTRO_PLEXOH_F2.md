@@ -1,3 +1,14 @@
+## Optimización Kover tras CI #595 — evitar ejecutar dos veces las pruebas (29 de diciembre de 2026)
+
+- **Base verificada:** rama `Remejoras-Cambios`, HEAD `0cacf0fe19e71289532fe0aabe61ca9562587d18`; CI #595 ([run 52556036488](https://github.com/cdg3888/Plexoh-F2/actions/runs/52556036488)) terminó `success`. No había ejecuciones en cola ni activas al preparar este cambio.
+- **Hallazgo:** Kover produce los reportes, pero la invocación de Gradle separada vuelve a programar `:app:testMobileDebugUnitTest`; mover Kover al mismo job no evitó el trabajo duplicado.
+- **Cambio de workflow:** descubrir las tareas Kover disponibles y pasar los reportes Mobile/TV junto con las suites JVM en una única invocación de Gradle. `tasks --all` solo descubre tareas; no ejecuta pruebas. Se conservan el artefacto y el resumen Kover, análisis estático separado, límite de workers y exclusión de Release.
+- **Validación pendiente:** la próxima CI debe confirmar que las suites no se repiten, que se publican los XML Kover y que JVM, Robolectric, APK Debug arm64-v8a y análisis estático finalizan correctamente. No se ejecutó build local.
+- **Siguiente tarea tras esta CI:** revisar `YoutubeDLMediaEngine.executeCancellableMetadataCommand` (Detekt: longitud 107 y complejidad ciclomática 21), mapear pruebas/consumidores y preparar una extracción mínima que preserve cancelación, lectura de stdout/stderr y limpieza del proceso. No cambiar el comportamiento de yt-dlp sin pruebas de regresión.
+- **Restricciones:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, no ejecutar Release ni builds locales, no hacer commits mientras haya Actions activas/en cola.
+
+---
+
 ## Revisión de cancelaciones de análisis estático — 29 de diciembre de 2026
 
 - **Evidencia:** CI #594 ([run 52548815883](https://github.com/cdg3888/Plexoh-F2/actions/runs/52548815883)) cancelada por el límite explícito de 20 minutos del job `lint-y-analisis`. Android Lint Mobile/TV terminó correctamente en 6 min 24 s; Detekt y ktlint se ejecutaron; al generar Kover el runner comenzó otra vez `testMobileDebugUnitTest` y GitHub canceló el job alrededor de los 20 minutos.
