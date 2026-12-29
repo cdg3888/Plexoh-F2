@@ -1743,3 +1743,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Validación:** pendiente de CI Debug Test; no build local ni Release. No declarar el lote cerrado hasta revisar compilación, lint, JVM y Robolectric.
 - **Siguiente foco:** carrera de `DownloadDao.markCompleted` frente a pausa concurrente; inspeccionar semántica del worker y añadir cobertura determinista antes de cambiar el SQL.
 
+
+
+## Corrección de compilación — paquete de AnalysisInFlightRegistry (29 de diciembre de 2026)
+
+- **Incidente verificado:** la ejecución [Debug Test #586](https://github.com/cdg3888/Plexoh-F2/actions/runs/52438282665) terminó en `failure` sobre HEAD `5c693434add896504a17caf373a3fcd8c58d3bf4`. El error fue `Unresolved reference: AnalysisInFlightRegistry` en `CaptureQueueRepository.kt` y se propagó a los jobs dependientes.
+- **Causa raíz confirmada por inspección del archivo:** `AnalysisInFlightRegistry.kt` estaba ubicado en el directorio del paquete `com.cdgapp.plexoh.capture`, pero no declaraba `package com.cdgapp.plexoh.capture`. Se agrega la declaración explícita; no se cambia la lógica del registro ni el repositorio.
+- **Validación previa:** las cinco ejecuciones más recientes consultadas estaban completadas; no había CI activa ni en cola al preparar este commit. HEAD fue comprobado antes de editar.
+- **Validación posterior:** pendiente de la nueva CI Debug Test. No ejecutar build local ni Release y no dar por cerrada la deduplicación hasta que compilación, pruebas JVM, Robolectric y análisis estático terminen correctamente.
+- **Siguiente trabajo tras CI verde:** investigar con prueba determinista la posible carrera entre pausa y `DownloadDao.markCompleted`; mantener intactas las funciones existentes y registrar la evidencia en este archivo maestro.
