@@ -1733,3 +1733,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Restricciones vigentes:** solo rama `Remejoras-Cambios`; no tocar `main`; no build local ni Release; no commits mientras una ejecución CI esté activa; conservar Sniffer/NewPipe/yt-dlp y FFmpeg para herramientas generales; no usar FFmpeg para karaoke IA.
 - **Porcentaje global de auditoría:** no actualizado porque aún no existe un inventario cuantificado y verificable de todos los componentes y criterios. No estimar porcentaje sin ese denominador.
 
+## Corrección dirigida — deduplicación de análisis de captura por ID (29 de diciembre de 2026)
+
+- **Base:** rama `Remejoras-Cambios`, HEAD previo `c3c36c00d2d3698eccdf3704159c3b5a28083223`; la CI #584 terminó `SUCCESS` y no había ejecuciones activas al iniciar este lote.
+- **Hallazgo estático:** `analysisSemaphore = Semaphore(2)` limita trabajos simultáneos en general, pero no impide que varias llamadas a `launchLinkAnalysis` extraigan metadatos del mismo ID. La duplicación era un riesgo posible, no un fallo previamente reproducido.
+- **Cambio mínimo:** introducir `AnalysisInFlightRegistry`, sincronizado por ID; `launchLinkAnalysis` reclama el ID antes de tomar el semáforo y lo libera en `finally`. Esto evita trabajos duplicados del mismo ID, mantiene paralelismo entre IDs distintos y libera la marca tras terminar o cancelar el trabajo una vez que entra al bloque de ejecución.
+- **Pruebas nuevas:** `AnalysisInFlightRegistryTest` cubre rechazo de doble lanzamiento por ID, independencia entre IDs y reutilización tras liberar la marca. Esta prueba valida el registro; la integración real con extractor/DAO sigue requiriendo una prueba de repositorio controlada cuando la infraestructura de test permita sustituir esas dependencias.
+- **Archivos del lote:** `app/src/main/java/com/cdgapp/plexoh/capture/CaptureQueueRepository.kt`, `app/src/main/java/com/cdgapp/plexoh/capture/AnalysisInFlightRegistry.kt`, `app/src/test/java/com/cdgapp/plexoh/capture/AnalysisInFlightRegistryTest.kt`.
+- **Validación:** pendiente de CI Debug Test; no build local ni Release. No declarar el lote cerrado hasta revisar compilación, lint, JVM y Robolectric.
+- **Siguiente foco:** carrera de `DownloadDao.markCompleted` frente a pausa concurrente; inspeccionar semántica del worker y añadir cobertura determinista antes de cambiar el SQL.
+

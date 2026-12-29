@@ -76,6 +76,7 @@ class CaptureQueueRepository @Inject constructor(
         }
     )
     private val analysisSemaphore = Semaphore(2)
+    private val analysisInFlight = AnalysisInFlightRegistry()
     private val socialExtractionMutex = Mutex()
     @Volatile
     private var lastSocialExtractionAtMillis = 0L
@@ -276,7 +277,9 @@ class CaptureQueueRepository @Inject constructor(
 
     private fun launchLinkAnalysis(id: String, normalizedUrl: String, platform: String) {
         scope.launch {
-            analysisSemaphore.withPermit {
+            if (!analysisInFlight.tryStart(id)) return@launch
+            try {
+                analysisSemaphore.withPermit {
                 var attempt = 0
                 try {
                     capturedLinkDao.markAnalyzing(id)
@@ -378,6 +381,9 @@ class CaptureQueueRepository @Inject constructor(
                         error
                     )
                 }
+                }
+            } finally {
+                analysisInFlight.finish(id)
             }
         }
     }
