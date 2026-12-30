@@ -1877,3 +1877,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Pruebas/limitaciones:** no se ejecutó build local. La cobertura automatizada de integración para forzar fallo real de Room y comprobar el estado de origen sigue pendiente; esta implementación debe validarse con CI Debug Test antes de darla por cerrada.
 - **Siguiente paso:** comprobar compilación, pruebas JVM, Robolectric y lint/análisis estático en la nueva CI. Si está verde, añadir una prueba de integración controlada de fallo de persistencia y continuar la revisión de lotes con duplicados y transiciones restantes.
 - **Restricciones:** solo esta rama; no modificar `main`, no crear ramas, no ejecutar Release ni builds locales, no hacer commits mientras CI esté activa.
+
+
+## Corrección de duración del job JVM/Kover tras CI #597 (29 de diciembre de 2026)
+
+- **Base:** rama `Remejoras-Cambios`, HEAD previo `ec9b056b049fffeb03c04849925aa39c92ed1054`. La CI [#597](https://github.com/cdg3888/Plexoh-F2/actions/runs/52626612067) terminó cancelada; los jobs Robolectric, análisis estático y APK Debug fueron correctos, pero el paso JVM/Kover fue cancelado cerca de los 30 minutos. El log termina con `The operation was canceled`; no se atribuye con certeza a timeout o concurrencia.
+- **Corrección del workflow:** se amplía el límite del job JVM de 30 a 40 minutos para acomodar suites y reportes Kover en un runner con caché Gradle fría.
+- **Reducción de trabajo redundante:** se elimina la invocación inicial `./gradlew tasks --all` usada solo para descubrir Kover. CI #596 ya confirmó que existen `:app:koverXmlReportMobileDebug` y `:app:koverXmlReportTvDebug`; se invocan explícitamente junto con las tres suites JVM, en una sola llamada Gradle y con `--max-workers=1`.
+- **Lo que no se afirma todavía:** el cambio requiere CI nueva. No se ejecutó build local ni Release. No se modificó la política de concurrencia porque la #597 no demuestra que otra ejecución la cancelara.
+- **Siguiente tarea funcional:** continuar la auditoría de `YoutubeDLMediaEngine.executeCancellableMetadataCommand` con extracción mínima y pruebas directas de salida, fallo, cancelación y limpieza; preservar la semántica existente y no usar FFmpeg para karaoke.
+- **Restricciones:** solo esta rama; mantener el archivo maestro como registro de evidencia; no declarar validado hasta que la nueva CI termine.

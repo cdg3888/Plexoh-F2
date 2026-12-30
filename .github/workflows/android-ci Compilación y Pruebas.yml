@@ -38,7 +38,7 @@ jobs:
   pruebas-unitarias:
     name: Pruebas Unitarias (JVM)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo
@@ -66,24 +66,19 @@ jobs:
 
       - name: Ejecutar pruebas unitarias y cobertura Kover (Mobile y TV)
         run: |
-          # Descubrir las tareas Kover disponibles sin ejecutar pruebas.
-          available_tasks="$(./gradlew tasks --all --no-configuration-cache --quiet)"
-          selected=""
-          for task in koverXmlReportMobileDebug koverXmlReportTvDebug; do
-            if echo "$available_tasks" | grep -qE "(^|:)${task}([[:space:]]|$)"; then
-              selected="${selected} ${task}"
-            fi
-          done
-          echo "Tareas de cobertura Kover seleccionadas: ${selected:-ninguna}"
-          # Ejecutar tests y reportes en una sola invocación de Gradle.
-          ./gradlew :karaoke-studio:testDebugUnitTest testMobileDebugUnitTest testTvDebugUnitTest \
-            ${selected} \
+          # Las tareas Kover Mobile/TV ya están confirmadas en CI #596.
+          # Evitar una invocación previa de Gradle solo para descubrirlas.
+          # Ejecutar suites y reportes en una única invocación para reutilizar outputs.
+          ./gradlew :karaoke-studio:testDebugUnitTest \
+            :app:testMobileDebugUnitTest \
+            :app:testTvDebugUnitTest \
+            :app:koverXmlReportMobileDebug \
+            :app:koverXmlReportTvDebug \
             --continue \
             --warning-mode all \
             --no-configuration-cache \
             --max-workers=1 \
             --stacktrace
-
       - name: Publicar reportes de cobertura Kover
         if: always()
         uses: actions/upload-artifact@v7
