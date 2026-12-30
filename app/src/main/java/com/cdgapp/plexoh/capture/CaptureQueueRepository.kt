@@ -45,6 +45,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.random.Random
 import org.json.JSONArray
@@ -354,6 +355,19 @@ class CaptureQueueRepository @Inject constructor(
                         )
                     }
                 } catch (cancelled: CancellationException) {
+                    // Cancellation is not an extraction failure. Restore a retryable persisted
+                    // state even when the coroutine's Job is already cancelled.
+                    try {
+                        withContext(NonCancellable) {
+                            capturedLinkDao.resetAnalysisToPending(id)
+                        }
+                    } catch (resetError: Exception) {
+                        DiagnosticLogger.record(
+                            "CaptureQueue",
+                            "No se pudo restablecer el estado del análisis cancelado",
+                            resetError
+                        )
+                    }
                     if (attempt > 0) {
                         CaptureAnalysisFailurePolicy.rollbackAttempt(analysisAttempts, id, attempt)
                     }

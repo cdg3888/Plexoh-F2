@@ -252,6 +252,10 @@ interface CapturedLinkDao {
     @Query("UPDATE captured_links SET analysisStatus = 'ANALYZING', analysisError = NULL WHERE id = :id")
     suspend fun markAnalyzing(id: String)
 
+    /** Resets only an in-progress analysis, preserving a result written before cancellation. */
+    @Query("UPDATE captured_links SET analysisStatus = 'PENDING', analysisError = NULL WHERE id = :id AND analysisStatus = 'ANALYZING'")
+    suspend fun resetAnalysisToPending(id: String): Int
+
     @Query(
         """
         UPDATE captured_links

@@ -1,3 +1,16 @@
+## Corrección dirigida — estado persistido tras cancelar análisis de capturas (29 de diciembre de 2026)
+
+- **Base:** rama `Remejoras-Cambios`, HEAD previo `0109feb6adeb042bba1a8af992757324678a0be3`; CI #599 ([run 52647332809](https://github.com/cdg3888/Plexoh-F2/actions/runs/52647332809)) terminó `success`. No había ejecuciones en cola ni activas al preparar este cambio.
+- **Hallazgo:** al cancelar `CaptureQueueRepository.launchLinkAnalysis`, el intento en memoria se revertía, pero la fila Room podía quedar con `analysisStatus='ANALYZING'` hasta el siguiente inicio del repositorio.
+- **Cambio mínimo:** el camino de cancelación usa `NonCancellable` para restablecer a `PENDING` únicamente filas que sigan en `ANALYZING`; luego revierte el intento actual y vuelve a propagar `CancellationException`. La condición SQL evita sobrescribir un resultado `READY` ya persistido. Si falla el restablecimiento, se registra el error sin convertir la cancelación en fallo de extracción.
+- **Pruebas añadidas:** Robolectric/Room verifica que la fila en análisis vuelve a `PENDING` y limpia el error; también verifica que el reset no pisa una fila `READY`.
+- **Archivos:** `CaptureQueueRepository.kt`, `Daos.kt`, nueva prueba `CapturedLinkDaoAnalysisStatusTest.kt` y este maestro.
+- **Validación:** todavía pendiente de CI Debug Test. No se ejecutaron builds locales ni Release. No se declara validada hasta que JVM, Robolectric, APK Debug arm64-v8a y análisis estático terminen correctamente.
+- **Siguiente tarea:** revisar las pruebas de concurrencia de `KaraokeWorkScheduler`; no hacer otro commit mientras la CI de este cambio esté activa o en cola.
+- **Restricciones:** solo `Remejoras-Cambios`; no tocar `main`, no crear ramas, no builds locales ni Release, preservar Sniffer/NewPipe/yt-dlp y no usar FFmpeg para karaoke IA.
+
+---
+
 ## Auditoría de seguimiento: miniaturas, WebView y yt-dlp (30 de diciembre de 2026)
 
 - **Base verificada:** rama `Remejoras-Cambios`, HEAD `93600d58cba6a521f58978868f00a207976acc47`. CI #598 ([run 52643811294](https://github.com/cdg3888/Plexoh-F2/actions/runs/52643811294)) terminó `success`: JVM + Kover, Robolectric, Lint/Detekt/ktlint y APK Debug Test arm64-v8a correctos; Release omitido. No había ejecuciones activas/en cola al iniciar esta actualización.
