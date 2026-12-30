@@ -101,8 +101,9 @@ class ConcurrencyAndUpdaterTest {
         try {
             val apkBytes = createMinimalApkZip()
             val validSha = sha256Hex(apkBytes)
-            val expectedFlavor = if (BuildConfig.FLAVOR.equals("tv", ignoreCase = true)) "tv" else "mobile"
-            val otherFlavor = if (expectedFlavor == "tv") "mobile" else "tv"
+            // La app ya no tiene flavors: el asset esperado es móvil y los assets TV se rechazan.
+            val expectedFlavor = "mobile"
+            val otherFlavor = "tv"
             val expectedAssetName = "Plexoh-$expectedFlavor-1.4.2-arm64-v8a.apk"
             val releaseJson = """
                 {

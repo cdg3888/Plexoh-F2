@@ -1983,3 +1983,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Alcance:** solo actualización móvil, manifiesto del módulo Karaoke, workflow Debug y este registro. Se preservan las funciones móviles existentes, Cast/DLNA y la separación vocal por IA sin FFmpeg.
 - **Validación:** antes del cambio se comprobó que no había ejecuciones activas/en cola y que la rama seguía en `1a0a90f3c227d34c81f6510bfcd6e20cc51e370a`. No se compila localmente ni se ejecuta Release. El cambio requiere CI Debug posterior; no se considerará validado hasta que todos los jobs requeridos terminen correctamente.
 - **Siguiente paso:** revisar el resultado de la nueva CI; si aparece otro error, corregir solo la causa demostrada y actualizar este registro.
+
+
+## Correcciones tras CI #607 — pruebas móviles y selección segura de APK (30 de diciembre de 2026)
+
+- **Evidencia:** [Debug Test #607](https://github.com/cdg3888/Plexoh-F2/actions/runs/52828014610) terminó `failure` sobre `43df6c671f22c20b492171d2172c24077d551923`. La APK Debug arm64-v8a y Lint/Detekt/ktlint pasaron; JVM y Robolectric fallaron.
+- **Causa 1 — prueba de actualizador:** `ConcurrencyAndUpdaterTest.kt` aún consultaba `BuildConfig.FLAVOR`, eliminado al retirar los flavors. La prueba ahora asume la variante móvil única y conserva el caso de rechazo de assets TV.
+- **Causa 2 — selector de APK:** al dejar el filtro de flavor vacío, un asset TV con el ABI correcto podría ser elegido si la Release contiene ambos tipos. Se añade rechazo explícito de nombres de asset TV, manteniendo la validación ABI, URL/host, tamaño y SHA-256.
+- **Causa 3 — tarea Robolectric equivocada:** `KaraokeUiResumptionTest.kt` existe en `app/src/test/java/com/cdgapp/plexoh/karaoke/`, pero el workflow ejecutaba el filtro sin especificar módulo, lo que también lanzaba `:karaoke-studio:testDebugUnitTest` y fallaba con “No tests found”. La tarea queda explícitamente como `:app:testDebugUnitTest`, conservando el filtro de clase.
+- **Impacto:** cambios limitados al selector del actualizador, su prueba, la tarea Robolectric y este registro. No se elimina ni se omite ninguna prueba; no se cambia el manifiesto ni la configuración de Release. Se preservan las funciones móviles.
+- **Validación previa al commit:** se verificó que no había ejecuciones `in_progress` ni `queued` en `Remejoras-Cambios` y que el HEAD seguía en `43df6c671f22c20b492171d2172c24077d551923`.
+- **Validación pendiente:** el cambio requiere nueva CI Debug. No se ejecutó build local ni Release; no declarar corregido definitivamente hasta revisar todos los jobs.

@@ -134,16 +134,13 @@ class GitHubAppUpdateManager internal constructor(
             val assets = release.optJSONArray("assets")
                 ?: error("La release no contiene archivos APK.")
             val assetList = (0 until assets.length()).map { assets.getJSONObject(it) }
-            // La app ya no tiene flavors: solo se distribuye la variante móvil.
-            val flavor = ""
-
-            // Mobile and TV use different application IDs and must never install each
-            // other's build. Do not fall back to an ABI match that ignores the flavor.
+            // La app distribuida es solo móvil. Rechazar explícitamente assets antiguos
+            // de Android TV para no seleccionar una APK incompatible por compartir ABI.
             val asset = assetList.firstOrNull { obj ->
                 val name = obj.optString("name", "").lowercase(Locale.US)
-                val matchesFlavor = flavor.isBlank() || name.contains(flavor)
+                val isTvAsset = name.contains("-tv-") || name.startsWith("plexoh-tv-")
                 val matchesAbi = name.endsWith("-$abi.apk", ignoreCase = true) || name.contains("-$abi")
-                matchesFlavor && matchesAbi
+                !isTvAsset && matchesAbi
             } ?: error(
                 "La release $versionName no incluye una APK compatible con la arquitectura $abi."
             )
