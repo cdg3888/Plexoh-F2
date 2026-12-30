@@ -1922,3 +1922,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Corrección de CI aplicada:** se amplía el límite del job JVM de 40 a 60 minutos. Se conserva una única invocación Gradle para las suites y Kover, `--continue`, `--max-workers=1` y el carácter bloqueante de los fallos. No se dividen jobs ni se duplican compilaciones en esta corrección mínima.
 - **Validación pendiente:** confirmar en una ejecución nueva que terminan las suites JVM (incluida TV) y Kover; comprobar el test de cancelación del análisis de capturas. No se declara validado el commit anterior por la ejecución cancelada. No se hicieron builds locales ni Release.
 - **Siguiente paso después de esta CI:** si la suite sigue excediendo 60 minutos, revisar marcas temporales y tareas exactas de Gradle antes de decidir una separación de tareas; no ocultar fallos ni hacer tests opcionales.
+
+
+## Diagnóstico de CI #601 — ejecución JVM detenida en pruebas Android TV (30 de diciembre de 2026)
+
+- **Rama/commit comprobados:** `Remejoras-Cambios`, commit `9c71335795b5a92d54d8aa33c2bb669e01c43b6e` (`ci: allow more time for JVM tests and record cancelled run`). No se detectaron ejecuciones posteriores activas o en cola al preparar este registro.
+- **Evidencia:** [Debug Test #601](https://github.com/cdg3888/Plexoh-F2/actions/runs/52656381115) terminó `cancelled`. El paso Gradle conjunto se canceló cerca de las 02:40:17 UTC, al llegar al límite de 60 minutos.
+- **Tarea identificada:** el log indica que `:app:testTvDebugUnitTest` comenzó a las 01:47:38 UTC y no produjo una finalización antes de la cancelación. El comando de CI no usaba `--info`, así que el registro disponible no identifica el método de prueba concreto ni permite distinguir entre una prueba bloqueada y una prueba extremadamente lenta. No se atribuye todavía a una prueba específica.
+- **Resultados de los otros jobs:** Robolectric, Lint/Detekt/ktlint y APK Debug Test arm64-v8a terminaron `success`; Release quedó `skipped`. Los XML parciales incluyen resultados Mobile sin fallos en los informes generados, pero no hay XML de TV y no se generó cobertura Kover; por ello la suite JVM completa continúa sin validar.
+- **Acción diagnóstica mínima:** se añade `--info` al comando de pruebas JVM para que la próxima ejecución registre más detalle de las tareas y eventos de pruebas. No se cambia el límite de tiempo, no se hacen tests opcionales ni se ocultan fallos.
+- **Siguiente decisión:** inspeccionar el log de la nueva ejecución para identificar la prueba concreta. Solo entonces separar o corregir la prueba/tarea que se confirme como causa. No se ejecutaron builds locales ni Release.
+- **Restricciones:** mantener exclusivamente `Remejoras-Cambios`, no crear ramas, no hacer commits mientras CI esté activa/en cola, preservar funciones existentes y no usar FFmpeg para separación vocal de karaoke.

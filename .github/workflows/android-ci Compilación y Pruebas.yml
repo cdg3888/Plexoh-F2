@@ -78,7 +78,8 @@ jobs:
             --warning-mode all \
             --no-configuration-cache \
             --max-workers=1 \
-            --stacktrace
+            --stacktrace \
+            --info
       - name: Publicar reportes de cobertura Kover
         if: always()
         uses: actions/upload-artifact@v7
