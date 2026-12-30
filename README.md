@@ -4,7 +4,7 @@
 
 El único registro operativo de correcciones, auditorías realizadas y pendientes, cambios por integrar, funciones nuevas, pruebas y estado de CI es [`SEGUIMIENTO_MAESTRO_PLEXOH_F2.md`](SEGUIMIENTO_MAESTRO_PLEXOH_F2.md). Este README queda como presentación y guía de instalación del proyecto; no mantiene una segunda lista de tareas. Los antiguos documentos de auditoría y planificación se consolidaron en ese archivo.
 
-**Plexoh** es una suite multimedia avanzada y navegador web para Android desarrollada en **Kotlin** y **Jetpack Compose (Material 3)**. Implementa arquitectura **MVVM + Clean Architecture**, inyección de dependencias con **Hilt**, un motor dual de extracción (**NewPipeExtractor** + **yt-dlp/FFmpeg**), un escudo bloqueador multinivel (*Plexoh Shield*), motor de reproducción híbrido (**Media3 ExoPlayer** + **LibVLC**), gestión avanzada de descargas multihilo (*TurboHttpDownloader*), bases de datos persistentes en **Room DB (v8)** y soporte completo Multi-APK (versiones optimizadas para dispositivos **Móviles** y **Android TV**).
+**Plexoh** es una suite multimedia avanzada y navegador web para Android desarrollada en **Kotlin** y **Jetpack Compose (Material 3)**. Implementa arquitectura **MVVM + Clean Architecture**, inyección de dependencias con **Hilt**, un motor dual de extracción (**NewPipeExtractor** + **yt-dlp/FFmpeg**), un escudo bloqueador multinivel (*Plexoh Shield*), motor de reproducción híbrido (**Media3 ExoPlayer** + **LibVLC**), gestión avanzada de descargas multihilo (*TurboHttpDownloader*), bases de datos persistentes en **Room DB (v8)** con una variante Android optimizada para dispositivos **móviles**.
 
 ---
 
@@ -137,11 +137,10 @@ El proyecto no requiere claves locales en `local.properties` para desarrollo dia
 
 ## Uso y Comandos Principales
 
-La aplicación se controla íntegramente mediante su interfaz gráfica táctil o por mando en Android TV. Desde la línea de comandos (Gradle Wrapper), puedes ejecutar tareas comunes:
+La aplicación se controla mediante su interfaz gráfica táctil. Desde la línea de comandos (Gradle Wrapper), puedes ejecutar tareas comunes:
 
 - **Compilar Debug Móvil:** `./gradlew assembleMobileDebug`
 - **Compilar Release Móvil:** `./gradlew assembleMobileRelease`
-- **Compilar APK de Android TV:** `./gradlew assembleTvDebug` / `./gradlew assembleTvRelease`
 - **Ejecutar Pruebas Unitarias:** `./gradlew testDebugUnitTest`
 - **Análisis estático (Detekt & Ktlint):** `./gradlew detekt ktlintCheck`
 
@@ -154,7 +153,7 @@ Basado en la auditoría estática del código fuente, se proponen las siguientes
 1. **Ampliación de Pruebas UI e Instrumentadas:** Incrementar la cobertura de pruebas de interfaz de usuario mediante Jetpack Compose UI Test (`androidx.compose.ui.test`) para flujos críticos de navegación, el reproductor multimedia y los filtros del escudo.
 2. **Optimización de Evicción de Caché:** Implementar políticas de limpieza automática en segundo plano para el almacenamiento de `SimpleCache` cuando el volumen multimedia supere los umbrales configurados por el usuario.
 3. **Accesibilidad (TalkBack):** Auditar y enriquecer sistemáticamente todas las etiquetas de accesibilidad (`contentDescription`) y tamaños mínimos de objetivo táctil (48dp) en elementos interactivos complejos de los modales de ecualización y recorte.
-4. **Soportes de Nuevas Plataformas:** Extender el soporte de TV para ofrecer una navegación por D-Pad más fluida en vistas secundarias del navegador y el gestor de descargas.\n5. **Navegación aislada (propuesta):** evaluar una sesión separada para sitios con anuncios/redirecciones agresivos, con excepciones por dominio acotadas y sin desactivar globalmente Plexoh Shield. Esta función aún no está implementada.
+5. **Navegación aislada (propuesta):** evaluar una sesión separada para sitios con anuncios/redirecciones agresivos, con excepciones por dominio acotadas y sin desactivar globalmente Plexoh Shield. Esta función aún no está implementada.
 
 
 ---

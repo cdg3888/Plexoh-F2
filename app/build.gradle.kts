@@ -61,17 +61,6 @@ android {
         }
     }
 
-    flavorDimensions += "platform"
-    productFlavors {
-        create("mobile") {
-            dimension = "platform"
-        }
-        create("tv") {
-            dimension = "platform"
-            applicationIdSuffix = ".tv"
-        }
-    }
-
     signingConfigs {
         getByName("debug") {
             // Usa ~/.android/debug.keystore (creado automáticamente si falta)
@@ -153,9 +142,7 @@ kover {
             instrumentation {
                 disabledForTestTasks.addAll(
                     "testMobileDebugUnitTest",
-                    "testTvDebugUnitTest",
-                    "testMobileReleaseUnitTest",
-                    "testTvReleaseUnitTest"
+                    "testMobileReleaseUnitTest"
                 )
             }
         }
@@ -247,5 +234,5 @@ dependencies {
 }
 
 tasks.register("testDebugUnitTest") {
-    dependsOn("testMobileDebugUnitTest", "testTvDebugUnitTest")
+    dependsOn("testMobileDebugUnitTest")
 }

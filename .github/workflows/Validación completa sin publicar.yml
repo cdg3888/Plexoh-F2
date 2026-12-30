@@ -43,27 +43,27 @@ jobs:
       - name: Dar permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas unitarias (Mobile y TV, incluidas las pruebas Robolectric configuradas)
+      - name: Ejecutar pruebas unitarias móviles (incluidas las pruebas Robolectric configuradas)
         run: >-
-          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
+          ./gradlew testMobileDebugUnitTest
           --continue
           --warning-mode all
           --no-configuration-cache
           --max-workers=1
           --stacktrace
 
-      - name: Ejecutar Android Lint (Mobile y TV)
+      - name: Ejecutar Android Lint móvil
         run: >-
-          ./gradlew lintMobileDebug lintTvDebug
+          ./gradlew lintMobileDebug
           --continue
           --warning-mode all
           --no-configuration-cache
           --max-workers=1
           --stacktrace
 
-      - name: Compilar APK Debug (Mobile y TV)
+      - name: Compilar APK Debug móvil
         run: >-
-          ./gradlew assembleMobileDebug assembleTvDebug
+          ./gradlew assembleMobileDebug -PdebugTestArm64Only=true
           --warning-mode all
           --no-configuration-cache
           --max-workers=1
@@ -89,11 +89,11 @@ jobs:
             app/build/reports/lint-results-*.xml
           if-no-files-found: warn
 
-      - name: Subir APK Debug Mobile y TV
+      - name: Subir APK Debug móvil
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Plexoh-APK-Debug-Mobile-TV
+          name: Plexoh-APK-Debug-Mobile-arm64-v8a
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 

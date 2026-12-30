@@ -23,14 +23,12 @@ on:
         type: boolean
         default: false
       flavor:
-        description: "Flavor de Android a compilar/probar"
+        description: "La variante móvil se compila y prueba"
         required: true
         type: choice
-        default: "todos"
+        default: "mobile"
         options:
-          - todos
           - mobile
-          - tv
 
 permissions:
   contents: read
@@ -74,14 +72,7 @@ jobs:
 
       - name: Ejecutar pruebas unitarias
         run: |
-          FLAVOR="${{ github.event.inputs.flavor }}"
-          if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew testTvDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
-          elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew testMobileDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
-          else
-            ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
-          fi
+          ./gradlew testMobileDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
 
       - name: Publicar reporte de pruebas fallidas
         if: failure()
@@ -141,14 +132,7 @@ jobs:
 
       - name: Ejecutar pruebas Robolectric
         run: |
-          FLAVOR="${{ github.event.inputs.flavor }}"
-          if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew testTvDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
-          elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew testMobileDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
-          else
-            ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
-          fi
+          ./gradlew testMobileDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
 
       - name: Publicar reporte de Robolectric
         if: always()
@@ -200,14 +184,7 @@ jobs:
 
       - name: Ejecutar Android Lint
         run: |
-          FLAVOR="${{ github.event.inputs.flavor }}"
-          if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew lintTvDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
-          elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew lintMobileDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
-          else
-            ./gradlew lintMobileDebug lintTvDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
-          fi
+          ./gradlew lintMobileDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
 
       - name: Emitir anotaciones inline de Android Lint
         if: always()
@@ -215,7 +192,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-tvDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep
@@ -330,15 +307,7 @@ jobs:
 
       - name: Compilar APKs Debug
         run: |
-          TARGET="${{ github.event.inputs.flavor }}"
-          FLAGS="--warning-mode none --no-configuration-cache --max-workers=2 --stacktrace"
-          if [ "$TARGET" = "tv" ]; then
-            ./gradlew assembleTvDebug $FLAGS
-          elif [ "$TARGET" = "mobile" ]; then
-            ./gradlew assembleMobileDebug $FLAGS
-          else
-            ./gradlew assembleMobileDebug assembleTvDebug $FLAGS
-          fi
+          ./gradlew assembleMobileDebug -PdebugTestArm64Only=true --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
 
       - name: Preparar artefacto Debug
         run: |
@@ -419,14 +388,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          FLAVOR="${{ github.event.inputs.flavor }}"
-          if [ "$FLAVOR" = "tv" ]; then
-            ./gradlew assembleTvRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
-          elif [ "$FLAVOR" = "mobile" ]; then
-            ./gradlew assembleMobileRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
-          else
-            ./gradlew assembleMobileRelease assembleTvRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
-          fi
+          ./gradlew assembleMobileRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
 
       - name: Preparar y verificar firma del APK Release
         if: steps.signing.outputs.ready == 'true'

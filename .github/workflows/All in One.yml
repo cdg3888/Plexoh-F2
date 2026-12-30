@@ -63,9 +63,9 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas unitarias (Mobile y TV)
+      - name: Ejecutar pruebas unitarias móviles
         run: >-
-          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
+          ./gradlew testMobileDebugUnitTest
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -128,9 +128,9 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas Robolectric (Mobile y TV)
+      - name: Ejecutar pruebas Robolectric móviles
         run: >-
-          ./gradlew testMobileDebugUnitTest testTvDebugUnitTest
+          ./gradlew testMobileDebugUnitTest
           --continue
           --no-configuration-cache
           --max-workers=1
@@ -185,9 +185,9 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar Android Lint (Mobile y TV)
+      - name: Ejecutar Android Lint móvil
         run: >-
-          ./gradlew lintMobileDebug lintTvDebug
+          ./gradlew lintMobileDebug
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -199,7 +199,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-tvDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep
@@ -312,8 +312,8 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Compilar APKs Debug (Mobile y TV)
-        run: ./gradlew assembleMobileDebug assembleTvDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
+      - name: Compilar APK Debug móvil
+        run: ./gradlew assembleMobileDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
 
       - name: Preparar artefactos Debug
         run: |
@@ -386,14 +386,14 @@ jobs:
             exit 1
           fi
 
-      - name: Compilar APKs Release firmados (Mobile y TV)
+      - name: Compilar APK Release firmado móvil
         if: steps.signing.outputs.ready == 'true'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
-          ./gradlew assembleMobileRelease assembleTvRelease
+          ./gradlew assembleMobileRelease
           --warning-mode all
           --no-configuration-cache
           --max-workers=2

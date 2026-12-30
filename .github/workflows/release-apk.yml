@@ -73,7 +73,7 @@ jobs:
       - name: Run unit tests before Release build
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
-        run: ./gradlew testMobileDebugUnitTest testTvDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace
+        run: ./gradlew testMobileDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace
 
       - name: Upload failed unit test reports
         if: failure()
@@ -85,14 +85,14 @@ jobs:
             app/build/reports/tests/
           if-no-files-found: warn
 
-      - name: Build signed release APKs (Mobile and TV)
+      - name: Build signed mobile release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
         run: >-
-          ./gradlew assembleMobileRelease assembleTvRelease
+          ./gradlew assembleMobileRelease
           --no-configuration-cache
           --max-workers=1
           --stacktrace

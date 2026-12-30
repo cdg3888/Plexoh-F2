@@ -64,16 +64,14 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas unitarias y cobertura Kover (Mobile y TV)
+      - name: Ejecutar pruebas unitarias y cobertura Kover móvil
         run: |
-          # Las tareas Kover Mobile/TV ya están confirmadas en CI #596.
+          # Ejecutar pruebas y cobertura móvil en una sola invocación para reutilizar outputs.
           # Evitar una invocación previa de Gradle solo para descubrirlas.
           # Ejecutar suites y reportes en una única invocación para reutilizar outputs.
           ./gradlew :karaoke-studio:testDebugUnitTest \
             :app:testMobileDebugUnitTest \
-            :app:testTvDebugUnitTest \
             :app:koverXmlReportMobileDebug \
-            :app:koverXmlReportTvDebug \
             --continue \
             --warning-mode all \
             --no-configuration-cache \
@@ -112,7 +110,7 @@ jobs:
               print("- **Cobertura:** no se generó un XML con contadores de líneas.")
           EOF
 
-      - name: Publicar reportes de pruebas unitarias (Mobile y TV)
+      - name: Publicar reportes de pruebas unitarias móviles
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -168,7 +166,7 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar pruebas Robolectric (Mobile y TV)
+      - name: Ejecutar prueba Robolectric móvil
         run: |
           # Reintentar fallos transitorios de Maven Central (HTTP 429).
           # Limitar este job a la suite Robolectric específica para evitar
@@ -176,7 +174,7 @@ jobs:
           max_attempts=4
           for attempt in $(seq 1 "$max_attempts"); do
             echo "Intento Robolectric ${attempt}/${max_attempts}"
-            if ./gradlew testMobileDebugUnitTest testTvDebugUnitTest \
+            if ./gradlew testMobileDebugUnitTest \
               --tests 'com.cdgapp.plexoh.karaoke.KaraokeUiResumptionTest' \
               --continue --no-configuration-cache --max-workers=1 --stacktrace --info; then
               exit 0
@@ -244,9 +242,9 @@ jobs:
       - name: Permisos a Gradle
         run: chmod +x ./gradlew
 
-      - name: Ejecutar Android Lint (Mobile y TV)
+      - name: Ejecutar Android Lint móvil
         run: >-
-          ./gradlew lintMobileDebug lintTvDebug
+          ./gradlew lintMobileDebug
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -259,7 +257,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-tvDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep
@@ -456,21 +454,6 @@ jobs:
       - name: Liberar memoria de Gradle entre variantes
         if: steps.signing.outputs.ready == 'true'
         run: ./gradlew --stop || true
-
-      - name: Compilar APK Release TV
-        if: steps.signing.outputs.ready == 'true'
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: >-
-          ./gradlew assembleTvRelease
-          --no-daemon
-          --warning-mode all
-          --no-configuration-cache
-          --max-workers=1
-          --stacktrace
-          "-PplexohVersionName=${{ steps.signing.outputs.version }}"
 
       - name: Preparar y verificar firma de APKs Release
         if: steps.signing.outputs.ready == 'true'
