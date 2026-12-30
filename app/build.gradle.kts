@@ -233,6 +233,4 @@ dependencies {
     debugImplementation(libs.androidx.ui.test.manifest)
 }
 
-tasks.register("testDebugUnitTest") {
-    dependsOn("testMobileDebugUnitTest")
-}
+

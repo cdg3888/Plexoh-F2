@@ -1954,3 +1954,11 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Limitación importante:** el éxito de CI #603 corresponde al estado anterior y no valida esta eliminación. No se ejecutó build local ni Release. La validación de este lote queda pendiente de la nueva CI Debug tras el commit.
 - **Siguiente paso:** revisar la CI Debug del commit resultante (pruebas JVM móviles, Robolectric, APK Debug móvil arm64-v8a, Lint/Detekt/ktlint/Kover); si falla, corregir únicamente el error reproducible con cambios mínimos y volver a validar.
 - **Restricciones:** únicamente `Remejoras-Cambios`; no tocar `main`, no crear ramas, no compilar localmente ni ejecutar Release y no hacer commits mientras Actions esté activa/en cola.
+
+
+## Corrección posterior a CI #604 — configuración Gradle
+
+- **Resultado observado:** CI #604 [falló](https://github.com/cdg3888/Plexoh-F2/actions/runs/52779691491) en JVM, Robolectric, Lint/análisis estático y APK Debug. Los registros de los cuatro trabajos muestran la misma causa: `Cannot add task 'testDebugUnitTest' as a task with that name already exists`.
+- **Causa raíz:** después de retirar los flavors, Android Gradle Plugin ya registra la tarea estándar `testDebugUnitTest`; el registro manual en `app/build.gradle.kts` duplica su nombre y bloquea la configuración de `:app`.
+- **Corrección mínima preparada:** eliminar únicamente el bloque personalizado `tasks.register("testDebugUnitTest")`. Se conservan las tareas de pruebas móviles y la configuración de Kover. No se cambia código funcional de la aplicación.
+- **Validación pendiente:** nueva CI Debug sobre el commit correctivo. No se ejecuta build local ni Release. No crear commits mientras Actions esté activa o en cola.
