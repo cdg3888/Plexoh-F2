@@ -1962,3 +1962,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Causa raíz:** después de retirar los flavors, Android Gradle Plugin ya registra la tarea estándar `testDebugUnitTest`; el registro manual en `app/build.gradle.kts` duplica su nombre y bloquea la configuración de `:app`.
 - **Corrección mínima preparada:** eliminar únicamente el bloque personalizado `tasks.register("testDebugUnitTest")`. Se conservan las tareas de pruebas móviles y la configuración de Kover. No se cambia código funcional de la aplicación.
 - **Validación pendiente:** nueva CI Debug sobre el commit correctivo. No se ejecuta build local ni Release. No crear commits mientras Actions esté activa o en cola.
+
+
+## Diagnóstico y corrección de CI #605 — tareas obsoletas tras retirar Android TV (30 de diciembre de 2026)
+
+- **Estado comprobado antes de corregir:** rama `Remejoras-Cambios`, HEAD `5ebf8ce0147387a0d14eba44c0b7c7f2c5dce15a`. Las diez ejecuciones más recientes de Actions consultadas estaban terminadas; no había ejecuciones activas/en cola en esa consulta.
+- **Evidencia:** [Debug Test #605](https://github.com/cdg3888/Plexoh-F2/actions/runs/52783693244) terminó `failure` antes de ejecutar las pruebas y la compilación: los workflows llamaban tareas con flavor inexistente (`testMobileDebugUnitTest`, `lintMobileDebug`, `assembleMobileDebug`). También quedaban referencias antiguas en Kover y rutas de artefactos APK/Lint.
+- **Corrección aplicada en este commit:** adaptar los cinco workflows a las tareas sin flavor (`testDebugUnitTest`, `lintDebug`, `assembleDebug`, `assembleRelease`, `koverXmlReportDebug`) y rutas actuales de salida; mantener `-PdebugTestArm64Only=true` para el APK Debug de validación. En `app/build.gradle.kts`, alinear la lista de exclusión de instrumentación Kover con `testDebugUnitTest` y `testReleaseUnitTest`.
+- **Alcance:** configuración de CI y reportes; no se cambió lógica funcional móvil. Se mantienen las tareas Release solo como configuración existente; no se ejecuta Release. No se compila localmente.
+- **Validación pendiente:** la nueva ejecución Debug debe confirmar que se resuelven las tareas y que pasan pruebas JVM, Robolectric, Lint/Detekt/ktlint/Kover y APK Debug arm64-v8a. No declarar el lote validado hasta que finalice.
+- **Restricciones:** solo `Remejoras-Cambios`; no crear ramas ni modificar `main`; no commits mientras Actions esté activa/en cola; preservar funciones móviles y no usar FFmpeg para karaoke IA.

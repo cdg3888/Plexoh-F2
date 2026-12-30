@@ -73,7 +73,7 @@ jobs:
       - name: Run unit tests before Release build
         env:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
-        run: ./gradlew testMobileDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace
+        run: ./gradlew testDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace
 
       - name: Upload failed unit test reports
         if: failure()
@@ -92,7 +92,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError"
         run: >-
-          ./gradlew assembleMobileRelease
+          ./gradlew assembleRelease
           --no-configuration-cache
           --max-workers=1
           --stacktrace

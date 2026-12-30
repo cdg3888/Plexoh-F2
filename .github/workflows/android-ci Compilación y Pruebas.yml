@@ -70,8 +70,8 @@ jobs:
           # Evitar una invocación previa de Gradle solo para descubrirlas.
           # Ejecutar suites y reportes en una única invocación para reutilizar outputs.
           ./gradlew :karaoke-studio:testDebugUnitTest \
-            :app:testMobileDebugUnitTest \
-            :app:koverXmlReportMobileDebug \
+            :app:testDebugUnitTest \
+            :app:koverXmlReportDebug \
             --continue \
             --warning-mode all \
             --no-configuration-cache \
@@ -174,7 +174,7 @@ jobs:
           max_attempts=4
           for attempt in $(seq 1 "$max_attempts"); do
             echo "Intento Robolectric ${attempt}/${max_attempts}"
-            if ./gradlew testMobileDebugUnitTest \
+            if ./gradlew testDebugUnitTest \
               --tests 'com.cdgapp.plexoh.karaoke.KaraokeUiResumptionTest' \
               --continue --no-configuration-cache --max-workers=1 --stacktrace --info; then
               exit 0
@@ -244,7 +244,7 @@ jobs:
 
       - name: Ejecutar Android Lint móvil
         run: >-
-          ./gradlew lintMobileDebug
+          ./gradlew lintDebug
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -257,7 +257,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-debug.xml", "app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep
@@ -359,14 +359,14 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Compilar APK Debug Test (Mobile arm64-v8a)
-        run: ./gradlew assembleMobileDebug -PdebugTestArm64Only=true --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
+        run: ./gradlew assembleDebug -PdebugTestArm64Only=true --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
 
       - name: Preparar APK Debug Test arm64-v8a
         run: |
           mkdir -p debug-test-assets
-          apk="$(find app/build/outputs/apk/mobile/debug -type f -name '*arm64-v8a*.apk' -print -quit)"
+          apk="$(find app/build/outputs/apk/debug -type f -name '*arm64-v8a*.apk' -print -quit)"
           if [ -z "$apk" ]; then
-            echo "::error::No se encontro el APK Mobile Debug para arm64-v8a."
+            echo "::error::No se encontro el APK Debug para arm64-v8a."
             find app/build/outputs/apk/mobile -type f -name '*.apk' -print || true
             exit 1
           fi
@@ -443,7 +443,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
-          ./gradlew assembleMobileRelease
+          ./gradlew assembleRelease
           --no-daemon
           --warning-mode all
           --no-configuration-cache

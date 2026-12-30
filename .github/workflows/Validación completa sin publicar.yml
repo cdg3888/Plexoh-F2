@@ -45,7 +45,7 @@ jobs:
 
       - name: Ejecutar pruebas unitarias móviles (incluidas las pruebas Robolectric configuradas)
         run: >-
-          ./gradlew testMobileDebugUnitTest
+          ./gradlew testDebugUnitTest
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -54,7 +54,7 @@ jobs:
 
       - name: Ejecutar Android Lint móvil
         run: >-
-          ./gradlew lintMobileDebug
+          ./gradlew lintDebug
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -63,7 +63,7 @@ jobs:
 
       - name: Compilar APK Debug móvil
         run: >-
-          ./gradlew assembleMobileDebug -PdebugTestArm64Only=true
+          ./gradlew assembleDebug -PdebugTestArm64Only=true
           --warning-mode all
           --no-configuration-cache
           --max-workers=1
@@ -93,7 +93,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Plexoh-APK-Debug-Mobile-arm64-v8a
+          name: Plexoh-APK-Debug-arm64-v8a
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
@@ -121,7 +121,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
-          ./gradlew assembleMobileRelease
+          ./gradlew assembleRelease
           --warning-mode all
           --no-configuration-cache
           --max-workers=1
@@ -133,7 +133,7 @@ jobs:
         if: steps.signing.outputs.ready == 'true'
         run: |
           mkdir -p release-assets
-          find app/build/outputs/apk/mobile/release -name "*.apk" ! -name "*-unsigned.apk" -exec cp {} release-assets/ \;
+          find app/build/outputs/apk/release -name "*.apk" ! -name "*-unsigned.apk" -exec cp {} release-assets/ \;
           test -n "$(find release-assets -maxdepth 1 -name '*.apk' -print -quit)" || {
             echo "::error::No se encontró el APK Release móvil firmado."
             exit 1
@@ -153,7 +153,7 @@ jobs:
         if: steps.signing.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Plexoh-APK-Release-Mobile-Sin-Publicar
+          name: Plexoh-APK-Release-Sin-Publicar
           path: release-assets/*
           if-no-files-found: error
 

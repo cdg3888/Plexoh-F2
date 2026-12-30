@@ -65,7 +65,7 @@ jobs:
 
       - name: Ejecutar pruebas unitarias móviles
         run: >-
-          ./gradlew testMobileDebugUnitTest
+          ./gradlew testDebugUnitTest
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -130,7 +130,7 @@ jobs:
 
       - name: Ejecutar pruebas Robolectric móviles
         run: >-
-          ./gradlew testMobileDebugUnitTest
+          ./gradlew testDebugUnitTest
           --continue
           --no-configuration-cache
           --max-workers=1
@@ -187,7 +187,7 @@ jobs:
 
       - name: Ejecutar Android Lint móvil
         run: >-
-          ./gradlew lintMobileDebug
+          ./gradlew lintDebug
           --continue
           --warning-mode all
           --no-configuration-cache
@@ -199,7 +199,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-debug.xml", "app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep
@@ -313,7 +313,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Compilar APK Debug móvil
-        run: ./gradlew assembleMobileDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
+        run: ./gradlew assembleDebug --warning-mode all --no-configuration-cache --max-workers=2 --stacktrace
 
       - name: Preparar artefactos Debug
         run: |
@@ -393,7 +393,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
-          ./gradlew assembleMobileRelease
+          ./gradlew assembleRelease
           --warning-mode all
           --no-configuration-cache
           --max-workers=2

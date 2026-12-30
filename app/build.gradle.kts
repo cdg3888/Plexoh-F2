@@ -141,8 +141,8 @@ kover {
         currentProject {
             instrumentation {
                 disabledForTestTasks.addAll(
-                    "testMobileDebugUnitTest",
-                    "testMobileReleaseUnitTest"
+                    "testDebugUnitTest",
+                    "testReleaseUnitTest"
                 )
             }
         }

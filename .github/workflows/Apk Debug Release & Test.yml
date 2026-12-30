@@ -72,7 +72,7 @@ jobs:
 
       - name: Ejecutar pruebas unitarias
         run: |
-          ./gradlew testMobileDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
+          ./gradlew testDebugUnitTest --continue --warning-mode none --no-configuration-cache --max-workers=1 --stacktrace
 
       - name: Publicar reporte de pruebas fallidas
         if: failure()
@@ -132,7 +132,7 @@ jobs:
 
       - name: Ejecutar pruebas Robolectric
         run: |
-          ./gradlew testMobileDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
+          ./gradlew testDebugUnitTest --continue --no-configuration-cache --max-workers=1 --stacktrace --info
 
       - name: Publicar reporte de Robolectric
         if: always()
@@ -184,7 +184,7 @@ jobs:
 
       - name: Ejecutar Android Lint
         run: |
-          ./gradlew lintMobileDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
+          ./gradlew lintDebug --continue --warning-mode none --no-configuration-cache --max-workers=2
 
       - name: Emitir anotaciones inline de Android Lint
         if: always()
@@ -192,7 +192,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-mobileDebug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-debug.xml", "app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep
@@ -307,7 +307,7 @@ jobs:
 
       - name: Compilar APKs Debug
         run: |
-          ./gradlew assembleMobileDebug -PdebugTestArm64Only=true --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
+          ./gradlew assembleDebug -PdebugTestArm64Only=true --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace
 
       - name: Preparar artefacto Debug
         run: |
@@ -388,7 +388,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew assembleMobileRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
+          ./gradlew assembleRelease --warning-mode none --no-configuration-cache --max-workers=2 --stacktrace "-PplexohVersionName=${{ steps.signing.outputs.version }}"
 
       - name: Preparar y verificar firma del APK Release
         if: steps.signing.outputs.ready == 'true'
