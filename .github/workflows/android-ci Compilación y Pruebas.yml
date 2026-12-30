@@ -257,7 +257,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-debug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep
@@ -330,7 +330,7 @@ jobs:
               for lx in lint_xmls:
                   issues = ET.parse(lx).getroot().findall("issue")
                   total_issues += len(issues)
-              print(f"- **Android Lint:** {total_issues} hallazgos totales en flavors")
+              print(f"- **Android Lint:** {total_issues} hallazgos totales en la variante Debug")
           else:
               print("- **Android Lint:** reportes no generados")
 
@@ -367,7 +367,7 @@ jobs:
           apk="$(find app/build/outputs/apk/debug -type f -name '*arm64-v8a*.apk' -print -quit)"
           if [ -z "$apk" ]; then
             echo "::error::No se encontro el APK Debug para arm64-v8a."
-            find app/build/outputs/apk/mobile -type f -name '*.apk' -print || true
+            find app/build/outputs/apk -type f -name '*.apk' -print || true
             exit 1
           fi
           cp "$apk" debug-test-assets/Plexoh-Debug-Test-arm64-v8a.apk

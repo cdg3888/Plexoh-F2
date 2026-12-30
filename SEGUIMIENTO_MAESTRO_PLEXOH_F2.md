@@ -1972,3 +1972,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Alcance:** configuración de CI y reportes; no se cambió lógica funcional móvil. Se mantienen las tareas Release solo como configuración existente; no se ejecuta Release. No se compila localmente.
 - **Validación pendiente:** la nueva ejecución Debug debe confirmar que se resuelven las tareas y que pasan pruebas JVM, Robolectric, Lint/Detekt/ktlint/Kover y APK Debug arm64-v8a. No declarar el lote validado hasta que finalice.
 - **Restricciones:** solo `Remejoras-Cambios`; no crear ramas ni modificar `main`; no commits mientras Actions esté activa/en cola; preservar funciones móviles y no usar FFmpeg para karaoke IA.
+
+
+## Correcciones tras CI #606 — compilación móvil y manifiesto de Karaoke (30 de diciembre de 2026)
+
+- **Evidencia:** [Debug Test #606](https://github.com/cdg3888/Plexoh-F2/actions/runs/52787701899) terminó `failure`. La compilación reportó `Unresolved reference: FLAVOR` en `GitHubAppUpdateManager.kt`; Android Lint reportó que falta el tipo `dataSync` del servicio en primer plano al analizar `KaraokeStudioWorker.kt`.
+- **Corrección Kotlin:** quitar la dependencia de `BuildConfig.FLAVOR`, porque la app ya no define flavors. La selección de APK sigue validando ABI y host/URL; al quedar solo la app móvil, no se filtra por nombre de flavor.
+- **Corrección de manifiesto:** añadir el manifiesto de `:karaoke-studio` con la declaración de `SystemForegroundService` como `dataSync` y `tools:node="merge"`, coherente con la declaración que ya existe en el manifiesto de la app. No se cambia el comportamiento del worker ni se relajan sus comprobaciones.
+- **Limpieza del workflow:** evitar procesar dos veces el mismo XML de Lint, actualizar el texto del resumen para la variante Debug y corregir la ruta de diagnóstico de APK para buscar dentro de `app/build/outputs/apk`.
+- **Alcance:** solo actualización móvil, manifiesto del módulo Karaoke, workflow Debug y este registro. Se preservan las funciones móviles existentes, Cast/DLNA y la separación vocal por IA sin FFmpeg.
+- **Validación:** antes del cambio se comprobó que no había ejecuciones activas/en cola y que la rama seguía en `1a0a90f3c227d34c81f6510bfcd6e20cc51e370a`. No se compila localmente ni se ejecuta Release. El cambio requiere CI Debug posterior; no se considerará validado hasta que todos los jobs requeridos terminen correctamente.
+- **Siguiente paso:** revisar el resultado de la nueva CI; si aparece otro error, corregir solo la causa demostrada y actualizar este registro.

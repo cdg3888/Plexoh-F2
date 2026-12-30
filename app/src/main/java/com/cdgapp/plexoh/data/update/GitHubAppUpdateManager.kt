@@ -134,7 +134,8 @@ class GitHubAppUpdateManager internal constructor(
             val assets = release.optJSONArray("assets")
                 ?: error("La release no contiene archivos APK.")
             val assetList = (0 until assets.length()).map { assets.getJSONObject(it) }
-            val flavor = BuildConfig.FLAVOR.lowercase(Locale.US)
+            // La app ya no tiene flavors: solo se distribuye la variante móvil.
+            val flavor = ""
 
             // Mobile and TV use different application IDs and must never install each
             // other's build. Do not fall back to an ABI match that ignores the flavor.
@@ -144,8 +145,7 @@ class GitHubAppUpdateManager internal constructor(
                 val matchesAbi = name.endsWith("-$abi.apk", ignoreCase = true) || name.contains("-$abi")
                 matchesFlavor && matchesAbi
             } ?: error(
-                "La release $versionName no incluye una APK específica para la variante " +
-                    "${flavor.ifBlank { "predeterminada" }} y arquitectura $abi."
+                "La release $versionName no incluye una APK compatible con la arquitectura $abi."
             )
 
             val downloadUrl = asset.optString("browser_download_url")
