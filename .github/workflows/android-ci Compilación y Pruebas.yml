@@ -38,7 +38,7 @@ jobs:
   pruebas-unitarias:
     name: Pruebas Unitarias (JVM)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     if: github.event_name == 'pull_request' || github.event_name == 'push' || inputs.tarea == 'pruebas-unitarias' || inputs.tarea == 'debug-test' || inputs.tarea == 'todo-completo'
     steps:
       - name: Descargar codigo

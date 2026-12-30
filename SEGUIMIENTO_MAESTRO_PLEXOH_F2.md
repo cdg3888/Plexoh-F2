@@ -1911,3 +1911,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Lo que no se afirma todavía:** el cambio requiere CI nueva. No se ejecutó build local ni Release. No se modificó la política de concurrencia porque la #597 no demuestra que otra ejecución la cancelara.
 - **Siguiente tarea funcional:** continuar la auditoría de `YoutubeDLMediaEngine.executeCancellableMetadataCommand` con extracción mínima y pruebas directas de salida, fallo, cancelación y limpieza; preservar la semántica existente y no usar FFmpeg para karaoke.
 - **Restricciones:** solo esta rama; mantener el archivo maestro como registro de evidencia; no declarar validado hasta que la nueva CI termine.
+
+
+## Seguimiento de CI #600 — suite JVM cancelada por límite de tiempo (30 de diciembre de 2026)
+
+- **Rama/commit comprobados:** `Remejoras-Cambios`, commit `1a225c4c9d66b403dcedd354fb17136c833ed7e3` (`fix: reset capture analysis state after cancellation`).
+- **Evidencia CI:** [Debug Test #600](https://github.com/cdg3888/Plexoh-F2/actions/runs/52650076752) terminó `cancelled`. El job `Pruebas Unitarias (JVM)` comenzó a las 00:55:46 UTC y fue cancelado a las 01:36:11 UTC; su configuración tenía `timeout-minutes: 40`. El paso conjunto de pruebas + Kover fue cancelado, mientras que los pasos `if: always()` sí publicaron reportes.
+- **Resultados parciales:** los XML recuperados incluyen 213 pruebas, con 0 fallos, 0 errores y 0 omitidas; la prueba nueva `CapturedLinkDaoAnalysisStatusTest` figura con 2 pruebas correctas. Estos resultados solo cubren las pruebas que llegaron a generar XML y **no** demuestran que toda la suite JVM/TV o ambos reportes Kover finalizaran.
+- **Otros jobs #600:** APK Debug Test arm64-v8a, Lint/Detekt/ktlint y Robolectric terminaron `success`; Release quedó `skipped`.
+- **Corrección de CI aplicada:** se amplía el límite del job JVM de 40 a 60 minutos. Se conserva una única invocación Gradle para las suites y Kover, `--continue`, `--max-workers=1` y el carácter bloqueante de los fallos. No se dividen jobs ni se duplican compilaciones en esta corrección mínima.
+- **Validación pendiente:** confirmar en una ejecución nueva que terminan las suites JVM (incluida TV) y Kover; comprobar el test de cancelación del análisis de capturas. No se declara validado el commit anterior por la ejecución cancelada. No se hicieron builds locales ni Release.
+- **Siguiente paso después de esta CI:** si la suite sigue excediendo 60 minutos, revisar marcas temporales y tareas exactas de Gradle antes de decidir una separación de tareas; no ocultar fallos ni hacer tests opcionales.
