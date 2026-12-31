@@ -2007,6 +2007,16 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Validación pendiente:** el cambio requiere nueva CI Debug. No se ejecutó build local ni Release; no declarar corregido definitivamente hasta revisar todos los jobs.
 
 
+## Correcciones dirigidas: límites y timeout de miniaturas FFmpeg (30 de diciembre de 2026)
+
+- **Rama:** `Remejoras-Cambios`; base auditada `72bcd22f69aa1c6e7bd8e71bb661a88d882f1ab3`. CI #610 (`52870991727`) terminó `success`; no había ejecuciones `queued`, `waiting`, `pending` ni `in_progress` al comenzar este lote.
+- **Riesgo corregido:** la copia de URIs `content://` para extraer miniaturas podía crecer sin límite y usaba un nombre temporal compartido. Ahora usa un temporal único y copia hasta 2 GiB como máximo; si el origen excede el límite, se descarta la operación y se elimina el temporal.
+- **Riesgo corregido:** FFmpeg podía bloquear el reescaneo al leer toda su salida antes de esperar el proceso. Ahora stdout/stderr se redirigen a un archivo temporal, se reduce el nivel de log a errores y cada intento tiene timeout de 30 segundos; al expirar se termina el proceso y se limpia el log. La extracción conserva los dos intentos existentes y no cambia el uso de FFmpeg en otras herramientas.
+- **Pruebas añadidas:** la copia acotada rechaza una entrada que supera el límite sin escribir bytes por encima de él y acepta una entrada que cabe exactamente en el límite.
+- **Archivos previstos en este lote:** `app/src/main/java/com/cdgapp/plexoh/data/worker/VideoThumbnailExtractor.kt`, `app/src/test/java/com/cdgapp/plexoh/data/worker/VideoThumbnailExtractorTest.kt` y este archivo maestro.
+- **Validación pendiente:** el código se debe validar en CI Debug tras el commit. No se ejecutan compilaciones locales ni Release. Esto no cierra todavía la auditoría completa de miniaturas: faltan pruebas del timeout real del proceso, extracción FFmpeg fallida y limpieza concurrente, además de la regresión de reescaneo Room para rutas antiguas y VP9/AV1.
+- **Siguiente bloque pendiente:** pruebas de recuperación de miniaturas en Room, promoción/restauración del APK del actualizador, coherencia de reintentos de la cola de capturas y pruebas directas del método de metadatos yt-dlp. Revisar de nuevo Actions y HEAD antes de cualquier siguiente commit.
+
 ## Resultado de CI #608 y auditoría de encolado de Capture Queue (30 de diciembre de 2026)
 
 - **Rama/HEAD inspeccionado:** `Remejoras-Cambios`, commit `273b531e28ab29ff67691c4b21beee76a11d274b` (`fix: repair mobile updater tests and Robolectric task`).

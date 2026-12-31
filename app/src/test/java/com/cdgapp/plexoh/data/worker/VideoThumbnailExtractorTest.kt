@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -22,6 +24,24 @@ class VideoThumbnailExtractorTest {
 
     private val context: Context
         get() = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun boundedContentCopyStopsAtConfiguredLimit() {
+        val input = ByteArrayInputStream(ByteArray(32) { it.toByte() })
+        val output = ByteArrayOutputStream()
+
+        assertFalse(VideoThumbnailExtractor.copyInputBounded(input, output, 12L))
+        assertEquals(12, output.size())
+    }
+
+    @Test
+    fun boundedContentCopyAcceptsSourceWithinLimit() {
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        val output = ByteArrayOutputStream()
+
+        assertTrue(VideoThumbnailExtractor.copyInputBounded(ByteArrayInputStream(bytes), output, 4L))
+        assertTrue(bytes.contentEquals(output.toByteArray()))
+    }
 
     @Test
     fun filesystemPathResolverDecodesFileUrisAndRejectsNonFilesystemUris() {

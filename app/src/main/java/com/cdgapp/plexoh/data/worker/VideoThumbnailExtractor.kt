@@ -9,6 +9,9 @@ import android.net.Uri
 import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.TimeUnit
 
 object VideoThumbnailExtractor {
 
@@ -18,6 +21,26 @@ object VideoThumbnailExtractor {
     private const val BLACK_VARIANCE_THRESHOLD = 180.0
     private const val DARK_PIXEL_LUMA_THRESHOLD = 24.0
     private const val DARK_RATIO_THRESHOLD = 0.94
+    private const val MAX_CONTENT_URI_BYTES = 2L * 1024L * 1024L * 1024L
+    private const val FFMPEG_ATTEMPT_TIMEOUT_SECONDS = 30L
+
+    /** Copies no more than [maxBytes], returning false if the source exceeds that limit. */
+    internal fun copyInputBounded(input: InputStream, output: OutputStream, maxBytes: Long): Boolean {
+        require(maxBytes >= 0L) { "maxBytes must be non-negative" }
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var copied = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return true
+            val remaining = maxBytes - copied
+            if (read.toLong() > remaining) {
+                if (remaining > 0L) output.write(buffer, 0, remaining.toInt())
+                return false
+            }
+            output.write(buffer, 0, read)
+            copied += read
+        }
+    }
 
     fun audioThumbnailsDir(context: Context): File =
         File(context.filesDir, "thumbnails/audio").apply { mkdirs() }
@@ -390,12 +413,16 @@ object VideoThumbnailExtractor {
         var tempInputFile: File? = null
 
         val inputArg = if (mediaPathOrUri.startsWith("content://", ignoreCase = true)) {
-            val tempFile = File(context.cacheDir, "ffmpeg_thumb_src_${hashKey}${versionSuffix}.tmp")
+            val tempFile = runCatching {
+                File.createTempFile("ffmpeg_thumb_src_", ".tmp", context.cacheDir)
+            }.getOrNull() ?: return null
             val copied = runCatching {
                 context.contentResolver.openInputStream(Uri.parse(mediaPathOrUri))?.use { input ->
-                    tempFile.outputStream().use { output -> input.copyTo(output) }
+                    tempFile.outputStream().use { output ->
+                        copyInputBounded(input, output, MAX_CONTENT_URI_BYTES)
+                    }
                 } ?: error("No se pudo abrir el URI multimedia")
-            }.isSuccess && tempFile.isFile && tempFile.length() > 0L
+            }.getOrDefault(false) && tempFile.isFile && tempFile.length() > 0L
             if (!copied) {
                 runCatching { tempFile.delete() }
                 return null
@@ -428,6 +455,7 @@ object VideoThumbnailExtractor {
             .joinToString(":")
         val baseCommand = listOf(
             ffmpegBin.absolutePath,
+            "-v", "error",
             "-y",
             "-i", inputArg,
             "-map", "0:v:0",
@@ -437,16 +465,43 @@ object VideoThumbnailExtractor {
             thumbFile.absolutePath
         )
 
-        fun runExtraction(command: List<String>): Boolean = runCatching {
-            val process = ProcessBuilder(command).redirectErrorStream(true)
-            process.environment().apply {
-                put("LD_LIBRARY_PATH", libraryPath)
-                put("TMPDIR", context.cacheDir.absolutePath)
+        fun runExtraction(command: List<String>): Boolean {
+            val logFile = runCatching {
+                File.createTempFile("ffmpeg_thumb_log_", ".tmp", context.cacheDir)
+            }.getOrNull() ?: return false
+            var child: Process? = null
+            return try {
+                val processBuilder = ProcessBuilder(command)
+                    .redirectErrorStream(true)
+                    .redirectOutput(logFile)
+                processBuilder.environment().apply {
+                    put("LD_LIBRARY_PATH", libraryPath)
+                    put("TMPDIR", context.cacheDir.absolutePath)
+                }
+                child = processBuilder.start()
+                val completed = child.waitFor(FFMPEG_ATTEMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                if (!completed) {
+                    child.destroy()
+                    if (!child.waitFor(2L, TimeUnit.SECONDS)) {
+                        child.destroyForcibly()
+                        child.waitFor()
+                    }
+                    false
+                } else {
+                    child.exitValue() == 0 && isValidJpegThumbnail(thumbFile)
+                }
+            } catch (e: InterruptedException) {
+                child?.destroyForcibly()
+                Thread.currentThread().interrupt()
+                false
+            } catch (e: Exception) {
+                Log.w(TAG, "Falló la ejecución FFmpeg de miniatura (${e.javaClass.simpleName})")
+                child?.destroyForcibly()
+                false
+            } finally {
+                runCatching { logFile.delete() }
             }
-            val child = process.start()
-            child.inputStream.bufferedReader().use { it.readText() }
-            child.waitFor() == 0 && isValidJpegThumbnail(thumbFile)
-        }.getOrDefault(false)
+        }
 
         return try {
             // Try a representative frame first, then the first decodable frame for short clips.
