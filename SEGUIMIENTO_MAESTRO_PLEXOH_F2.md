@@ -1,3 +1,13 @@
+## Corrección de entradas compartidas — 30 de diciembre de 2026
+
+- **Base auditada:** rama `Remejoras-Cambios`, HEAD previo `c52e7ca091df562a8cbff963657a6cef6916a700`.
+- **Hallazgos:** las actividades de compartir concatenaban extras externos sin límite; la clave anti-repetición incorporaba texto sin límite; cada fila de la cola guardaba el texto completo incluso cuando contenía varias URLs.
+- **Corrección aplicada:** limitar el texto compartido a 32.000 caracteres antes de combinarlo y extraer URLs; acotar la clave de deduplicación mediante `ShareIntentText`; limitar `titleHint` a 200 caracteres; guardar en `rawUrl` la URL correspondiente a cada fila para evitar repetir todo el texto compartido.
+- **Pruebas añadidas:** `ShareIntentTextTest` cubre entradas grandes, combinación de varios enlaces, tamaño de la clave y límite del título.
+- **Compatibilidad:** se conserva la extracción de múltiples URLs dentro del límite y no se modifica el esquema de Room.
+- **Validación:** pendiente de GitHub Actions; no se ejecutaron builds locales ni Release.
+- **Pendiente separado:** probar redirecciones de `TurboHttpDownloader` con cabeceras sensibles antes de decidir una corrección de red.
+
 ## Correcciones dirigidas tras CI #609 — 30 de diciembre de 2026
 
 - **Base:** rama `Remejoras-Cambios`, HEAD previo `e22168ace05132503a85ad659a1aed4fd0f3f7be`. CI #609 ([run 52855724592](https://github.com/cdg3888/Plexoh-F2/actions/runs/52855724592)) terminó `success` en el intento 2: JVM, Robolectric, Lint/análisis estático y APK Debug correctos; Release omitido.

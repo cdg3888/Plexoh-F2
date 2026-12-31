@@ -142,18 +142,22 @@ class ShareDownloadActivity : ComponentActivity() {
             return
         }
         val intentKey = intent?.let {
-            "${it.action.orEmpty()}|${it.data}|${it.getStringExtra(Intent.EXTRA_TEXT).orEmpty()}|${it.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()}|${it.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)?.toString().orEmpty()}"
+            ShareIntentText.key(
+                action = it.action,
+                data = it.data?.toString(),
+                it.getStringExtra(Intent.EXTRA_TEXT),
+                it.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
+                it.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)
+            )
         } ?: "empty"
         if (intentKey == handledIntentKey) return
         handledIntentKey = intentKey
 
-        val sharedText = buildString {
-            append(intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-            append('\n')
-            append(intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty())
-            append('\n')
-            append(intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)?.toString().orEmpty())
-        }.trim()
+        val sharedText = ShareIntentText.combine(
+            intent?.getStringExtra(Intent.EXTRA_TEXT),
+            intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
+            intent?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT_READONLY)
+        )
         val subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT)
             ?.trim()
             ?.takeIf { it.isNotBlank() && !it.startsWith("http", ignoreCase = true) }

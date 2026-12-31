@@ -177,7 +177,9 @@ class CaptureQueueRepository @Inject constructor(
         titleHint: String? = null,
         analyzeSocial: Boolean = true
     ): CaptureInsertResult = withContext(Dispatchers.IO) {
-        val urls = SocialUrlNormalizer.extractAllHttpUrls(rawText)
+        // Bound external share input before URL extraction and before retaining it in the queue.
+        val boundedRawText = rawText.take(ShareIntentText.MAX_SHARED_TEXT_CHARS)
+        val urls = SocialUrlNormalizer.extractAllHttpUrls(boundedRawText)
         if (urls.isEmpty()) {
             return@withContext CaptureInsertResult(
                 addedCount = 0,
@@ -190,7 +192,10 @@ class CaptureQueueRepository @Inject constructor(
         var dupes = 0
         var alreadyInLibrary = 0
         val seenTokens = HashSet<String>()
-        val cleanHint = titleHint?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("http", true) }
+        val cleanHint = titleHint
+            ?.take(ShareIntentText.MAX_TITLE_HINT_CHARS)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.startsWith("http", true) }
 
         for (rawNormalized in urls) {
             val resolvedUrl = if (SocialUrlNormalizer.isShortShareRedirectCandidate(rawNormalized)) {
@@ -223,7 +228,8 @@ class CaptureQueueRepository @Inject constructor(
             val platform = SocialUrlNormalizer.detectPlatform(resolvedUrl)
             val entity = CapturedLinkEntity(
                 id = UUID.randomUUID().toString(),
-                rawUrl = rawText.trim(),
+                // Store this row's URL, not the entire multi-link share text on every row.
+                rawUrl = rawNormalized,
                 normalizedUrl = resolvedUrl,
                 platform = platform,
                 titleHint = cleanHint,
