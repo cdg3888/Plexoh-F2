@@ -9,6 +9,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,13 +33,15 @@ class AdGuardDohResolver @Inject constructor() : Dns {
     internal data class CachedDnsResult(
         val addresses: List<InetAddress>,
         val isBlocked: Boolean,
-        val expiresAtMillis: Long
+        val expiresAtMillis: Long,
+        val generation: Long = 0L
     )
 
     @Volatile
     private var dohMode: ShieldDohMode = ShieldDohMode.OFF
 
     private val cache = ConcurrentHashMap<String, CachedDnsResult>(512)
+    private val modeGeneration = AtomicLong(0L)
     private val inFlightQueries = ConcurrentHashMap<String, CompletableFuture<CachedDnsResult?>>()
     private val queriesCount = AtomicInteger(0)
     private val blockedCount = AtomicInteger(0)
@@ -67,6 +70,7 @@ class AdGuardDohResolver @Inject constructor() : Dns {
 
     fun setDohMode(mode: ShieldDohMode) {
         if (dohMode != mode) {
+            modeGeneration.incrementAndGet()
             dohMode = mode
             cache.clear()
             inFlightQueries.clear()
@@ -111,15 +115,18 @@ class AdGuardDohResolver @Inject constructor() : Dns {
     }
 
     private fun resolveViaDoh(cleanHost: String, endpoint: String): CachedDnsResult? {
+        val generation = modeGeneration.get()
+        val cacheKey = "$endpoint|$cleanHost"
+        val inFlightKey = "$generation|$endpoint|$cleanHost"
         val now = System.currentTimeMillis()
-        cache[cleanHost]?.let { cached ->
-            if (cached.expiresAtMillis > now) {
+        cache[cacheKey]?.let { cached ->
+            if (cached.generation == generation && cached.expiresAtMillis > now && modeGeneration.get() == generation) {
                 return cached
             }
-            cache.remove(cleanHost)
+            cache.remove(cacheKey, cached)
         }
 
-        val future = inFlightQueries.computeIfAbsent(cleanHost) { hostKey ->
+        val future = inFlightQueries.computeIfAbsent(inFlightKey) { _ ->
             CompletableFuture.supplyAsync({
                 val wireQuery = buildDnsAQuery(hostKey) ?: return@supplyAsync null
                 val request = Request.Builder()
@@ -133,20 +140,21 @@ class AdGuardDohResolver @Inject constructor() : Dns {
                     dohTransportClient.newCall(request).execute().use { response ->
                         if (!response.isSuccessful) return@use null
                         val bytes = response.body?.bytes() ?: return@use null
-                        parseDnsAResponse(bytes, System.currentTimeMillis())
+                        parseDnsAResponse(bytes, System.currentTimeMillis())?.copy(generation = generation)
                     }
                 }.getOrNull()
             }, java.util.concurrent.ForkJoinPool.commonPool())
         }
 
         val result = runCatching { future.get(3, TimeUnit.SECONDS) }.getOrNull()
-        inFlightQueries.remove(cleanHost, future)
+        inFlightQueries.remove(inFlightKey, future)
+        if (modeGeneration.get() != generation) return null
 
         if (result != null) {
             if (cache.size >= MAX_CACHE_ENTRIES) {
                 cache.clear()
             }
-            cache[cleanHost] = result
+            if (modeGeneration.get() == generation) cache[cacheKey] = result
 
             val q = queriesCount.incrementAndGet()
             val b = if (result.isBlocked) blockedCount.incrementAndGet() else blockedCount.get()
@@ -190,6 +198,8 @@ class AdGuardDohResolver @Inject constructor() : Dns {
 
     internal fun parseDnsAResponse(packet: ByteArray, nowMillis: Long): CachedDnsResult? {
         if (packet.size < 12) return null
+        // Ignore non-response packets and truncated replies; they must not be cached as blocks.
+        if ((packet[2].toInt() and 0x80) == 0 || (packet[2].toInt() and 0x02) != 0) return null
         val rcode = packet[3].toInt() and 0x0F
         val qdCount = ((packet[4].toInt() and 0xFF) shl 8) or (packet[5].toInt() and 0xFF)
         val anCount = ((packet[6].toInt() and 0xFF) shl 8) or (packet[7].toInt() and 0xFF)
@@ -206,8 +216,8 @@ class AdGuardDohResolver @Inject constructor() : Dns {
         var hasSinkholeIp = false
 
         repeat(anCount) {
-            offset = skipDnsName(packet, offset) ?: return@repeat
-            if (offset + 10 > packet.size) return@repeat
+            offset = skipDnsName(packet, offset) ?: return null
+            if (offset + 10 > packet.size) return null
             val type = ((packet[offset].toInt() and 0xFF) shl 8) or (packet[offset + 1].toInt() and 0xFF)
             val ttl = ((packet[offset + 4].toLong() and 0xFF) shl 24) or
                 ((packet[offset + 5].toLong() and 0xFF) shl 16) or
@@ -215,7 +225,7 @@ class AdGuardDohResolver @Inject constructor() : Dns {
                 (packet[offset + 7].toLong() and 0xFF)
             val rdLen = ((packet[offset + 8].toInt() and 0xFF) shl 8) or (packet[offset + 9].toInt() and 0xFF)
             offset += 10
-            if (offset + rdLen > packet.size) return@repeat
+            if (offset + rdLen > packet.size) return null
 
             if (ttl > 0L) {
                 minTtlSec = minOf(minTtlSec, ttl.coerceIn(30L, 3600L))
