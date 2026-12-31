@@ -490,24 +490,40 @@ object VideoThumbnailExtractor {
                     isDaemon = true
                     start()
                 }
-                val completed = child.waitFor(FFMPEG_ATTEMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                // Process.waitFor(timeout, unit) and destroyForcibly() require API 26.
+                // Poll exitValue instead so the app remains compatible with minSdk 24.
+                fun waitForExit(process: Process, timeoutMillis: Long): Boolean {
+                    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+                    while (true) {
+                        try {
+                            process.exitValue()
+                            return true
+                        } catch (_: IllegalThreadStateException) {
+                            if (System.nanoTime() >= deadline) return false
+                            Thread.sleep(50L)
+                        }
+                    }
+                }
+
+                val completed = waitForExit(child, TimeUnit.SECONDS.toMillis(FFMPEG_ATTEMPT_TIMEOUT_SECONDS.toLong()))
                 if (!completed) {
                     child.destroy()
-                    if (!child.waitFor(2L, TimeUnit.SECONDS)) {
-                        child.destroyForcibly()
-                        child.waitFor()
+                    if (!waitForExit(child, 2_000L)) {
+                        // Android API 24 has no public force-kill Process API; request termination again
+                        // and return without an unbounded wait if the native process does not exit.
+                        child.destroy()
                     }
                 }
                 // The reader must not hold up thumbnail extraction indefinitely.
                 outputDrainer.join(2_000L)
                 completed && child.exitValue() == 0 && isValidJpegThumbnail(thumbFile)
             } catch (e: InterruptedException) {
-                child?.destroyForcibly()
+                child?.destroy()
                 Thread.currentThread().interrupt()
                 false
             } catch (e: Exception) {
                 Log.w(TAG, "Falló la ejecución FFmpeg de miniatura (${e.javaClass.simpleName})")
-                child?.destroyForcibly()
+                child?.destroy()
                 false
             } finally {
                 runCatching { logFile.delete() }

@@ -2038,3 +2038,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Compatibilidad:** no se eleva minSdk y no se altera la política de FFmpeg de otras herramientas.
 - **Archivos modificados:** `app/src/main/java/com/cdgapp/plexoh/data/worker/VideoThumbnailExtractor.kt` y este archivo maestro.
 - **Validación pendiente:** CI #611 no valida esta corrección porque corresponde al commit anterior. Se necesita una nueva ejecución Debug para confirmar que Lint ya no informa este error y revelar los otros errores existentes. No se ejecuta build local ni Release.
+
+
+## Segunda corrección de compatibilidad API 24 en FFmpeg (30 de diciembre de 2026)
+
+- **Resultado CI #612:** [Debug Test #612](https://github.com/cdg3888/Plexoh-F2/actions/runs/52876497372) terminó con fallo en Android Lint: 5 errores y 100 advertencias. Las pruebas JVM, Robolectric y la compilación APK Debug móvil `arm64-v8a` finalizaron correctamente; Release quedó omitido.
+- **Causa confirmada:** la primera corrección quitó `ProcessBuilder.redirectOutput(File)`, pero dejó llamadas a `Process.waitFor(timeout, unit)` y `Process.destroyForcibly()`, también incompatibles con API 24.
+- **Corrección aplicada en esta revisión:** se sustituye la espera temporizada por sondeo de `Process.exitValue()` con plazo monotónico y pausas cortas; el timeout sigue limitado a 30 segundos y la espera de terminación a 2 segundos. En API 24 se usa `destroy()` sin una espera ilimitada ni llamadas a API 26.
+- **Límites conocidos:** `Process.destroy()` es la opción pública disponible para este nivel de API; si el proceso nativo no termina, el código evita bloquear indefinidamente y la extracción se declara fallida. Se conserva el drenaje de stdout/stderr y la validación JPEG.
+- **Archivos:** `app/src/main/java/com/cdgapp/plexoh/data/worker/VideoThumbnailExtractor.kt` y este maestro.
+- **Validación pendiente:** requiere nueva CI Debug; no se ejecutó build local ni Release. Antes del commit se comprobó que no había ejecuciones Actions activas o en cola.
