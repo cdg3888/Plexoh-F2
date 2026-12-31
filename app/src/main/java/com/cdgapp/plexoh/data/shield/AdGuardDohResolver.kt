@@ -128,7 +128,7 @@ class AdGuardDohResolver @Inject constructor() : Dns {
 
         val future = inFlightQueries.computeIfAbsent(inFlightKey) { _ ->
             CompletableFuture.supplyAsync({
-                val wireQuery = buildDnsAQuery(hostKey) ?: return@supplyAsync null
+                val wireQuery = buildDnsAQuery(cleanHost) ?: return@supplyAsync null
                 val request = Request.Builder()
                     .url(endpoint)
                     .post(wireQuery.toRequestBody(DNS_MESSAGE_MEDIA_TYPE))
