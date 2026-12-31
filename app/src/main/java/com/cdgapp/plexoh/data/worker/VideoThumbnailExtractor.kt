@@ -473,12 +473,23 @@ object VideoThumbnailExtractor {
             return try {
                 val processBuilder = ProcessBuilder(command)
                     .redirectErrorStream(true)
-                    .redirectOutput(logFile)
                 processBuilder.environment().apply {
                     put("LD_LIBRARY_PATH", libraryPath)
                     put("TMPDIR", context.cacheDir.absolutePath)
                 }
                 child = processBuilder.start()
+                // Drain output concurrently: redirectOutput(File) is API 26+, but Plexoh supports API 24.
+                val runningChild = child
+                val outputDrainer = Thread({
+                    runCatching {
+                        runningChild.inputStream.use { input ->
+                            logFile.outputStream().use { output -> input.copyTo(output) }
+                        }
+                    }
+                }, "ffmpeg-thumb-log").apply {
+                    isDaemon = true
+                    start()
+                }
                 val completed = child.waitFor(FFMPEG_ATTEMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 if (!completed) {
                     child.destroy()
@@ -486,10 +497,10 @@ object VideoThumbnailExtractor {
                         child.destroyForcibly()
                         child.waitFor()
                     }
-                    false
-                } else {
-                    child.exitValue() == 0 && isValidJpegThumbnail(thumbFile)
                 }
+                // The reader must not hold up thumbnail extraction indefinitely.
+                outputDrainer.join(2_000L)
+                completed && child.exitValue() == 0 && isValidJpegThumbnail(thumbFile)
             } catch (e: InterruptedException) {
                 child?.destroyForcibly()
                 Thread.currentThread().interrupt()

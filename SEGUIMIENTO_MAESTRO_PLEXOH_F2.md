@@ -2029,3 +2029,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Cambios funcionales en esta auditoría:** ninguno. No se ejecutaron builds locales ni Release. Se preservan Sniffer, NewPipe, yt-dlp, FFmpeg general, Media3, Cast/DLNA y karaoke IA sin fallback FFmpeg.
 - **Validación de esta actualización documental:** el cambio del maestro requiere la nueva CI Debug; no se considerará validado hasta comprobar el resultado de esa ejecución.
 - **Restricciones:** exclusivamente `Remejoras-Cambios`; no modificar `main`, no crear ramas, no duplicar workflows y no hacer commits mientras haya cualquier ejecución queued/waiting/pending/in_progress.
+
+
+## Corrección de compatibilidad API 24 en la captura de logs FFmpeg (30 de diciembre de 2026)
+
+- **Incidencia CI #611:** [Debug Test #611](https://github.com/cdg3888/Plexoh-F2/actions/runs/52874601024) falló en `:app:lintDebug` con 6 errores y 100 advertencias. El primer error reportado fue `NewApi` en `VideoThumbnailExtractor.kt:476`: `ProcessBuilder.redirectOutput(File)` requiere API 26 y la app admite API 24.
+- **Corrección aplicada:** se elimina `redirectOutput(File)`; stdout/stderr combinados se drenan en un hilo lector hacia un archivo temporal, mientras el proceso conserva el timeout de 30 segundos y la terminación forzada si no responde. Se espera al lector como máximo 2 segundos para que la limpieza no bloquee indefinidamente.
+- **Compatibilidad:** no se eleva minSdk y no se altera la política de FFmpeg de otras herramientas.
+- **Archivos modificados:** `app/src/main/java/com/cdgapp/plexoh/data/worker/VideoThumbnailExtractor.kt` y este archivo maestro.
+- **Validación pendiente:** CI #611 no valida esta corrección porque corresponde al commit anterior. Se necesita una nueva ejecución Debug para confirmar que Lint ya no informa este error y revelar los otros errores existentes. No se ejecuta build local ni Release.
