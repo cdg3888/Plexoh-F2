@@ -283,14 +283,25 @@ class GitHubAppUpdateManager internal constructor(
                     }
                 }
 
-                if (apkFile.exists() && !apkFile.delete()) {
-                    error("No se pudo reemplazar la APK descargada anteriormente.")
+                // Keep the previous verified APK until the new file has been promoted.
+                val backupFile = File(directory, "Plexoh-update.apk.previous")
+                if (backupFile.exists() && !backupFile.delete()) {
+                    error("No se pudo limpiar la copia anterior de la APK.")
+                }
+                val hadPreviousApk = apkFile.exists()
+                if (hadPreviousApk && !apkFile.renameTo(backupFile)) {
+                    error("No se pudo proteger la APK descargada anteriormente.")
                 }
                 if (!temporaryFile.renameTo(apkFile)) {
-                    temporaryFile.copyTo(apkFile, overwrite = true)
-                    if (!temporaryFile.delete()) {
-                        error("No se pudo limpiar el archivo temporal de actualización.")
+                    if (hadPreviousApk && !backupFile.renameTo(apkFile)) {
+                        error("Falló la actualización y no se pudo restaurar la APK anterior.")
                     }
+                    error("No se pudo activar la nueva APK descargada.")
+                }
+                if (backupFile.exists() && !backupFile.delete()) {
+                    // The new APK is valid and active; retain the backup rather than
+                    // report failure after promotion succeeded.
+                    backupFile.deleteOnExit()
                 }
                 withContext(Dispatchers.Main) {
                     installerLauncher?.invoke(apkFile) ?: openInstaller(apkFile)

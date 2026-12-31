@@ -199,7 +199,7 @@ jobs:
           python3 - << 'EOF'
           import os
           import xml.etree.ElementTree as ET
-          for lint_xml in ["app/build/reports/lint-results-debug.xml", "app/build/reports/lint-results-debug.xml"]:
+          for lint_xml in ["app/build/reports/lint-results-debug.xml"]:
               if not os.path.exists(lint_xml):
                   continue
               cwd = os.getcwd() + os.sep

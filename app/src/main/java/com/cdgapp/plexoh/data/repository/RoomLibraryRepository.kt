@@ -629,9 +629,9 @@ class RoomLibraryRepository @Inject constructor(
         entity: DownloadItemEntity,
         discoveredPath: String,
         thumbsDir: File
-    ) {
+    ): String? {
         val category = entity.category.trim().uppercase(Locale.US)
-        if (category != "MUSIC" && category != "AUDIO" && category != "VIDEO") return
+        if (category != "MUSIC" && category != "AUDIO" && category != "VIDEO") return entity.thumbnailPath
 
         val currentThumb = entity.thumbnailPath?.trim()?.let { resolveLibraryFilesystemFile(it)?.path ?: it }
         val isRemoteThumb = currentThumb?.startsWith("http://", true) == true ||
@@ -645,7 +645,7 @@ class RoomLibraryRepository @Inject constructor(
             (!isRemoteThumb && (isVolatileCacheThumb || invalidLocalThumb)) ||
             (category == "VIDEO" && !isRemoteThumb &&
                 VideoThumbnailExtractor.isImageFileMostlyBlack(currentThumb))
-        if (!needsThumbnail) return
+        if (!needsThumbnail) return currentThumb
 
         val newThumb = when (category) {
             "MUSIC", "AUDIO" -> VideoThumbnailExtractor.extractEmbeddedAudioArtwork(
@@ -675,6 +675,7 @@ class RoomLibraryRepository @Inject constructor(
             }
             evictThumbnailCache(context.imageLoader, newThumb)
         }
+        return newThumb ?: currentThumb
     }
 
     private suspend fun scanAndImportDownloadsFolderInternal(treeUriString: String?): FolderImportStats =
@@ -759,9 +760,18 @@ class RoomLibraryRepository @Inject constructor(
 
                 if (matchedExisting != null) {
                     if (!checkLocalFileExists(matchedExisting.localFilePath) && checkLocalFileExists(discovered.pathOrUri)) {
-                        toUpsert += matchedExisting.copy(localFilePath = discovered.pathOrUri)
+                        val repairedThumbnail = repairThumbnailIfNeeded(
+                            matchedExisting,
+                            discovered.pathOrUri,
+                            thumbsDir
+                        )
+                        val recoveredEntity = matchedExisting.copy(
+                            localFilePath = discovered.pathOrUri,
+                            thumbnailPath = repairedThumbnail ?: matchedExisting.thumbnailPath
+                        )
+                        toUpsert += recoveredEntity
                         existingPaths.add(normalizedPath)
-                        existingByPath[normalizedPath] = matchedExisting
+                        existingByPath[normalizedPath] = recoveredEntity
                         newlyImportedCount++
                     } else {
                         repairThumbnailIfNeeded(matchedExisting, discovered.pathOrUri, thumbsDir)

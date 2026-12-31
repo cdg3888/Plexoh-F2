@@ -1,3 +1,14 @@
+## Correcciones dirigidas tras CI #609 — 30 de diciembre de 2026
+
+- **Base:** rama `Remejoras-Cambios`, HEAD previo `e22168ace05132503a85ad659a1aed4fd0f3f7be`. CI #609 ([run 52855724592](https://github.com/cdg3888/Plexoh-F2/actions/runs/52855724592)) terminó `success` en el intento 2: JVM, Robolectric, Lint/análisis estático y APK Debug correctos; Release omitido.
+- **Actualizador APK:** el reemplazo ahora preserva la APK anterior en un archivo de respaldo hasta promover la nueva APK; si falla el renombrado, intenta restaurarla. Se elimina el riesgo de borrar la APK anterior antes de saber si la nueva puede activarse. **Pendiente de CI** y de prueba específica que fuerce el fallo de promoción.
+- **Reescaneo/miniaturas:** al recuperar un registro cuya ruta anterior ya no existe, el escaneo intenta reparar la miniatura antes del upsert y persiste en la entidad la miniatura resultante, evitando que un upsert con datos antiguos sobrescriba la reparación. **Pendiente de CI** y de prueba de regresión específica.
+- **Workflow All in One:** se eliminó la duplicación literal del mismo XML de Android Lint en el bucle de anotaciones.
+- **Validación:** no se ejecutaron builds locales ni Release. La próxima ejecución Debug Test debe verificar estos cambios. Si falla, inspeccionar los logs antes de modificar otra cosa. No hacer commits mientras Actions esté activa/en cola.
+- **Auditoría pendiente:** prueba del fallo de promoción APK, prueba del rescan con miniatura ausente, límites/timeout de FFmpeg en `VideoThumbnailExtractor.kt` y cobertura del ciclo de vida del proceso yt-dlp. No declarar cerradas esas áreas sin pruebas.
+
+---
+
 ## Corrección dirigida — estado persistido tras cancelar análisis de capturas (29 de diciembre de 2026)
 
 - **Base:** rama `Remejoras-Cambios`, HEAD previo `0109feb6adeb042bba1a8af992757324678a0be3`; CI #599 ([run 52647332809](https://github.com/cdg3888/Plexoh-F2/actions/runs/52647332809)) terminó `success`. No había ejecuciones en cola ni activas al preparar este cambio.
