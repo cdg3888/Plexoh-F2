@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class SocialUrlNormalizerTest {
 
@@ -100,6 +101,7 @@ class SocialUrlNormalizerTest {
     @Test
     fun resolveShortShareUrlFollowsRedirectToCanonicalPost() = runTest {
         val server = MockWebServer()
+        val externalLandingRequests = AtomicInteger(0)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 return when (request.path) {
@@ -110,7 +112,10 @@ class SocialUrlNormalizerTest {
                         .setResponseCode(302)
                         .addHeader("Location", "http://example.com:${server.port}/landing")
                     "/reel/987654321?fbclid=xyz" -> MockResponse().setResponseCode(200).setBody("ok")
-                    "/landing" -> MockResponse().setResponseCode(200).setBody("external")
+                    "/landing" -> {
+                        externalLandingRequests.incrementAndGet()
+                        MockResponse().setResponseCode(200).setBody("external")
+                    }
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -135,6 +140,7 @@ class SocialUrlNormalizerTest {
                 okHttpClient = client
             )
             assertEquals("http://fb.watch:${server.port}/evil", untrustedRedirect)
+            assertEquals("Unsupported redirect destination must not be requested", 0, externalLandingRequests.get())
         } finally {
             server.shutdown()
         }

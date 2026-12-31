@@ -115,7 +115,8 @@ class PlexohJavascriptBridge internal constructor(
     private data class PendingBlobTransfer(
         val fileName: String,
         val mimeType: String?,
-        val buffer: StringBuilder = StringBuilder()
+        val buffer: StringBuilder = StringBuilder(),
+        var timeoutRunnable: Runnable? = null
     )
 
     private val pendingBlobTransfers = ConcurrentHashMap<String, PendingBlobTransfer>()
@@ -125,7 +126,26 @@ class PlexohJavascriptBridge internal constructor(
     fun clearPendingBlobs() {
         // Active payloads may still be saving in BrowserViewModel after WebView teardown.
         // Keep their budget reserved until the save completion callback releases it.
+        pendingBlobTransfers.values.forEach { transfer ->
+            transfer.timeoutRunnable?.let(MAIN_HANDLER::removeCallbacks)
+        }
         pendingBlobTransfers.clear()
+    }
+
+    @Synchronized
+    private fun refreshBlobTransferTimeout(id: String, transfer: PendingBlobTransfer) {
+        transfer.timeoutRunnable?.let(MAIN_HANDLER::removeCallbacks)
+        val timeout = Runnable {
+            synchronized(this) {
+                if (pendingBlobTransfers[id] === transfer) {
+                    pendingBlobTransfers.remove(id)
+                    transfer.timeoutRunnable = null
+                    onBlobDownloadFailedCallback("La transferencia blob expiró por inactividad.")
+                }
+            }
+        }
+        transfer.timeoutRunnable = timeout
+        MAIN_HANDLER.postDelayed(timeout, MAX_BLOB_TRANSFER_INACTIVITY_MS)
     }
 
     internal fun dispatchMessage(
@@ -408,10 +428,12 @@ class PlexohJavascriptBridge internal constructor(
             return false
         }
         val safeName = fileName?.trim()?.takeIf { it.isNotBlank() } ?: "descarga"
-        pendingBlobTransfers[id] = PendingBlobTransfer(
+        val transfer = PendingBlobTransfer(
             fileName = safeName,
             mimeType = mimeType?.takeIf { it.isNotBlank() }
         )
+        pendingBlobTransfers[id] = transfer
+        refreshBlobTransferTimeout(id, transfer)
         return true
     }
 
@@ -423,11 +445,12 @@ class PlexohJavascriptBridge internal constructor(
         val transfer = pendingBlobTransfers[id] ?: return false
         val pendingCharacters = pendingBlobTransfers.values.sumOf { it.buffer.length }
         if (pendingCharacters.toLong() + chunk.length + activeBlobCharacters > MAX_TOTAL_PENDING_BLOB_CHARS) {
-            pendingBlobTransfers.remove(id)
+            pendingBlobTransfers.remove(id)?.timeoutRunnable?.let(MAIN_HANDLER::removeCallbacks)
             onBlobDownloadFailedCallback("Las descargas blob en curso superan el límite total de memoria (24 MB).")
             return false
         }
         transfer.buffer.append(chunk)
+        refreshBlobTransferTimeout(id, transfer)
         return true
     }
 
@@ -436,6 +459,8 @@ class PlexohJavascriptBridge internal constructor(
     fun onBlobChunkCompleted(transferId: String?): Boolean {
         val id = transferId?.takeIf { it.isNotBlank() && it.length <= MAX_BLOB_TRANSFER_ID_LENGTH } ?: return false
         val transfer = pendingBlobTransfers.remove(id) ?: return false
+        transfer.timeoutRunnable?.let(MAIN_HANDLER::removeCallbacks)
+        transfer.timeoutRunnable = null
         val payload = transfer.buffer.toString()
         if (payload.isBlank()) {
             onBlobDownloadFailedCallback("El archivo blob descargado está vacío.")
@@ -486,7 +511,7 @@ class PlexohJavascriptBridge internal constructor(
     @Synchronized
     fun onBlobChunkAborted(transferId: String?, reason: String?) {
         if (!transferId.isNullOrBlank()) {
-            pendingBlobTransfers.remove(transferId)
+            pendingBlobTransfers.remove(transferId)?.timeoutRunnable?.let(MAIN_HANDLER::removeCallbacks)
         }
         onBlobDownloadFailedCallback(reason?.takeIf { it.isNotBlank() } ?: "No se pudo leer el archivo blob.")
     }
@@ -507,6 +532,7 @@ class PlexohJavascriptBridge internal constructor(
         const val MAX_BRIDGE_DETAIL_CHARS = 2_048
         const val MAX_BRIDGE_PAYLOAD_CHARS = 158_000
         const val MAX_BLOB_CHUNK_CHARS = 120_000
+        const val MAX_BLOB_TRANSFER_INACTIVITY_MS = 60_000L
         private val MAIN_HANDLER = Handler(Looper.getMainLooper())
         private val BRIDGE_EXECUTOR = java.util.concurrent.ThreadPoolExecutor(
             1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,

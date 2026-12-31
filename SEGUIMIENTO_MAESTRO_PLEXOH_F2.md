@@ -2048,3 +2048,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Límites conocidos:** `Process.destroy()` es la opción pública disponible para este nivel de API; si el proceso nativo no termina, el código evita bloquear indefinidamente y la extracción se declara fallida. Se conserva el drenaje de stdout/stderr y la validación JPEG.
 - **Archivos:** `app/src/main/java/com/cdgapp/plexoh/data/worker/VideoThumbnailExtractor.kt` y este maestro.
 - **Validación pendiente:** requiere nueva CI Debug; no se ejecutó build local ni Release. Antes del commit se comprobó que no había ejecuciones Actions activas o en cola.
+
+
+## Correcciones de límites de descargas y redirecciones WebView (30 de diciembre de 2026)
+
+- **Rama/base:** `Remejoras-Cambios`, base `524358d13c77f176d18ac3a3b15ee80f60329b02`. Antes del cambio se comprobó que las diez ejecuciones más recientes estaban terminadas; no había ejecuciones activas o en cola.
+- **Descargas `data:` y `blob:`:** se añaden límites antes de recortar/decodificar la entrada (32.000.000 caracteres codificados), límite previo conservador para datos percent-encoded (6.000.000 caracteres) y comprobación final de 24.000.000 bytes. Se mantienen los flujos existentes de guardado local y los límites actuales de Blob.
+- **Transferencias Blob fragmentadas:** cada transferencia pendiente recibe un timeout de inactividad de 60 segundos que se renueva al recibir fragmentos. Se retiran los callbacks al completar, abortar o limpiar el WebView; la expiración libera el buffer pendiente y notifica el fallo. Los payloads ya entregados al guardado asíncrono conservan el presupuesto hasta el callback de finalización.
+- **Redirecciones sociales:** se añade una comprobación en cada respuesta de redirección de OkHttp; el siguiente destino debe ser una URL HTTP(S) de una plataforma social admitida antes de que OkHttp continúe. Se añade una regresión que comprueba que el destino externo de prueba no recibe la solicitud.
+- **Archivos modificados:** `BrowserViewModel.kt`, `SocialUrlNormalizer.kt`, `PlexohWebView.kt`, `SocialUrlNormalizerTest.kt` y este maestro.
+- **Pendiente de validación:** CI Debug debe comprobar compilación, lint y pruebas. No se ejecuta build local ni Release. No se restringen todavía las raíces FileProvider ni el tráfico HTTP global: requieren terminar el rastreo de URI compartidos y clasificar usos legítimos para evitar romper descargas, navegación o servidores locales.
+- **Próxima revisión:** confirmar que el timeout Blob y la política de redirecciones pasan CI; completar el rastreo de `FileProvider.getUriForFile`/permisos concedidos y la matriz de uso HTTP. No considerar cerrada la auditoría de seguridad hasta completar esas dos áreas.

@@ -1,5 +1,6 @@
 package com.cdgapp.plexoh.data.url
 
+import java.io.IOException
 import java.net.URI
 import java.net.URLDecoder
 import java.util.Locale
@@ -200,6 +201,20 @@ object SocialUrlNormalizer {
                     .readTimeout(2_500L, TimeUnit.MILLISECONDS)
                     .followRedirects(true)
                     .followSslRedirects(true)
+                    .addNetworkInterceptor { chain ->
+                        val response = chain.proceed(chain.request())
+                        if (response.code in 300..399) {
+                            val location = response.header("Location")
+                            if (!location.isNullOrBlank()) {
+                                val destination = chain.request().url.resolve(location)
+                                if (destination == null || !isAllowedResolvedSocialUrl(destination.toString())) {
+                                    response.close()
+                                    throw IOException("Redirect social hacia un destino no permitido")
+                                }
+                            }
+                        }
+                        response
+                    }
                     .build()
                 if (isInstagramShareRedirectCandidate(normalized)) {
                     val getReq = Request.Builder()

@@ -55,6 +55,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val MAX_LOCAL_DOWNLOAD_INPUT_CHARS = 32_000_000
+private const val MAX_LOCAL_DOWNLOAD_BASE64_CHARS = 32_000_000
+private const val MAX_LOCAL_DOWNLOAD_PERCENT_ENCODED_CHARS = 6_000_000
+private const val MAX_LOCAL_DOWNLOAD_BYTES = 24_000_000
+
 data class BlockedNotice(
     val reason: BlockReason,
     val targetUrl: String,
@@ -1168,6 +1173,9 @@ class BrowserViewModel @Inject constructor(
             try {
                 val result = withContext(Dispatchers.Default) {
                 runCatching {
+                    require(payloadOrDataUrl.length <= MAX_LOCAL_DOWNLOAD_INPUT_CHARS) {
+                        "El archivo supera el límite de tamaño permitido."
+                    }
                     val trimmed = payloadOrDataUrl.trim()
                     var detectedMime = explicitMimeType?.substringBefore(';')?.trim()
                     val decodedBytes = if (trimmed.startsWith("data:", ignoreCase = true)) {
@@ -1181,12 +1189,32 @@ class BrowserViewModel @Inject constructor(
                             detectedMime = metaMime
                         }
                         if (isBase64) {
-                            Base64.decode(body.replace("\\s".toRegex(), ""), Base64.DEFAULT)
+                            val encodedBody = body.replace("\\s".toRegex(), "")
+                            require(encodedBody.length <= MAX_LOCAL_DOWNLOAD_BASE64_CHARS) {
+                                "El archivo supera el límite de tamaño permitido."
+                            }
+                            require((encodedBody.length.toLong() * 3L) / 4L <= MAX_LOCAL_DOWNLOAD_BYTES + 2L) {
+                                "El archivo supera el límite de tamaño permitido."
+                            }
+                            Base64.decode(encodedBody, Base64.DEFAULT)
                         } else {
+                            require(body.length <= MAX_LOCAL_DOWNLOAD_PERCENT_ENCODED_CHARS) {
+                                "El archivo data: supera el límite de tamaño permitido."
+                            }
                             Uri.decode(body).toByteArray(Charsets.UTF_8)
                         }
                     } else {
-                        Base64.decode(trimmed.replace("\\s".toRegex(), ""), Base64.DEFAULT)
+                        val encodedBody = trimmed.replace("\\s".toRegex(), "")
+                        require(encodedBody.length <= MAX_LOCAL_DOWNLOAD_BASE64_CHARS) {
+                            "El archivo supera el límite de tamaño permitido."
+                        }
+                        require((encodedBody.length.toLong() * 3L) / 4L <= MAX_LOCAL_DOWNLOAD_BYTES + 2L) {
+                            "El archivo supera el límite de tamaño permitido."
+                        }
+                        Base64.decode(encodedBody, Base64.DEFAULT)
+                    }
+                    require(decodedBytes.size <= MAX_LOCAL_DOWNLOAD_BYTES) {
+                        "El archivo supera el límite de tamaño permitido."
                     }
                     decodedBytes to detectedMime
                 }.fold(
