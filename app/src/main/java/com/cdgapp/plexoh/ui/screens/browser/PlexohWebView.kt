@@ -54,6 +54,7 @@ import java.io.ByteArrayInputStream
 import java.net.URISyntaxException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 
 internal class WebPageState {
@@ -1223,9 +1224,10 @@ fun PlexohWebView(
                             val requestRefererUrl = request.requestHeaders?.entries
                                 ?.firstOrNull { it.key.equals("Referer", ignoreCase = true) }
                                 ?.value
+                            // shouldInterceptRequest runs off the UI thread: never read WebView properties here.
                             val requestPageUrl = resolveRequestPageUrl(
                                 refererUrl = requestRefererUrl,
-                                webViewUrl = view?.url,
+                                trackedPageUrl = null,
                                 fallbackPageUrl = pageState.currentUrl
                             )
                             val pageHost = DomainUtils.extractHost(requestPageUrl)
@@ -1576,6 +1578,8 @@ fun PlexohWebView(
                         val ctx = view?.context ?: return false
                         val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
                         var tempDestroyed = false
+                        // shouldInterceptRequest runs on a resource thread; keep popup navigation state thread-safe.
+                        val popupPageUrl = AtomicReference<String?>(null)
                         lateinit var tempWebView: WebView
                         lateinit var timeoutRunnable: Runnable
                         lateinit var cleanup: () -> Unit
@@ -1663,7 +1667,7 @@ fun PlexohWebView(
                                         ?.value
                                     val documentUrl = resolveRequestPageUrl(
                                         refererUrl = referer,
-                                        webViewUrl = wv?.url,
+                                        trackedPageUrl = popupPageUrl.get(),
                                         fallbackPageUrl = null
                                     )
                                     val pageHost = DomainUtils.extractHost(documentUrl)
@@ -1801,8 +1805,14 @@ fun PlexohWebView(
                                     return null
                                 }
 
+                                override fun onPageStarted(wv: WebView?, url: String?, favicon: Bitmap?) {
+                                    super.onPageStarted(wv, url, favicon)
+                                    popupPageUrl.set(url?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) })
+                                }
+
                                 override fun onPageFinished(wv: WebView?, url: String?) {
                                     super.onPageFinished(wv, url)
+                                    popupPageUrl.set(url?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) })
                                     // Keep popup documents under the same DOM-level shield.
                                     // The native bridge still performs exact origin validation.
                                     wv?.evaluateJavascript(buildBridgeShimScript(), null)
@@ -1868,8 +1878,8 @@ fun PlexohWebView(
                                     // Keep popup redirect decisions bound to the popup's own document.
                                     // The main tab may already be navigating on an unrelated origin.
                                     val hostOrUrl = resolveRequestPageUrl(
-                                        refererUrl = wv?.url,
-                                        webViewUrl = null,
+                                        refererUrl = popupPageUrl.get(),
+                                        trackedPageUrl = null,
                                         fallbackPageUrl = null
                                     )
                                     val popupPageHost = DomainUtils.extractHost(hostOrUrl)

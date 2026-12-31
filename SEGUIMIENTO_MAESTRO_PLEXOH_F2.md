@@ -2158,3 +2158,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
   4. Añadir pruebas para entradas `data:` malformadas/excesivas y ciclo de vida de `blob:` (finalización, aborto, timeout y desbordamiento).
   5. Revisar las infracciones actuales de Detekt/ktlint y solo después hacer que el análisis estático sea bloqueante, evitando ocultar deuda existente.
 - **Siguiente paso:** esperar CI de este commit, inspeccionar todos los jobs y corregir únicamente fallos reproducibles. No crear commits mientras Actions esté activa/en cola. Mantener los cambios en `Remejoras-Cambios`; no modificar `main`, no crear ramas, no compilar localmente ni ejecutar Release.
+
+
+## Corrección prioritaria del crash de WebView — eliminación de accesos desde el hilo de recursos (31 de diciembre de 2026)
+
+- **Estado inicial verificado:** rama `Remejoras-Cambios`, HEAD `884b5125e142241be8e1a7d3c194d8b1ab3adc23`; CI #622 ([run 52905758195](https://github.com/cdg3888/Plexoh-F2/actions/runs/52905758195)) finalizó `success`; no había ejecuciones activas ni en cola al preparar este cambio.
+- **Causa raíz:** el log reporta `A WebView method was called on thread 'ThreadPoolForeg'`. En `PlexohWebView.kt`, ambos `shouldInterceptRequest()` consultaban `view?.url` / `wv?.url`, aunque Android ejecuta ese callback fuera del hilo UI. Esto coincide con el crash observado.
+- **Corrección mínima:** la pestaña principal usa `pageState.currentUrl` (estado `@Volatile`) como fallback y conserva la prioridad del `Referer` específico de la solicitud. La ventana emergente mantiene su propia URL en `AtomicReference`, actualizada desde `onPageStarted` y `onPageFinished`; la interceptación y la evaluación de redirecciones ya no leen propiedades del WebView para obtener el contexto de página.
+- **Pruebas de regresión:** `WebViewRequestContextPolicyTest` ahora expresa el contrato de URL explícitamente rastreada, en lugar de asumir que el callback puede leer la URL del objeto WebView. No se desactivan reglas del Escudo ni la interceptación.
+- **Archivos del lote:** `PlexohWebView.kt`, `WebViewRequestContextPolicy.kt`, `WebViewRequestContextPolicyTest.kt` y este archivo maestro.
+- **Validación pendiente:** el cambio requiere CI Debug de GitHub Actions y revisión de sus jobs. No se ejecutó build local ni Release. Tras el commit, no publicar otro commit hasta que Actions termine; si CI falla, revisar logs y hacer la corrección mínima cuando no haya ejecuciones activas/en cola.

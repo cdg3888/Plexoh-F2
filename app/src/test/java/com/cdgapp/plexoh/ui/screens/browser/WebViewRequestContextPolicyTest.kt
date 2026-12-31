@@ -7,24 +7,24 @@ import org.junit.Test
 class WebViewRequestContextPolicyTest {
 
     @Test
-    fun prefersRequestRefererOverMutablePageState() {
+    fun prefersRequestRefererOverTrackedPageState() {
         assertEquals(
             "https://frame.example/path",
             resolveRequestPageUrl(
                 refererUrl = "https://frame.example/path",
-                webViewUrl = "https://new-page.example/",
+                trackedPageUrl = "https://new-page.example/",
                 fallbackPageUrl = "https://old-page.example/"
             )
         )
     }
 
     @Test
-    fun fallsBackToOwningWebViewWhenRefererIsMissingOrInvalid() {
+    fun fallsBackToTrackedPageStateWhenRefererIsMissingOrInvalid() {
         assertEquals(
             "https://current.example/",
             resolveRequestPageUrl(
                 refererUrl = "null",
-                webViewUrl = "https://current.example/",
+                trackedPageUrl = "https://current.example/",
                 fallbackPageUrl = "https://stale.example/"
             )
         )

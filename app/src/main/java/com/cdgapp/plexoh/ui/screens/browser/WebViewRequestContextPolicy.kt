@@ -5,14 +5,15 @@ import java.net.URI
 /**
  * Resolves the document context for a WebView resource request.
  * Referer is request-scoped; Origin is intentionally excluded because it may be "null"
- * or omit the document path. Fall back to the owning WebView before mutable page state.
+ * or omit the document path. Fall back to an explicitly tracked URL before mutable page state.
+ * Callers must not read WebView properties from resource interception callbacks.
  */
 internal fun resolveRequestPageUrl(
     refererUrl: String?,
-    webViewUrl: String?,
+    trackedPageUrl: String?,
     fallbackPageUrl: String?
 ): String? {
-    return sequenceOf(refererUrl, webViewUrl, fallbackPageUrl)
+    return sequenceOf(refererUrl, trackedPageUrl, fallbackPageUrl)
         .firstNotNullOfOrNull { candidate ->
             candidate?.takeIf(::isValidHttpDocumentUrl)
         }
