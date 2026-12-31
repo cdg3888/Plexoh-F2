@@ -1,3 +1,13 @@
+## Corrección dirigida — bytes de descargas data: (31 de diciembre de 2026)
+
+- **Base comprobada:** rama `Remejoras-Cambios`, HEAD previo `5989b84e6cbda7102bc270000d83547cdedc50b9`; CI #620 ([run 52899559399](https://github.com/cdg3888/Plexoh-F2/actions/runs/52899559399)) terminó `success`. No había ejecuciones activas/en cola al preparar este commit.
+- **Corrección:** las descargas `data:` que no usan Base64 ya no convierten los escapes porcentuales primero a texto Unicode y luego a UTF-8. El nuevo decodificador preserva cada octeto `%HH` (incluidos bytes binarios no válidos como UTF-8), codifica el texto literal como UTF-8 y rechaza escapes incompletos o no hexadecimales.
+- **Pruebas añadidas:** bytes arbitrarios `00 7F 80 FE FF`, mezcla de texto UTF-8 y escapes, escape incompleto y escape inválido. Estas pruebas se ejecutarán en GitHub Actions; no se hizo build local ni Release.
+- **Pendiente separado:** prueba entre dos hosts para `Cookie`, `Authorization` y `Referer` en redirecciones de `TurboHttpDownloader`. No se cambia el cliente HTTP sin reproducir el comportamiento para evitar regresiones de NewPipe/descargas. También siguen pendientes la matriz de URI FileProvider, pruebas de ciclo de vida de blobs WebView y cancelación yt-dlp.
+- **Validación pendiente:** esperar el resultado de CI que genere este commit antes de considerar la corrección validada. No hacer commits mientras Actions esté activa/en cola.
+
+---
+
 ## Auditoría exhaustiva — procesos yt-dlp, FileProvider y WebView (31 de diciembre de 2026)
 
 - **Estado verificado antes de registrar:** rama `Remejoras-Cambios`, HEAD `6937ce6245d52a3712c12ff03c496776a8567ca5`; CI #619 ([run 52896854685](https://github.com/cdg3888/Plexoh-F2/actions/runs/52896854685)) terminó `success`. La consulta inmediata de las últimas 10 ejecuciones no encontró estados activos ni en cola. No se ejecutaron builds locales ni Release.

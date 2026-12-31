@@ -1201,7 +1201,7 @@ class BrowserViewModel @Inject constructor(
                             require(body.length <= MAX_LOCAL_DOWNLOAD_PERCENT_ENCODED_CHARS) {
                                 "El archivo data: supera el límite de tamaño permitido."
                             }
-                            Uri.decode(body).toByteArray(Charsets.UTF_8)
+                            DataUrlByteDecoder.decodePercentEncodedBody(body)
                         }
                     } else {
                         val encodedBody = trimmed.replace("\\s".toRegex(), "")
