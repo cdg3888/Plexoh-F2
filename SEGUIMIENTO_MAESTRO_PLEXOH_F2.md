@@ -1,3 +1,14 @@
+## Diagnóstico JVM y auditoría de red — 31 de diciembre de 2026
+
+- **Base verificada:** rama `Remejoras-Cambios`, HEAD `2598b25fb4f2327b86ae0029008ed3c353fdfae2`. Al preparar esta revisión no había ejecuciones Actions activas ni en cola.
+- **CI #617:** [run 52887107240](https://github.com/cdg3888/Plexoh-F2/actions/runs/52887107240), cancelada. `:karaoke-studio:testDebugUnitTest` terminó; `:app:testDebugUnitTest` inició el executor a las 02:38:47 UTC y no registró su finalización antes de la cancelación a las 03:33:16 UTC. No se generó Kover. Esto no prueba un fallo de una prueba específica.
+- **Comparación CI #616:** [run 52884997176](https://github.com/cdg3888/Plexoh-F2/actions/runs/52884997176), exitosa; el executor de `app` terminó y Kover se generó. En #617 se incorporó `ShareIntentTextTest`; su código revisado solo realiza operaciones acotadas sobre cadenas y no muestra esperas explícitas. No se atribuye el bloqueo a esa prueba sin evidencia.
+- **Diagnóstico añadido:** `app/build.gradle.kts` registra los eventos de pruebas `started` y `failed`, con la intención de que una próxima ejecución identifique la última prueba iniciada sin inundar el log con todos los casos exitosos. No se añaden timeouts que cambien la semántica ni se deshabilitan pruebas.
+- **Auditoría inicial de red:** `TurboHttpDownloader` activa redirecciones automáticas y añade todas las cabeceras recibidas a la petición. `NewPipeMediaEngine.buildStreamHeaders` puede incluir una cabecera `Cookie` obtenida para la URL original de YouTube. No se encontraron pruebas específicas de redirección entre hosts que verifiquen la ausencia de `Cookie`, `Authorization` y `Referer` en el destino. Es un riesgo pendiente de reproducir con MockWebServer; todavía no se declara fuga confirmada ni se cambia el comportamiento de descarga.
+- **Validación pendiente:** nueva CI debe confirmar que la configuración compila, que los eventos identifican el avance de pruebas y que JVM/Kover finalizan. No se ejecutan builds locales ni Release. Mantener solo `Remejoras-Cambios`; no publicar nuevos commits mientras Actions esté activa/en cola.
+
+---
+
 ## Corrección de entradas compartidas — 30 de diciembre de 2026
 
 - **Base auditada:** rama `Remejoras-Cambios`, HEAD previo `c52e7ca091df562a8cbff963657a6cef6916a700`.

@@ -115,6 +115,8 @@ android {
             all {
                 it.maxHeapSize = "1280m"
                 it.jvmArgs("-XX:MaxMetaspaceSize=384m")
+                // Identify the last JVM test started if a test executor stalls in CI.
+                it.testLogging.events("started", "failed")
             }
         }
     }
