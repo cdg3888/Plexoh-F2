@@ -2069,3 +2069,18 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Archivos del lote:** `GitHubAppUpdateManager.kt`, `ConcurrencyAndUpdaterTest.kt` y este archivo maestro.
 - **Impacto esperado:** mejora de seguridad limitada a descargas de APK del actualizador. Se mantiene la lista de hosts permitidos y la verificación de tamaño, estructura APK y SHA-256. No cambia el flujo de navegación web ni la lógica de otras descargas.
 - **Validación:** no se ejecutó build local ni Release. Debe validarse mediante CI Debug en esta rama; si falla, corregir solo la causa reproducible y repetir la ejecución. No publicar otro commit mientras Actions esté activa/en cola.
+
+
+## Corrección de la prueba de redirección del actualizador y estado de auditorías (30 de diciembre de 2026)
+
+- **CI #615:** [run 52883432421](https://github.com/cdg3888/Plexoh-F2/actions/runs/52883432421) terminó `failure`. La APK Debug móvil arm64-v8a, Robolectric y el trabajo de Lint/Detekt/ktlint terminaron correctamente; falló una prueba JVM entre 216. Release quedó omitido.
+- **Causa raíz del fallo de prueba:** `updaterRejectsUntrustedRedirectBeforeRequestingDestination` utilizaba dos MockWebServer cuyos `hostName` son `localhost`. Como la lista permitida se construía con el nombre del servidor de origen, la URL de destino también coincidía en el host aunque el servidor fuera distinto.
+- **Corrección mínima:** el `Location` de redirección del servidor externo se construye con host `127.0.0.1`, manteniendo el servidor de origen como `localhost`. Se conserva la aserción de que el destino no autorizado recibe cero peticiones. Es una corrección del escenario de prueba; el fallo por sí solo no prueba una vulnerabilidad en producción.
+- **Validación previa al commit:** la rama seguía en `c157b324afcbfb0fe35e76db9636c004c0b04cde`; las ejecuciones recientes consultadas estaban terminadas y no había ejecuciones activas/en cola. No se ejecutó build local ni Release.
+- **Auditorías aún abiertas, no declaradas corregidas:**
+  1. Limitar texto compartido antes de concatenar, deduplicar, analizar y persistir en `ShareCaptureActivity.kt`, `ShareDownloadActivity.kt` y `CaptureQueueRepository.kt`; evitar almacenar el texto completo repetido por cada URL.
+  2. Terminar el rastreo de todos los usos de `FileProvider` antes de estrechar las raíces de `file_paths.xml`; preservar instalación de APK y compartir/importar medios.
+  3. Auditar los clientes HTTP, navegador, HLS y servicios locales antes de modificar `usesCleartextTraffic=true`; no desactivar HTTP globalmente sin comprobar compatibilidad.
+  4. Añadir pruebas para entradas `data:` malformadas/excesivas y ciclo de vida de `blob:` (finalización, aborto, timeout y desbordamiento).
+  5. Revisar las infracciones actuales de Detekt/ktlint y solo después hacer que el análisis estático sea bloqueante, evitando ocultar deuda existente.
+- **Siguiente paso:** esperar CI de este commit, inspeccionar todos los jobs y corregir únicamente fallos reproducibles. No crear commits mientras Actions esté activa/en cola. Mantener los cambios en `Remejoras-Cambios`; no modificar `main`, no crear ramas, no compilar localmente ni ejecutar Release.

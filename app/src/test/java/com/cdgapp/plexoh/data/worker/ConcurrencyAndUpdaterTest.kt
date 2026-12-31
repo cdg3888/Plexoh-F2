@@ -207,7 +207,10 @@ class ConcurrencyAndUpdaterTest {
             sourceServer.enqueue(
                 MockResponse()
                     .setResponseCode(302)
-                    .addHeader("Location", externalServer.url("/steal.apk").toString())
+                    .addHeader(
+                        "Location",
+                        externalServer.url("/steal.apk").newBuilder().host("127.0.0.1").build().toString()
+                    )
             )
             val manager = GitHubAppUpdateManager(
                 context = context,
