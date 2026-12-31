@@ -24,6 +24,22 @@ class PlexohDownloadsFolderScannerTest {
     }
 
     @Test
+    fun pathIdentityMapsPrimaryExternalStorageSafDocumentToFilesystemPath() {
+        val path = "/storage/emulated/0/Download/Plexoh/song.mp3"
+        val safUri = "content://com.android.externalstorage.documents/tree/primary%3ADownload%2FPlexoh/document/primary%3ADownload%2FPlexoh%2Fsong.mp3"
+        assertEquals(PlexohDownloadsFolderScanner.buildPathIdentity(path), PlexohDownloadsFolderScanner.buildPathIdentity(safUri))
+    }
+
+    @Test
+    fun physicalPathHintUnifiesMediaStoreAndFilesystemRepresentations() {
+        val path = "/storage/emulated/0/Download/Plexoh/video.mp4"
+        assertEquals(
+            PlexohDownloadsFolderScanner.buildPathIdentity(path),
+            PlexohDownloadsFolderScanner.buildPathIdentity("content://media/external/video/media/42", physicalPathHint = path)
+        )
+    }
+
+    @Test
     fun pathIdentityKeepsDistinctContentUrisSeparate() {
         val first = PlexohDownloadsFolderScanner.buildPathIdentity("content://provider/document/primary%3ADownload%2FPlexoh%2Fa.mp4")
         val second = PlexohDownloadsFolderScanner.buildPathIdentity("content://provider/document/primary%3ADownload%2FPlexoh%2Fb.mp4")

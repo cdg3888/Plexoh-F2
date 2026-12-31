@@ -661,7 +661,7 @@ class RoomLibraryRepository @Inject constructor(
                 context = context,
                 audioPathOrUri = discoveredPath,
                 thumbsDir = VideoThumbnailExtractor.audioThumbnailsDir(context),
-                outputBaseName = entity.id
+                outputBaseName = "${entity.id}_repair_${System.currentTimeMillis()}"
             )
             "VIDEO" -> VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                 context = context,
@@ -751,7 +751,7 @@ class RoomLibraryRepository @Inject constructor(
             var newlyImportedCount = 0
 
             for (discovered in outcome.files) {
-                val normalizedPath = PlexohDownloadsFolderScanner.buildPathIdentity(discovered.pathOrUri)
+                val normalizedPath = PlexohDownloadsFolderScanner.buildPathIdentity(discovered.pathOrUri, discovered.physicalPathHint)
                 val signature = PlexohDownloadsFolderScanner.buildFileSignature(
                     discovered.displayName,
                     discovered.sizeBytes
@@ -944,7 +944,7 @@ class RoomLibraryRepository @Inject constructor(
                         context = context,
                         audioPathOrUri = localPath,
                         thumbsDir = VideoThumbnailExtractor.audioThumbnailsDir(context),
-                        outputBaseName = entity.id
+                        outputBaseName = "${entity.id}_regen_${System.currentTimeMillis()}"
                     )
                     MediaCategory.VIDEO -> VideoThumbnailExtractor.extractBestThumbnailFromVideo(
                         context = context,

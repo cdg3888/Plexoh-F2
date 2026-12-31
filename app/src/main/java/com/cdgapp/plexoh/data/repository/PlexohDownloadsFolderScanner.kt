@@ -24,7 +24,8 @@ internal data class DiscoveredDownloadFile(
     val lastModifiedMillis: Long,
     val mimeType: String?,
     val batchFolderName: String?,
-    val sourcePriority: Int
+    val sourcePriority: Int,
+    val physicalPathHint: String? = null
 )
 
 internal data class FolderScanOutcome(
@@ -65,7 +66,11 @@ internal object PlexohDownloadsFolderScanner {
      * Stable identity for a physical file or SAF document. File paths and file:// URIs
      * resolve to the same canonical path; content:// identities remain URI-based.
      */
-    internal fun buildPathIdentity(pathOrUri: String): String {
+    internal fun buildPathIdentity(pathOrUri: String, physicalPathHint: String? = null): String {
+        val hintedPath = physicalPathHint?.trim().orEmpty()
+        if (hintedPath.isNotBlank()) {
+            return runCatching { File(hintedPath).canonicalPath }.getOrDefault(File(hintedPath).absolutePath)
+        }
         val raw = pathOrUri.trim()
         if (raw.isBlank()) return raw
         // java.net.URI is deterministic in local JVM tests and correctly extracts
@@ -75,6 +80,20 @@ internal object PlexohDownloadsFolderScanner {
             return runCatching { File(filePath).canonicalPath }.getOrDefault(File(filePath).absolutePath)
         }
         val uri = runCatching { Uri.parse(raw) }.getOrNull()
+        if (uri?.scheme.equals("content", ignoreCase = true) &&
+            uri?.authority.equals("com.android.externalstorage.documents", ignoreCase = true)
+        ) {
+            // SAF IDs on primary shared storage identify a filesystem path; do not infer
+            // paths for removable volumes or arbitrary content providers.
+            val documentId = uri?.lastPathSegment.orEmpty()
+            if (documentId.startsWith("primary:", ignoreCase = true)) {
+                val relative = documentId.substringAfter(':').trimStart('/')
+                if (relative.isNotBlank()) {
+                    val physical = File(Environment.getExternalStorageDirectory(), relative)
+                    return runCatching { physical.canonicalPath }.getOrDefault(physical.absolutePath)
+                }
+            }
+        }
         return when (uri?.scheme?.lowercase(Locale.US)) {
             "content" -> uri.normalizeScheme().toString()
             null, "" -> runCatching { File(raw).canonicalPath }.getOrDefault(File(raw).absolutePath)
@@ -118,7 +137,7 @@ internal object PlexohDownloadsFolderScanner {
 
         val deduplicated = candidates
             .sortedBy { it.sourcePriority }
-            .distinctBy { buildPathIdentity(it.pathOrUri) }
+            .distinctBy { buildPathIdentity(it.pathOrUri, it.physicalPathHint) }
 
         return FolderScanOutcome(
             files = deduplicated,
@@ -311,7 +330,8 @@ internal object PlexohDownloadsFolderScanner {
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATE_MODIFIED,
                 MediaStore.MediaColumns.MIME_TYPE,
-                MediaStore.MediaColumns.RELATIVE_PATH
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.MediaColumns.DATA
             )
             val relMarker = "${Environment.DIRECTORY_DOWNLOADS}/$subfolder"
             val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
@@ -332,6 +352,7 @@ internal object PlexohDownloadsFolderScanner {
                         val modIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
                         val mimeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
                         val relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                        val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
 
                         while (cursor.moveToNext()) {
                             val id = if (idIdx >= 0) cursor.getLong(idIdx) else -1L
@@ -343,6 +364,10 @@ internal object PlexohDownloadsFolderScanner {
 
                             val modified = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
                             val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
+                            // DATA is deprecated and may be null/denied; treat it only as a hint.
+                            val physicalPath = if (dataIdx >= 0 && !cursor.isNull(dataIdx)) {
+                                cursor.getString(dataIdx)?.takeIf { it.startsWith('/') && it.isNotBlank() }
+                            } else null
                             val itemUri = ContentUris.withAppendedId(collectionUri, id)
                             results += DiscoveredDownloadFile(
                                 pathOrUri = itemUri.toString(),
@@ -351,7 +376,8 @@ internal object PlexohDownloadsFolderScanner {
                                 lastModifiedMillis = normalizeEpochMillis(modified),
                                 mimeType = mime,
                                 batchFolderName = extractBatchFolderFromRelativePath(relPath, subfolder),
-                                sourcePriority = priority
+                                sourcePriority = priority,
+                                physicalPathHint = physicalPath
                             )
                         }
                     }
@@ -393,7 +419,8 @@ internal object PlexohDownloadsFolderScanner {
                         lastModifiedMillis = child.lastModified(),
                         mimeType = mime,
                         batchFolderName = currentBatchName,
-                        sourcePriority = PRIORITY_FILESYSTEM
+                        sourcePriority = PRIORITY_FILESYSTEM,
+                        physicalPathHint = child.absolutePath
                     )
                 }
             }
