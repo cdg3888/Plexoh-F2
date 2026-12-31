@@ -79,25 +79,37 @@ internal object PlexohDownloadsFolderScanner {
             val filePath = runCatching { URI(raw).path }.getOrNull()?.takeIf { it.isNotBlank() } ?: raw
             return runCatching { File(filePath).canonicalPath }.getOrDefault(File(filePath).absolutePath)
         }
+        // Android's Uri methods are not implemented by the local JVM Android stub.
+        // Parse the raw URI with java.net.URI first so identity logic is deterministic in
+        // unit tests as well as on-device; keep Android Uri as a fallback for malformed input.
+        val parsed = runCatching { URI(raw) }.getOrNull()
         val uri = runCatching { Uri.parse(raw) }.getOrNull()
-        if (uri?.scheme.equals("content", ignoreCase = true) &&
-            uri?.authority.equals("com.android.externalstorage.documents", ignoreCase = true)
+        val scheme = parsed?.scheme ?: uri?.scheme
+        val authority = parsed?.rawAuthority ?: uri?.authority
+        if (scheme.equals("content", ignoreCase = true) &&
+            authority.equals("com.android.externalstorage.documents", ignoreCase = true)
         ) {
-            // SAF IDs on primary shared storage identify a filesystem path; do not infer
-            // paths for removable volumes or arbitrary content providers.
-            val documentId = uri?.lastPathSegment.orEmpty()
+            // SAF document IDs are URL-encoded in the URI path. URI.path decodes the
+            // encoded separators, so extract the ID after /document/ rather than relying
+            // on Android Uri.lastPathSegment (which is unavailable in JVM unit tests).
+            val decodedPath = parsed?.path.orEmpty()
+            val documentId = decodedPath.substringAfter("/document/", "")
+                .takeIf { it.isNotBlank() }
+                ?: uri?.lastPathSegment.orEmpty()
             if (documentId.startsWith("primary:", ignoreCase = true)) {
                 val relative = documentId.substringAfter(':').trimStart('/')
                 if (relative.isNotBlank()) {
-                    val physical = File(Environment.getExternalStorageDirectory(), relative)
+                    val externalRoot = Environment.getExternalStorageDirectory()
+                        ?: File("/storage/emulated/0")
+                    val physical = File(externalRoot, relative)
                     return runCatching { physical.canonicalPath }.getOrDefault(physical.absolutePath)
                 }
             }
         }
-        return when (uri?.scheme?.lowercase(Locale.US)) {
-            "content" -> uri.normalizeScheme().toString()
+        return when (scheme?.lowercase(Locale.US)) {
+            "content" -> parsed?.normalize()?.toString() ?: uri?.normalizeScheme()?.toString() ?: raw
             null, "" -> runCatching { File(raw).canonicalPath }.getOrDefault(File(raw).absolutePath)
-            else -> uri.normalizeScheme().toString()
+            else -> parsed?.normalize()?.toString() ?: uri?.normalizeScheme()?.toString() ?: raw
         }
     }
 
