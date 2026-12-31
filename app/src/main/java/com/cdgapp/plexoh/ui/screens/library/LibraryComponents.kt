@@ -274,11 +274,11 @@ internal fun ThumbnailRegenBanner(
                 Text(
                     text = when {
                         result.scannedCount == 0 ->
-                            "No hay videos locales para revisar."
+                            "No hay archivos multimedia locales para revisar."
                         result.regeneratedCount > 0 ->
-                            "Miniaturas regeneradas: ${result.regeneratedCount} de ${result.scannedCount} videos (${result.skippedValidCount} válidas)."
+                            "Miniaturas regeneradas: ${result.regeneratedCount} de ${result.scannedCount} archivos multimedia (${result.skippedValidCount} válidas)."
                         result.failedCount > 0 ->
-                            "Revisados ${result.scannedCount} videos • ${result.failedCount} sin regenerar."
+                            "Revisados ${result.scannedCount} archivos multimedia • ${result.failedCount} sin regenerar."
                         else ->
                             "Todas las miniaturas (${result.skippedValidCount}) están correctas."
                     },

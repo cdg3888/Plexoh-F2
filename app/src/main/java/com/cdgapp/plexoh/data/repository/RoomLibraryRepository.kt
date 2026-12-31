@@ -625,6 +625,15 @@ class RoomLibraryRepository @Inject constructor(
         val needsFolderAccessGrant: Boolean
     )
 
+    /** Returns true when an active/completed library item still references this thumbnail. */
+    private suspend fun isThumbnailPathReferenced(path: String): Boolean {
+        val target = resolveLibraryFilesystemFile(path)?.path ?: path.trim()
+        return downloadDao.getActiveOrCompletedSnapshot().any { item ->
+            val raw = item.thumbnailPath?.trim().orEmpty()
+            raw.isNotBlank() && (resolveLibraryFilesystemFile(raw)?.path ?: raw) == target
+        }
+    }
+
     private suspend fun repairThumbnailIfNeeded(
         entity: DownloadItemEntity,
         discoveredPath: String,
@@ -668,9 +677,11 @@ class RoomLibraryRepository @Inject constructor(
             downloadDao.updateThumbnailPath(entity.id, newThumb)
             if (!currentThumb.isNullOrBlank() && currentThumb != newThumb) {
                 evictThumbnailCache(context.imageLoader, currentThumb)
-                runCatching {
-                    val oldFile = File(currentThumb)
-                    if (oldFile.isFile && VideoThumbnailExtractor.isThumbnailWithinRoot(oldFile, thumbsDir)) oldFile.delete()
+                if (!isThumbnailPathReferenced(currentThumb)) {
+                    runCatching {
+                        val oldFile = File(currentThumb)
+                        if (oldFile.isFile && VideoThumbnailExtractor.isThumbnailWithinRoot(oldFile, thumbsDir)) oldFile.delete()
+                    }
                 }
             }
             evictThumbnailCache(context.imageLoader, newThumb)
@@ -894,7 +905,13 @@ class RoomLibraryRepository @Inject constructor(
                 if (category != MediaCategory.AUDIO && category != MediaCategory.VIDEO) continue
 
                 val localPath = entity.localFilePath?.trim().orEmpty()
-                if (!checkLocalFileExists(localPath)) continue
+                val isHls = category == MediaCategory.VIDEO && (
+                    PlexohDownloadsFolderScanner.isHlsPlaylist(entity.format) ||
+                        entity.resolution.equals("HLS", ignoreCase = true) ||
+                        PlexohDownloadsFolderScanner.isHlsPlaylist(localPath)
+                    )
+                // A playlist is not a video container: never send .m3u8 to frame extraction.
+                if (isHls || !checkLocalFileExists(localPath)) continue
 
                 scannedCount++
                 val currentThumbClean = entity.thumbnailPath?.trim()?.let { resolveLibraryFilesystemFile(it)?.path ?: it }
@@ -942,16 +959,20 @@ class RoomLibraryRepository @Inject constructor(
                 if (!newThumbPath.isNullOrBlank()) {
                     if (!currentThumbClean.isNullOrBlank() && currentThumbClean != newThumbPath) {
                         evictThumbnailCache(imageLoader, currentThumbClean)
-                        runCatching {
-                            val oldFile = File(currentThumbClean)
-                            if (oldFile.isFile && VideoThumbnailExtractor.isThumbnailWithinRoot(oldFile, thumbsDir)) {
-                                oldFile.delete()
+                    }
+                    downloadDao.updateThumbnailPath(entity.id, newThumbPath)
+                    if (!currentThumbClean.isNullOrBlank() && currentThumbClean != newThumbPath) {
+                        if (!isThumbnailPathReferenced(currentThumbClean)) {
+                            runCatching {
+                                val oldFile = File(currentThumbClean)
+                                if (oldFile.isFile && VideoThumbnailExtractor.isThumbnailWithinRoot(oldFile, thumbsDir)) {
+                                    oldFile.delete()
+                                }
                             }
+                            activeOrCompletedThumbs.remove(currentThumbClean)
                         }
-                        activeOrCompletedThumbs.remove(currentThumbClean)
                     }
                     activeOrCompletedThumbs.add(newThumbPath)
-                    downloadDao.updateThumbnailPath(entity.id, newThumbPath)
                     evictThumbnailCache(imageLoader, newThumbPath)
                     regeneratedCount++
                 } else {

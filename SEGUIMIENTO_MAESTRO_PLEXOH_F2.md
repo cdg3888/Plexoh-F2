@@ -2218,3 +2218,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Riesgo de reparación incompleta:** si la extracción no puede producir una miniatura (por ejemplo, códec/contenedor no compatible o URI sin permiso), el método mantiene la ruta anterior o nula; la UI muestra el fallback de Coil, pero el fallo no queda necesariamente visible al usuario. Añadir resultados/logs comprobables por elemento y pruebas con archivo inaccesible, sin carátula embebida, fotograma negro inicial y URI content persistente.
 - **Plan de trabajo ordenado:** (1) agregar tests de duplicado multi-origen y archivos homónimos distintos; (2) corregir deduplicación con una clave física segura, evitando heurísticas destructivas; (3) añadir pruebas de reconciliación idempotente en dos escaneos consecutivos; (4) probar reparación y persistencia de miniaturas, con caso `content://`; (5) ejecutar CI Debug arm64-v8a, pruebas JVM/Robolectric y análisis estático. Validar después en el Galaxy A7 real con audios con/sin carátula y vídeos H.264/VP9/AV1 que el dispositivo pueda decodificar.
 - **Estado:** auditoría ampliada documentada; no se modificó código funcional ni se declara resuelto el problema. Mantener `Remejoras-Cambios`, no crear ramas, no tocar `main`, no hacer build local ni Release y no publicar commits mientras Actions esté activa/en cola.
+
+
+## Correcciones funcionales — Biblioteca (31-12-2026)
+- CI previo: ejecución #629 (53017341283) finalizada correctamente sobre Remejoras-Cambios; se comprobó que no había ejecuciones activas/en cola antes de escribir.
+- Corregido en código: RoomLibraryRepository.isThumbnailPathReferenced() consulta las referencias activas/completadas después de actualizar la entidad. La reparación y la regeneración manual ya no borran una miniatura antigua administrada si otro elemento todavía la referencia.
+- Corregido en código: la regeneración manual excluye explícitamente los elementos de vídeo HLS por extensión/formato/ruta, evitando enviarlos a extracción de fotogramas.
+- Corregido en UI: los mensajes del banner de regeneración hablan de archivos multimedia y no solo de vídeos, porque el proceso también examina audio.
+- Pendiente de validar: pruebas automatizadas y CI del commit actual. No se afirma todavía que las correcciones compilen ni que estén verificadas en dispositivo.
+- Pendiente del siguiente ciclo: deduplicación física SAF/MediaStore/sistema de archivos; recuperación del estado de error de Coil tras regenerar una miniatura en la misma ruta; pruebas de referencias compartidas, HLS y escaneos repetidos.
+- Restricciones mantenidas: rama Remejoras-Cambios; no se toca main; no build local ni Release; sin cambios en FFmpeg de karaoke ni en módulos existentes.
