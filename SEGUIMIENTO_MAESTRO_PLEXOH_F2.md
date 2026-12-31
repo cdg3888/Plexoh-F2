@@ -1,3 +1,16 @@
+## Auditoría exhaustiva — actualización tras CI #618 (31 de diciembre de 2026)
+
+- **Estado de rama comprobado antes de esta actualización:** `Remejoras-Cambios`, HEAD `52e83f7a74a3060084a036fc4eac4efe6cbc1d38`. La ejecución #618 ([run 52895539640](https://github.com/cdg3888/Plexoh-F2/actions/runs/52895539640)) terminó `success`; los jobs de pruebas Robolectric, pruebas JVM + Kover, APK Debug Test arm64-v8a y análisis estático finalizaron correctamente. Release permaneció omitido.
+- **Diagnóstico JVM:** los logs de #618 muestran que `Gradle Test Executor 2` inició a las 03:44:38 UTC, terminó a las 03:45:05 UTC y se generó Kover. La demora de #617 no se reprodujo; no se atribuye su causa a una prueba concreta.
+- **Hallazgo de red, pendiente de prueba de regresión:** `TurboHttpDownloader` habilita `.followRedirects(true)` y añade todas las cabeceras no vacías suministradas por `buildBaseRequest`. `NewPipeMediaEngine.buildStreamHeaders` puede añadir una cabecera `Cookie` obtenida para la URL original y un `Referer` de YouTube. No hay prueba localizada que compruebe la eliminación de cabeceras sensibles al redirigir a otro host. **No se declara fuga confirmada**: siguiente paso, prueba con dos MockWebServer y luego aplicar una corrección mínima solo si se reproduce o se demuestra el comportamiento con la versión de OkHttp usada.
+- **FileProvider:** el proveedor del manifiesto es `exported=false` y concede permisos URI; `file_paths.xml` expone como raíces configuradas `Download/` del almacenamiento externo público, todo el directorio externo específico de la app y todo `filesDir`. La amplitud de `files-path path="."` merece rastrear cada llamada que crea URI antes de estrechar raíces; no cambiar todavía para evitar romper compartir medios o instalar actualizaciones.
+- **HTTP sin cifrar:** `android:usesCleartextTraffic="true"` sigue activo. Es una configuración de compatibilidad amplia, no una vulnerabilidad demostrada por sí sola. Antes de cambiarla hay que inventariar el navegador, HTTP arbitrario, HLS y servicios LAN/DLNA.
+- **Análisis estático:** Detekt y ktlint tienen `ignoreFailures = true`; por ello, el éxito de CI no demuestra que no haya hallazgos. No convertirlos aún en bloqueantes sin inventario y corrección de avisos.
+- **Reglas operativas:** no se detectaron ejecuciones Actions activas/en cola en la comprobación previa a esta actualización. Solo se actualiza este maestro; no se modificó código de la aplicación ni se ejecutó build local/Release. Mantener la rama `Remejoras-Cambios` y no realizar nuevos commits mientras Actions esté activa/en cola.
+- **Pendientes prioritarios:** (1) prueba de redirección entre hosts y cabeceras sensibles; (2) rastreo de todos los usos de FileProvider antes de reducir permisos; (3) inventario de tráfico cleartext; (4) completar pruebas de límites/limpieza de transferencias WebView y revisar advertencias Detekt/ktlint; (5) prueba de integración de reescaneo/miniatura VP9/AV1 y revisión de cancelación yt-dlp.
+
+---
+
 ## Diagnóstico JVM y auditoría de red — 31 de diciembre de 2026
 
 - **Base verificada:** rama `Remejoras-Cambios`, HEAD `2598b25fb4f2327b86ae0029008ed3c353fdfae2`. Al preparar esta revisión no había ejecuciones Actions activas ni en cola.
