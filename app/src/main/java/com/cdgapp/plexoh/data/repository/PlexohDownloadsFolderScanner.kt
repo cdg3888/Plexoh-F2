@@ -99,7 +99,10 @@ internal object PlexohDownloadsFolderScanner {
             if (documentId.startsWith("primary:", ignoreCase = true)) {
                 val relative = documentId.substringAfter(':').trimStart('/')
                 if (relative.isNotBlank()) {
-                    val externalRoot = Environment.getExternalStorageDirectory()
+                    // Android framework calls are not available in local JVM tests.
+                    // On-device, use the actual primary external-storage root when accessible.
+                    val externalRoot = runCatching { Environment.getExternalStorageDirectory() }
+                        .getOrNull()
                         ?: File("/storage/emulated/0")
                     val physical = File(externalRoot, relative)
                     return runCatching { physical.canonicalPath }.getOrDefault(physical.absolutePath)

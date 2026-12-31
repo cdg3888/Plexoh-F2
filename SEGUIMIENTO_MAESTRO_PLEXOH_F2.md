@@ -2246,3 +2246,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Cambio mínimo:** `PlexohDownloadsFolderScanner.buildPathIdentity` ahora analiza primero con `java.net.URI`, extrae el document ID decodificado después de `/document/` y conserva Android Uri como fallback. Para el entorno JVM sin `Environment.getExternalStorageDirectory()`, usa la ruta primaria estándar solo como fallback; en dispositivo mantiene la ruta real devuelta por Android. No usa nombre+tamaño para fusionar archivos ni altera proveedores desconocidos.
 - **Prueba:** se conserva el caso de equivalencia SAF↔ruta física y los casos que mantienen separadas rutas distintas y URI content distintas. La nueva CI debe demostrar que el caso que falló vuelve a pasar.
 - **Estado:** corrección enviada para validación; no se ejecutó build local ni Release y no se afirma resuelta hasta que termine la CI Debug. La validación física de escaneo repetido y miniaturas sigue pendiente en Galaxy A7.
+
+
+## Corrección de fallback Android en identidad SAF — 31 de diciembre de 2026
+
+- **Base comprobada:** rama `Remejoras-Cambios`, HEAD `32d67843c5af12c642d5e2d50d710987b052434a`; CI #632 (53051144074) falló con 228 pruebas JVM ejecutadas y una fallida. Debug, Robolectric y lint/análisis estático pasaron; Release fue omitido.
+- **Causa concreta:** `pathIdentityMapsPrimaryExternalStorageSafDocumentToFilesystemPath` falló porque `Environment.getExternalStorageDirectory()` lanzó `Method ... not mocked` en el entorno JVM local. La llamada no estaba protegida.
+- **Cambio mínimo preparado:** envolver únicamente la llamada al framework con `runCatching`; cuando no esté disponible, conservar el fallback `/storage/emulated/0`. En dispositivo se sigue prefiriendo el directorio real del almacenamiento primario. No se cambia la identidad de proveedores desconocidos ni se fusiona por nombre/tamaño.
+- **Validación:** CI nueva pendiente; no se hizo compilación local, Release ni prueba física. La deduplicación de registros históricos y la cadena completa de miniaturas siguen sin confirmación en dispositivo.
+- **Restricciones:** mantener esta rama, no tocar `main`, no iniciar cambios adicionales hasta revisar la siguiente ejecución de Actions.
