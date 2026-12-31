@@ -2059,3 +2059,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Archivos modificados:** `BrowserViewModel.kt`, `SocialUrlNormalizer.kt`, `PlexohWebView.kt`, `SocialUrlNormalizerTest.kt` y este maestro.
 - **Pendiente de validación:** CI Debug debe comprobar compilación, lint y pruebas. No se ejecuta build local ni Release. No se restringen todavía las raíces FileProvider ni el tráfico HTTP global: requieren terminar el rastreo de URI compartidos y clasificar usos legítimos para evitar romper descargas, navegación o servidores locales.
 - **Próxima revisión:** confirmar que el timeout Blob y la política de redirecciones pasan CI; completar el rastreo de `FileProvider.getUriForFile`/permisos concedidos y la matriz de uso HTTP. No considerar cerrada la auditoría de seguridad hasta completar esas dos áreas.
+
+
+## Corrección de redirecciones del actualizador — validación previa al siguiente lote (30 de diciembre de 2026)
+
+- **Auditoría previa:** el descargador de APK validaba el host de la URL inicial y el destino final, pero OkHttp seguía automáticamente redirecciones; por ello, un host intermedio no permitido podía recibir una solicitud antes del rechazo final.
+- **Corrección preparada:** el descargador de APK usa un cliente sin redirecciones automáticas y sigue cada salto manualmente. Cada destino se valida por esquema permitido, host incluido en la lista de confianza y ausencia de credenciales URL antes de enviar la siguiente petición. Se limita la cadena a cinco redirecciones y se cierran las respuestas intermedias.
+- **Prueba de regresión añadida:** el servidor permitido responde con una redirección hacia un segundo servidor no autorizado; la prueba exige que la descarga falle y que el servidor externo registre cero peticiones.
+- **Archivos del lote:** `GitHubAppUpdateManager.kt`, `ConcurrencyAndUpdaterTest.kt` y este archivo maestro.
+- **Impacto esperado:** mejora de seguridad limitada a descargas de APK del actualizador. Se mantiene la lista de hosts permitidos y la verificación de tamaño, estructura APK y SHA-256. No cambia el flujo de navegación web ni la lógica de otras descargas.
+- **Validación:** no se ejecutó build local ni Release. Debe validarse mediante CI Debug en esta rama; si falla, corregir solo la causa reproducible y repetir la ejecución. No publicar otro commit mientras Actions esté activa/en cola.

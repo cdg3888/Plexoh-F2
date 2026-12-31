@@ -198,6 +198,46 @@ class ConcurrencyAndUpdaterTest {
     }
 
     @Test
+    fun updaterRejectsUntrustedRedirectBeforeRequestingDestination() = runTest {
+        val sourceServer = MockWebServer()
+        val externalServer = MockWebServer()
+        sourceServer.start()
+        externalServer.start()
+        try {
+            sourceServer.enqueue(
+                MockResponse()
+                    .setResponseCode(302)
+                    .addHeader("Location", externalServer.url("/steal.apk").toString())
+            )
+            val manager = GitHubAppUpdateManager(
+                context = context,
+                baseHttpClient = OkHttpClient(),
+                latestReleaseUrl = sourceServer.url("/api/latest").toString(),
+                allowedDownloadHosts = setOf(sourceServer.hostName),
+                allowInsecureHttpForTest = true,
+                availableBytesProvider = { 200L * 1024L * 1024L },
+                installerLauncher = { error("No debe abrir el instalador") }
+            )
+            val update = AppReleaseUpdate(
+                versionName = "1.4.2",
+                releaseNotes = "",
+                apkUrl = sourceServer.url("/update.apk").toString(),
+                sha256 = null,
+                assetSizeBytes = 0L
+            )
+
+            val result = manager.downloadAndInstall(update)
+
+            assertTrue("Debe rechazarse la redirección a un host externo", result.isFailure)
+            assertEquals("La petición inicial es la única petición al servidor permitido", 1, sourceServer.requestCount)
+            assertEquals("El host no permitido nunca debe recibir la solicitud", 0, externalServer.requestCount)
+        } finally {
+            sourceServer.shutdown()
+            externalServer.shutdown()
+        }
+    }
+
+    @Test
     fun updaterNeverTreatsReleaseHtmlAsApkWhenApiIsRateLimited() = runTest {
         val server = MockWebServer()
         server.start()

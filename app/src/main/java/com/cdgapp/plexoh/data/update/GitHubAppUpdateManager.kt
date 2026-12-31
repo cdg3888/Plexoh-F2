@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 
 data class AppReleaseUpdate(
@@ -63,6 +64,10 @@ class GitHubAppUpdateManager internal constructor(
     )
 
     private val httpClient = baseHttpClient.newBuilder().build()
+    private val downloadHttpClient = baseHttpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     suspend fun checkForUpdate(): Result<AppReleaseUpdate?> = withContext(Dispatchers.IO) {
         try {
@@ -216,20 +221,9 @@ class GitHubAppUpdateManager internal constructor(
                     .header("User-Agent", "Plexoh-Android-App")
                     .build()
 
-                httpClient.newCall(request).execute().use { response ->
+                executeValidatedDownload(request).use { response ->
                     if (!response.isSuccessful) {
                         error("No se pudo descargar la APK (HTTP ${response.code}).")
-                    }
-                    // OkHttp follows redirects by default. Validate the final destination
-                    // too, not only the URL received from the Releases API.
-                    val finalUrl = response.request.url
-                    val finalSchemeAllowed = finalUrl.scheme == "https" ||
-                        (allowInsecureHttpForTest && finalUrl.scheme == "http")
-                    if (!finalSchemeAllowed ||
-                        finalUrl.host.lowercase(Locale.US) !in allowedDownloadHosts ||
-                        finalUrl.username.isNotEmpty() || finalUrl.password.isNotEmpty()
-                    ) {
-                        error("GitHub redirigió la descarga a un destino no permitido.")
                     }
                     val body = response.body ?: error("GitHub no devolvió el archivo APK.")
                     body.byteStream().use { input ->
@@ -316,6 +310,41 @@ class GitHubAppUpdateManager internal constructor(
             }
         }
 
+    /** Follows redirects manually so an untrusted intermediate host never receives the APK request. */
+    private fun executeValidatedDownload(initialRequest: Request): Response {
+        var request = initialRequest
+        repeat(MAX_DOWNLOAD_REDIRECTS + 1) { redirectIndex ->
+            val url = request.url
+            val schemeAllowed = url.scheme == "https" ||
+                (allowInsecureHttpForTest && url.scheme == "http")
+            if (!schemeAllowed || url.host.lowercase(Locale.US) !in allowedDownloadHosts ||
+                url.username.isNotEmpty() || url.password.isNotEmpty()
+            ) {
+                error("La redirección de GitHub apunta a un destino no permitido.")
+            }
+            val response = downloadHttpClient.newCall(request).execute()
+            if (!response.isRedirect) return response
+            val location = response.header("Location")
+            val redirectedUrl = location?.let { url.resolve(it) }
+            if (redirectIndex >= MAX_DOWNLOAD_REDIRECTS || redirectedUrl == null) {
+                response.close()
+                error("GitHub devolvió una redirección inválida o excedió el límite permitido.")
+            }
+            val target = redirectedUrl
+            val targetSchemeAllowed = target.scheme == "https" ||
+                (allowInsecureHttpForTest && target.scheme == "http")
+            if (!targetSchemeAllowed || target.host.lowercase(Locale.US) !in allowedDownloadHosts ||
+                target.username.isNotEmpty() || target.password.isNotEmpty()
+            ) {
+                response.close()
+                error("GitHub redirigió la descarga a un destino no permitido.")
+            }
+            response.close()
+            request = request.newBuilder().url(target).build()
+        }
+        error("Se excedió el límite de redirecciones al descargar la APK.")
+    }
+
     private fun openInstaller(apkFile: File) {
         val apkUri = FileProvider.getUriForFile(
             context,
@@ -349,6 +378,7 @@ class GitHubAppUpdateManager internal constructor(
         private const val MIN_FREE_SPACE_BUFFER_BYTES = 12L * 1024L * 1024L
         private const val MIN_FALLBACK_FREE_SPACE_BYTES = 20L * 1024L * 1024L
         private const val MAX_UPDATE_APK_SIZE_BYTES = 1L * 1024L * 1024L * 1024L
+        private const val MAX_DOWNLOAD_REDIRECTS = 5
         private val ALLOWED_DOWNLOAD_HOSTS = setOf("github.com", "release-assets.githubusercontent.com")
         private val SUPPORTED_ABIS = setOf("arm64-v8a")
     }
