@@ -18,6 +18,7 @@ import com.cdgapp.plexoh.data.playback.YouTubeHubPlaybackManager
 import com.cdgapp.plexoh.data.preferences.YouTubeHubSettings
 import com.cdgapp.plexoh.data.preferences.YouTubeHubSettingsStore
 import com.cdgapp.plexoh.data.preferences.PlexohPreferences
+import com.cdgapp.plexoh.data.preferences.FavoriteSiteOrderStore
 import com.cdgapp.plexoh.data.url.SocialUrlNormalizer
 import com.cdgapp.plexoh.domain.contracts.LibraryRepository
 import com.cdgapp.plexoh.domain.contracts.MediaExtractorEngine
@@ -89,7 +90,8 @@ class HomeViewModel @Inject constructor(
     private val okHttpClient: OkHttpClient,
     val musicPlaybackController: MusicPlaybackController,
     val youtubeHubPlaybackManager: YouTubeHubPlaybackManager,
-    youtubeHubSettingsStore: YouTubeHubSettingsStore
+    youtubeHubSettingsStore: YouTubeHubSettingsStore,
+    private val favoriteSiteOrderStore: FavoriteSiteOrderStore
 ) : ViewModel() {
 
     private var musicSearchJob: Job? = null
@@ -140,21 +142,28 @@ class HomeViewModel @Inject constructor(
         preferences.setCaptureModeEnabled(enabled)
     }
 
-    val homeShortcuts: StateFlow<List<FavoriteSite>> = favoriteSiteDao.observeHomeShortcuts()
-        .map { list ->
-            list.map {
-                FavoriteSite(it.id, it.title, it.url, it.showOnHome, it.createdAtMillis)
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val favoriteOrder: StateFlow<List<String>> = favoriteSiteOrderStore.order
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val allFavorites: StateFlow<List<FavoriteSite>> = favoriteSiteDao.observeAllFavorites()
-        .map { list ->
-            list.map {
-                FavoriteSite(it.id, it.title, it.url, it.showOnHome, it.createdAtMillis)
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val homeShortcuts: StateFlow<List<FavoriteSite>> = combine(
+        favoriteSiteDao.observeHomeShortcuts(), favoriteOrder
+    ) { entities, order ->
+        sortFavoriteSites(entities.map { FavoriteSite(it.id, it.title, it.url, it.showOnHome, it.createdAtMillis) }, order)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val allFavorites: StateFlow<List<FavoriteSite>> = combine(
+        favoriteSiteDao.observeAllFavorites(), favoriteOrder
+    ) { entities, order ->
+        sortFavoriteSites(entities.map { FavoriteSite(it.id, it.title, it.url, it.showOnHome, it.createdAtMillis) }, order)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private fun sortFavoriteSites(sites: List<FavoriteSite>, order: List<String>): List<FavoriteSite> {
+        val positions = order.withIndex().associate { it.value to it.index }
+        return sites.sortedWith(
+            compareBy<FavoriteSite> { positions[it.id] ?: Int.MAX_VALUE }
+                .thenByDescending { it.createdAtMillis }
+        )
+    }
 
     val isScreencastEnabled: Boolean = screencastProvider.isScreencastEnabled
 
@@ -547,16 +556,31 @@ class HomeViewModel @Inject constructor(
         favoriteSiteDao.upsert(FavoriteSiteEntity(site.id, site.title, site.url, !site.showOnHome, site.createdAtMillis))
     }
 
+    fun moveFavorite(id: String, offset: Int) = viewModelScope.launch {
+        val orderedIds = allFavorites.value.map { it.id }.toMutableList()
+        val from = orderedIds.indexOf(id)
+        val to = from + offset
+        if (from < 0 || to !in orderedIds.indices) return@launch
+        val moved = orderedIds.removeAt(from)
+        orderedIds.add(to, moved)
+        favoriteSiteOrderStore.saveOrder(orderedIds)
+    }
+
     fun addShortcut(title: String, rawUrl: String) {
         val normalized = normalizeCandidateUrl(rawUrl)
         if (normalized.isBlank()) return
         viewModelScope.launch {
-            favoriteSiteDao.upsert(FavoriteSiteEntity(UUID.randomUUID().toString(), title.trim().ifBlank { normalized.removePrefix("https://").substringBefore('/') }, normalized, true))
+            val id = UUID.randomUUID().toString()
+            favoriteSiteDao.upsert(FavoriteSiteEntity(id, title.trim().ifBlank { normalized.removePrefix("https://").substringBefore('/') }, normalized, true))
+            favoriteSiteOrderStore.moveToFront(id)
             _uiState.update { it.copy(showAddShortcutDialog = false, feedbackMessage = "Guardado") }
         }
     }
 
-    fun deleteShortcut(id: String) = viewModelScope.launch { favoriteSiteDao.deleteById(id) }
+    fun deleteShortcut(id: String) = viewModelScope.launch {
+        favoriteSiteDao.deleteById(id)
+        favoriteSiteOrderStore.remove(id)
+    }
 
     fun dismissMetadataSheet() {
         metadataExtractionJob?.cancel()

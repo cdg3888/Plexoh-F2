@@ -492,6 +492,8 @@ fun HomeScreen(
                 onOpenBrowserSearch(site.url)
             },
             onTogglePin = viewModel::toggleFavoritePinOnHome,
+            onMoveUp = { site -> viewModel.moveFavorite(site.id, -1) },
+            onMoveDown = { site -> viewModel.moveFavorite(site.id, 1) },
             onDelete = { site -> viewModel.deleteShortcut(site.id) },
             onAddNew = {
                 viewModel.setFavoritesManagerVisible(false)
@@ -1536,6 +1538,8 @@ private fun HomeFavoritesSheet(
     favorites: List<com.cdgapp.plexoh.domain.model.FavoriteSite>,
     onOpenSite: (com.cdgapp.plexoh.domain.model.FavoriteSite) -> Unit,
     onTogglePin: (com.cdgapp.plexoh.domain.model.FavoriteSite) -> Unit,
+    onMoveUp: (com.cdgapp.plexoh.domain.model.FavoriteSite) -> Unit,
+    onMoveDown: (com.cdgapp.plexoh.domain.model.FavoriteSite) -> Unit,
     onDelete: (com.cdgapp.plexoh.domain.model.FavoriteSite) -> Unit,
     onAddNew: () -> Unit,
     onDismiss: () -> Unit
@@ -1546,15 +1550,23 @@ private fun HomeFavoritesSheet(
                 Text("Sitios Favoritos", style = MaterialTheme.typography.titleLarge)
                 IconButton(onClick = onAddNew) { Icon(Icons.Rounded.Add, null, tint = PlexohColors.ElectricCyan) }
             }
-            favorites.forEach { site ->
-                Row(modifier = Modifier.fillMaxWidth().clickable { onOpenSite(site) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Star, null, tint = if (site.showOnHome) PlexohColors.ElectricCyan else PlexohColors.TextSecondary, modifier = Modifier.clickable { onTogglePin(site) })
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+            favorites.forEachIndexed { index, site ->
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onTogglePin(site) }) {
+                        Icon(Icons.Rounded.Star, contentDescription = if (site.showOnHome) "Quitar de Inicio" else "Fijar en Inicio", tint = if (site.showOnHome) PlexohColors.ElectricCyan else PlexohColors.TextSecondary)
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Column(modifier = Modifier.weight(1f).clickable { onOpenSite(site) }) {
                         Text(site.title, style = MaterialTheme.typography.titleSmall)
                         Text(site.url, style = MaterialTheme.typography.labelSmall, color = PlexohColors.TextSecondary, maxLines = 1)
                     }
-                    IconButton(onClick = { onDelete(site) }) { Icon(Icons.Rounded.Close, null, modifier = Modifier.size(16.dp)) }
+                    IconButton(onClick = { onMoveUp(site) }, enabled = index > 0) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Mover favorito arriba")
+                    }
+                    IconButton(onClick = { onMoveDown(site) }, enabled = index < favorites.lastIndex) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Mover favorito abajo")
+                    }
+                    IconButton(onClick = { onDelete(site) }) { Icon(Icons.Rounded.Close, contentDescription = "Eliminar favorito", modifier = Modifier.size(16.dp)) }
                 }
             }
             Spacer(modifier = Modifier.height(20.dp))

@@ -2312,3 +2312,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Hallazgo residual:** `Referer` no se clasifica como cabecera de credenciales y permanece en redirecciones entre orígenes. Una prueba existente lo conserva para compatibilidad del proveedor. Esto demuestra el comportamiento, no una fuga de credenciales confirmada; el Referer puede contener ruta o parámetros sensibles, pero eliminarlo o reducirlo podría romper streams que dependen de él.
 - **Decisión segura:** no cambiar la política funcional de Referer sin una prueba que defina el contrato esperado. Próximo paso: añadir una prueba específica de redirección cross-origin que capture el Referer recibido (incluyendo ruta/query) y decidir después, con evidencia y revisión de compatibilidad, si se debe conservar, reducir a origen o retirar. No registrar valores reales de cookies/tokens en logs.
 - **Estado:** CI #638 valida el HEAD previo; esta actualización documental requiere su propia CI. No se ejecutó build local ni Release, no se tocó `main` y no se creó rama.
+
+
+## Nueva función — orden persistente de sitios favoritos (1 de enero de 2027)
+
+- **Base verificada:** rama `Remejoras-Cambios`, HEAD previo `a00f0851f6a660e6e8d6bf16505006f1587b2b41`; últimas ejecuciones consultadas finalizadas, sin ejecuciones activas/en cola.
+- **Integración:** almacén DataStore dedicado para guardar el orden de los IDs de favoritos sin modificar el esquema Room ni alterar `createdAtMillis`.
+- **Interfaz:** controles accesibles para mover cada sitio arriba/abajo; el orden alimenta el administrador y los accesos fijados en Inicio. Los favoritos nuevos se colocan al principio y al eliminar un favorito se limpia su ID persistido.
+- **Compatibilidad:** favoritos antiguos sin orden guardado conservan orden por fecha hasta que se reordenen. No se cambia el formato de respaldo ni el comportamiento de navegación.
+- **Validación pendiente:** debe comprobarse con GitHub Actions (Debug, JVM, Robolectric y Lint); no se ejecutó build local ni Release. Tras validar, continuar la auditoría exhaustiva de funciones integradas y reconciliar las notas históricas del navegador con las correcciones posteriores.
