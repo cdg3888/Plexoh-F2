@@ -1,3 +1,14 @@
+## Corrección dirigida — importación duplicada de lista permitida de Escudo (1 de enero de 2027)
+
+- **Base:** rama `Remejoras-Cambios`, HEAD previo `5ac7343f599b81035ca787deeae215b1d920d35d`; CI #636 (`53097278651`) exitosa. Antes de preparar el cambio se comprobó que no había ejecuciones activas ni en cola.
+- **Hallazgo confirmado:** la exportación incluye la lista permitida tanto en `shield.allowlist` como en `shieldAllowlist` en la raíz. La importación procesaba ambos campos; el DAO evita filas duplicadas con clave primaria `host` y `OnConflictStrategy.IGNORE`, pero el contador podía sumar los mismos elementos dos veces.
+- **Cambio preparado:** la lista raíz se usa como compatibilidad para respaldos antiguos solo si `shield.allowlist` no existe. Si existe el campo anidado (incluso vacío), se toma como fuente autoritativa. Esto evita la doble importación sin cambiar el formato de exportación ni borrar datos.
+- **Prueba añadida:** casos de lista anidada ausente, lista vacía y lista con entradas.
+- **Pendiente de validación:** la prueba aún debe ejecutarse en GitHub Actions; no se hizo build local ni Release.
+- **Siguiente prioridad:** añadir una prueba de redirección entre dos servidores MockWebServer para observar `Authorization`, `Cookie` y `Referer`. No se declara fuga confirmada ni se cambia la política HTTP hasta tener evidencia reproducible.
+
+---
+
 ## Auditoría exhaustiva del navegador web — hallazgos y riesgos pendientes (31 de diciembre de 2026)
 
 - **Alcance y base:** revisión de solo lectura de `Remejoras-Cambios`, HEAD `feb660c3c34dc076da684ab8e1425691cd5923da`; CI #621 ([run 52903444806](https://github.com/cdg3888/Plexoh-F2/actions/runs/52903444806)) finalizó `success`; al cierre de la consulta no había ejecuciones activas ni en cola. No se cambió código funcional, no se hizo build local ni Release.
