@@ -1,3 +1,9 @@
+## Reparación de ubicación de imports — 1 de enero de 2027
+
+- **CI #637:** terminó con fallo en compilación Debug, Android Lint, Robolectric y pruebas JVM. La causa de compilación confirmada fue `PlexohBackupManager.kt:4:37 — imports are only allowed in the beginning of file`.
+- **Corrección preparada en esta revisión:** mover `shouldImportLegacyRootShieldAllowlist` debajo de todos los imports y corregir la indentación del bloque de importación legacy.
+- **Estado:** requiere nueva validación en GitHub Actions; no se ejecutó build local ni Release. Mantener el trabajo en `Remejoras-Cambios`.
+
 ## Corrección dirigida — importación duplicada de lista permitida de Escudo (1 de enero de 2027)
 
 - **Base:** rama `Remejoras-Cambios`, HEAD previo `5ac7343f599b81035ca787deeae215b1d920d35d`; CI #636 (`53097278651`) exitosa. Antes de preparar el cambio se comprobó que no había ejecuciones activas ni en cola.

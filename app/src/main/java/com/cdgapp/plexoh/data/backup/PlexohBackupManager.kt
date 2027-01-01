@@ -1,8 +1,5 @@
 package com.cdgapp.plexoh.data.backup
 
-internal fun shouldImportLegacyRootShieldAllowlist(shield: org.json.JSONObject?): Boolean =
-    shield?.has("allowlist") != true
-
 import android.content.Context
 import android.net.Uri
 import com.cdgapp.plexoh.data.local.CapturedLinkDao
@@ -38,6 +35,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+internal fun shouldImportLegacyRootShieldAllowlist(shield: org.json.JSONObject?): Boolean =
+    shield?.has("allowlist") != true
+
 
 @Singleton
 class PlexohBackupManager @Inject constructor(
@@ -162,10 +162,10 @@ class PlexohBackupManager @Inject constructor(
 
             if (shouldImportLegacyRootShieldAllowlist(root.optJSONObject("shield"))) {
                 root.optJSONArray("shieldAllowlist")?.let { arr ->
-                val items = List(arr.length()) { idx -> arr.optString(idx).trim().lowercase() }
-                    .filter { it.isNotBlank() }
-                items.forEach { host -> shieldFilterProvider.addToAllowlist(host) }
-                importedCount += items.size
+                    val items = List(arr.length()) { idx -> arr.optString(idx).trim().lowercase() }
+                        .filter { it.isNotBlank() }
+                    items.forEach { host -> shieldFilterProvider.addToAllowlist(host) }
+                    importedCount += items.size
                 }
             }
 
