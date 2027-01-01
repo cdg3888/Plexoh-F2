@@ -2264,3 +2264,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Alcance:** no cambia la política de identidad ni introduce fusión global por nombre+tamaño; solo permite probar explícitamente la lógica aplicada al lote de candidatos.
 - **Validación pendiente:** CI nueva requerida. Esto no sustituye una prueba integrada de dos escaneos reales ni la validación física de miniaturas en el Galaxy A7. No se hizo build local ni Release.
 - **Restricciones:** rama `Remejoras-Cambios`, sin cambios en `main`; no hacer otro commit mientras Actions esté activa/en cola.
+
+
+## Corrección de alcance de cookies del navegador — 1 de enero de 2027
+
+- **Base:** CI #634 (run 53059752778) terminó correctamente en `Remejoras-Cambios`: JVM, Debug, lint/análisis estático y Robolectric en éxito; Release omitido.
+- **Cambio aplicado:** `getCombinedCookieHeader()` consulta solo la URL solicitada y filtra cookies Netscape por dominio, regla de subdominios, ruta, Secure y expiración. Se eliminó la consulta de cookies en hosts alternativos para estos flujos.
+- **Exportación yt-dlp:** se conservan las líneas Netscape originales de cookies importadas que coinciden con la URL destino. Las cookies WebView se consultan únicamente para la URL destino y se exportan como host-only, con ruta acotada y expiración de sesión, porque `getCookie()` no expone sus atributos originales.
+- **Pruebas añadidas:** dominio exacto/subdominios, límites de ruta, Secure, expiración, cookies de sesión y entradas/URL inválidas.
+- **Validación pendiente:** el lote requiere CI tras el commit. No se hizo build local, Release ni prueba física. No continuar con el siguiente lote hasta revisar Actions.
+- **Límite conocido:** no se pueden reconstruir los atributos originales de cookies WebView a partir del encabezado devuelto; el comportamiento se restringe deliberadamente para no ampliar dominio, ruta ni duración.

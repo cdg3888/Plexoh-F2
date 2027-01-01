@@ -32,4 +32,31 @@ class PlexohCookieManagerReadBoundedTest {
             PlexohCookieManager.readBoundedUtf8(ByteArrayInputStream(byteArrayOf(1)), 0)
         }
     }
+    @Test
+    fun netscapeCookieRequiresMatchingDomainAndSubdomainFlag() {
+        val hostOnly = listOf("example.com", "FALSE", "/", "FALSE", "0", "sid", "x")
+        assertEquals(true, PlexohCookieManager.netscapeCookieMatchesUrl(hostOnly, "https://example.com/", 100))
+        assertEquals(false, PlexohCookieManager.netscapeCookieMatchesUrl(hostOnly, "https://www.example.com/", 100))
+        val domainCookie = hostOnly.toMutableList().also { it[1] = "TRUE" }
+        assertEquals(true, PlexohCookieManager.netscapeCookieMatchesUrl(domainCookie, "https://www.example.com/", 100))
+        assertEquals(false, PlexohCookieManager.netscapeCookieMatchesUrl(domainCookie, "https://notexample.com/", 100))
+    }
+
+    @Test
+    fun netscapeCookieRespectsPathSecureAndExpiry() {
+        val cookie = listOf(".example.com", "TRUE", "/account", "TRUE", "200", "sid", "x")
+        assertEquals(true, PlexohCookieManager.netscapeCookieMatchesUrl(cookie, "https://www.example.com/account/profile", 100))
+        assertEquals(false, PlexohCookieManager.netscapeCookieMatchesUrl(cookie, "https://www.example.com/accounting", 100))
+        assertEquals(false, PlexohCookieManager.netscapeCookieMatchesUrl(cookie, "http://www.example.com/account/profile", 100))
+        assertEquals(false, PlexohCookieManager.netscapeCookieMatchesUrl(cookie, "https://www.example.com/account/profile", 200))
+        val sessionCookie = cookie.toMutableList().also { it[4] = "0"; it[3] = "FALSE" }
+        assertEquals(true, PlexohCookieManager.netscapeCookieMatchesUrl(sessionCookie, "http://www.example.com/account/profile", 100))
+    }
+
+    @Test
+    fun netscapeCookieRejectsInvalidUrlAndMalformedEntry() {
+        assertEquals(false, PlexohCookieManager.netscapeCookieMatchesUrl(emptyList(), "https://example.com/", 100))
+        assertEquals(false, PlexohCookieManager.netscapeCookieMatchesUrl(listOf("example.com"), "not a URL", 100))
+    }
+
 }

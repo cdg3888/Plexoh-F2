@@ -46,6 +46,31 @@ class PlexohCookieManager @Inject constructor(
         internal const val MAX_COOKIE_FILE_BYTES = 2 * 1024 * 1024
         internal const val MAX_COOKIE_BATCH_BYTES = 5 * 1024 * 1024
 
+        internal fun netscapeCookieMatchesUrl(
+            parts: List<String>,
+            url: String,
+            nowSeconds: Long
+        ): Boolean {
+            if (parts.size < 7) return false
+            val uri = runCatching { URI(url) }.getOrNull() ?: return false
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+            if (uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return false
+            val rawDomain = parts[0].trim().lowercase(Locale.ROOT)
+            if (rawDomain.isBlank()) return false
+            val domain = rawDomain.trimStart('.')
+            val includeSubdomains = parts[1].trim().equals("TRUE", ignoreCase = true)
+            if (!(host == domain || (includeSubdomains && host.endsWith(".$domain")))) return false
+            val cookiePath = parts[2].trim().ifBlank { "/" }
+            val requestPath = uri.rawPath.orEmpty().ifBlank { "/" }
+            if (!(requestPath == cookiePath || (requestPath.startsWith(cookiePath) &&
+                (cookiePath.endsWith("/") || requestPath.getOrNull(cookiePath.length) == '/')))) return false
+            if (parts[3].trim().equals("TRUE", ignoreCase = true) &&
+                !uri.scheme.equals("https", ignoreCase = true)) return false
+            val expiry = parts[4].trim().toLongOrNull() ?: return false
+            if (expiry > 0L && expiry <= nowSeconds) return false
+            return parts[5].isNotBlank()
+        }
+
         internal fun readBoundedUtf8(input: InputStream, maxBytes: Int): String {
             require(maxBytes > 0) { "El límite de lectura debe ser positivo" }
             val output = ByteArrayOutputStream(minOf(maxBytes, 8192))
@@ -92,104 +117,64 @@ class PlexohCookieManager @Inject constructor(
         netscapeCookiesFile.takeIf { it.exists() && it.length() > 0L }
 
     fun createTemporaryYtDlpCookiesFile(url: String): File? {
-        val host = runCatching { URI(url).host?.lowercase() }.getOrNull()
-        val candidateUrls = buildCookieLookupUrls(url, host)
-        val mergedWebCookies = linkedMapOf<String, Pair<String, String>>() // name -> (domain, value)
-        candidateUrls.forEach { lookupUrl ->
-            val lookupHost = runCatching { URI(lookupUrl).host?.lowercase() }.getOrNull() ?: host
-            val rawHeader = getWebViewCookieHeader(lookupUrl).orEmpty()
-            rawHeader.split(';').forEach { cookie ->
-                val separator = cookie.indexOf('=')
-                if (separator > 0) {
-                    val name = cookie.substring(0, separator).trim()
-                    val value = cookie.substring(separator + 1).trim()
-                    if (name.isNotBlank() && lookupHost != null) {
-                        val rootDomain = rootCookieDomain(lookupHost)
-                        mergedWebCookies.putIfAbsent(name, rootDomain to value)
-                    }
-                }
+        val target = runCatching { URI(url) }.getOrNull() ?: return null
+        val host = target.host?.lowercase(Locale.ROOT) ?: return null
+        if (target.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return null
+
+        // CookieManager applies domain/path rules to the requested URL. Never query sibling hosts.
+        val webCookies = linkedMapOf<String, String>()
+        getWebViewCookieHeader(url).orEmpty().split(';').forEach { pair ->
+            val separator = pair.indexOf('=')
+            if (separator > 0) {
+                val name = pair.substring(0, separator).trim()
+                val value = pair.substring(separator + 1).trim()
+                if (name.isNotBlank()) webCookies.putIfAbsent(name, value)
             }
         }
-
-        if (mergedWebCookies.isEmpty() && getCookiesFileIfAvailable() == null) return null
-        if (host == null) return getCookiesFileIfAvailable()
-
-        val importedCookiesFile = getCookiesFileIfAvailable()
-        val importedLines = importedCookiesFile?.readLines()
-            ?.filterNot { it.isBlank() || it.startsWith("#") }
-            .orEmpty()
+        val importedLines = getCookiesFileIfAvailable()?.runCatching { readLines() }?.getOrNull()
+            .orEmpty().filter { line ->
+                line.isNotBlank() && !line.startsWith("#") &&
+                    netscapeCookieMatchesUrl(line.split('\t'), url, System.currentTimeMillis() / 1000L)
+            }
 
         val isYouTubeHost = host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtu.be"
-        if (isYouTubeHost) {
-            val hasWebAuth = hasYouTubeAuthCookie(mergedWebCookies.keys)
-            val hasImportedAuth = hasDomainAuthCookie(
-                importedLines,
-                listOf("youtube.com", "youtu.be", "google.com"),
-                YOUTUBE_AUTH_COOKIE_NAMES
-            )
-            if (!hasWebAuth && !hasImportedAuth) {
-                return null
-            }
-        }
-
+        if (isYouTubeHost && !hasYouTubeAuthCookie(webCookies.keys) &&
+            !hasDomainAuthCookie(importedLines, listOf("youtube.com", "youtu.be", "google.com"), YOUTUBE_AUTH_COOKIE_NAMES)
+        ) return null
         val isInstagramHost = host == "instagram.com" || host.endsWith(".instagram.com") || host == "instagr.am"
-        if (isInstagramHost) {
-            val hasWebAuth = hasInstagramAuthCookie(mergedWebCookies.keys)
-            val hasImportedAuth = hasDomainAuthCookie(
-                importedLines,
-                listOf("instagram.com", "instagr.am"),
-                INSTAGRAM_AUTH_COOKIE_NAMES
-            )
-            if (!hasWebAuth && !hasImportedAuth) {
-                return null
-            }
-        }
+        if (isInstagramHost && !hasInstagramAuthCookie(webCookies.keys) &&
+            !hasDomainAuthCookie(importedLines, listOf("instagram.com", "instagr.am"), INSTAGRAM_AUTH_COOKIE_NAMES)
+        ) return null
 
-        val expiry = System.currentTimeMillis() / 1000L + 31_536_000L
-        val mergedNetscapeLines = linkedMapOf<String, String>()
+        val output = linkedMapOf<String, String>()
         importedLines.forEach { line ->
             val parts = line.split('\t')
-            if (parts.size >= 7) {
-                val rawDomain = parts[0].trim()
-                val name = parts[5].trim()
-                if (rawDomain.isNotBlank() && name.isNotBlank()) {
-                    val isHostOnly = name.startsWith("__Host-")
-                    val normalizedDomain = when {
-                        isHostOnly -> rawDomain.trimStart('.')
-                        rawDomain.startsWith(".") -> rawDomain
-                        else -> ".$rawDomain"
-                    }
-                    val includeSubdomains = if (isHostOnly) "FALSE" else "TRUE"
-                    val rawExp = parts[4].trim().toLongOrNull() ?: 0L
-                    val effectiveExp = if (rawExp > 0L) rawExp else expiry
-                    val key = "${rootCookieDomain(rawDomain.trimStart('.').lowercase())}:$name"
-                    mergedNetscapeLines[key] =
-                        "$normalizedDomain\t$includeSubdomains\t${parts[2]}\t${parts[3]}\t$effectiveExp\t$name\t${parts[6]}"
-                }
-            }
+            if (parts.size >= 7) output.putIfAbsent("${parts[0]}:${parts[2]}:${parts[5]}", line)
         }
-        mergedWebCookies.forEach { (name, domainAndValue) ->
-            val (cookieDomain, value) = domainAndValue
-            val isHostOnly = name.startsWith("__Host-")
-            val domainField = if (isHostOnly) cookieDomain else ".$cookieDomain"
-            val subField = if (isHostOnly) "FALSE" else "TRUE"
-            mergedNetscapeLines["$cookieDomain:$name"] =
-                "$domainField\t$subField\t/\tTRUE\t$expiry\t$name\t$value"
+        val requestPath = target.rawPath.orEmpty().ifBlank { "/" }
+        val cookiePath = if (requestPath.endsWith("/")) requestPath else {
+            val parent = requestPath.substringBeforeLast("/", "")
+            if (parent.isBlank()) "/" else "$parent/"
         }
+        val secure = target.scheme.equals("https", ignoreCase = true)
+        webCookies.forEach { (name, value) ->
+            // WebView does not expose original attributes: use exact host, bounded path, session expiry.
+            output.putIfAbsent("$host:$cookiePath:$name",
+                "$host\tFALSE\t$cookiePath\t${if (secure) "TRUE" else "FALSE"}\t0\t$name\t$value")
+        }
+        if (output.isEmpty()) return null
 
         val tempFile = File.createTempFile("plexoh_ytdlp_", ".txt", context.cacheDir)
         var completed = false
         try {
             tempFile.bufferedWriter().use { writer ->
                 writer.appendLine("# Netscape HTTP Cookie File")
-                mergedNetscapeLines.values.forEach { writer.appendLine(it) }
+                output.values.forEach { writer.appendLine(it) }
             }
             completed = true
             return tempFile
         } finally {
-            if (!completed) {
-                tempFile.delete()
-            }
+            if (!completed) tempFile.delete()
         }
     }
 
@@ -262,33 +247,26 @@ class PlexohCookieManager @Inject constructor(
     }
 
     fun getCombinedCookieHeader(url: String): String? {
-        val host = runCatching { URI(url).host?.lowercase() }.getOrNull()
-        val candidateUrls = buildCookieLookupUrls(url, host)
+        val uri = runCatching { URI(url) }.getOrNull() ?: return null
+        if (uri.host == null || uri.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return null
         val merged = linkedMapOf<String, String>()
-        candidateUrls.forEach { lookupUrl ->
-            getWebViewCookieHeader(lookupUrl).orEmpty().split(';').forEach { pair ->
-                val idx = pair.indexOf('=')
-                if (idx > 0) {
-                    val name = pair.substring(0, idx).trim()
-                    val value = pair.substring(idx + 1).trim()
-                    if (name.isNotBlank()) merged.putIfAbsent(name, value)
-                }
+        getWebViewCookieHeader(url).orEmpty().split(';').forEach { pair ->
+            val idx = pair.indexOf('=')
+            if (idx > 0) {
+                val name = pair.substring(0, idx).trim()
+                val value = pair.substring(idx + 1).trim()
+                if (name.isNotBlank()) merged.putIfAbsent(name, value)
             }
         }
-        val cleanHost = host?.removePrefix("www.")?.removePrefix("m.")
+        val now = System.currentTimeMillis() / 1000L
         getCookiesFileIfAvailable()?.let { file ->
             runCatching {
                 file.readLines().forEach { line ->
-                    val trimmed = line.trim()
-                    if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEach
-                    val parts = trimmed.split('\t')
-                    if (parts.size >= 7 && cleanHost != null) {
-                        val cookieDomain = parts[0].trim().trimStart('.').lowercase()
-                        if (cleanHost == cookieDomain || cleanHost.endsWith(".$cookieDomain")) {
-                            val name = parts[5].trim()
-                            val value = parts[6].trim()
-                            if (name.isNotBlank()) merged.putIfAbsent(name, value)
-                        }
+                    if (line.isBlank() || line.startsWith("#")) return@forEach
+                    val parts = line.split('\t')
+                    if (netscapeCookieMatchesUrl(parts, url, now)) {
+                        val name = parts[5].trim()
+                        if (name.isNotBlank()) merged.putIfAbsent(name, parts[6].trim())
                     }
                 }
             }
