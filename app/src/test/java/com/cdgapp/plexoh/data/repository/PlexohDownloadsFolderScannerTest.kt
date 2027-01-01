@@ -98,6 +98,62 @@ class PlexohDownloadsFolderScannerTest {
         assertEquals(2, result.size)
     }
 
+    private fun libraryRow(
+        id: String,
+        path: String?,
+        createdAtMillis: Long,
+        title: String = "song.mp3",
+        sizeBytes: Long = 100L
+    ) = com.cdgapp.plexoh.data.local.DownloadItemEntity(
+        id = id,
+        sourceUrl = "local://$id",
+        title = title,
+        localFilePath = path,
+        format = title.substringAfterLast('.', "mp3"),
+        resolution = "MP3",
+        sizeBytes = sizeBytes,
+        category = "MUSIC",
+        status = "COMPLETED",
+        progress = 100,
+        createdAtMillis = createdAtMillis
+    )
+
+    @Test
+    fun libraryRowsWithSameCanonicalLocationShowOnlyNewestRecord() {
+        val path = "/storage/emulated/0/Download/Plexoh/song.mp3"
+        val rows = listOf(
+            libraryRow("older", path, createdAtMillis = 1L),
+            libraryRow("newer", "file://$path", createdAtMillis = 2L)
+        )
+
+        val result = PlexohDownloadsFolderScanner.deduplicateLibraryRowsByLocation(rows)
+
+        assertEquals(1, result.size)
+        assertEquals("newer", result.single().id)
+    }
+
+    @Test
+    fun libraryRowsWithDifferentLocationsRemainDistinctEvenWithSameNameAndSize() {
+        val rows = listOf(
+            libraryRow("first", "/storage/emulated/0/Download/Plexoh/a/song.mp3", createdAtMillis = 2L),
+            libraryRow("second", "/storage/emulated/0/Download/Plexoh/b/song.mp3", createdAtMillis = 1L)
+        )
+
+        val result = PlexohDownloadsFolderScanner.deduplicateLibraryRowsByLocation(rows)
+
+        assertEquals(2, result.size)
+    }
+
+    @Test
+    fun libraryRowsWithoutLocalPathRemainDistinct() {
+        val rows = listOf(
+            libraryRow("first", null, createdAtMillis = 2L),
+            libraryRow("second", null, createdAtMillis = 1L)
+        )
+
+        assertEquals(2, PlexohDownloadsFolderScanner.deduplicateLibraryRowsByLocation(rows).size)
+    }
+
     @Test
     fun hlsPlaylistDetectionAcceptsM3u8NameOrExtensionCaseInsensitively() {
         assertTrue(PlexohDownloadsFolderScanner.isHlsPlaylist("playlist.m3u8"))

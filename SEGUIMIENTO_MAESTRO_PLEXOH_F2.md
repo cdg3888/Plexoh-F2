@@ -2274,3 +2274,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Pruebas añadidas:** dominio exacto/subdominios, límites de ruta, Secure, expiración, cookies de sesión y entradas/URL inválidas.
 - **Validación pendiente:** el lote requiere CI tras el commit. No se hizo build local, Release ni prueba física. No continuar con el siguiente lote hasta revisar Actions.
 - **Límite conocido:** no se pueden reconstruir los atributos originales de cookies WebView a partir del encabezado devuelto; el comportamiento se restringe deliberadamente para no ampliar dominio, ruta ni duración.
+
+
+## Corrección conservadora de duplicados visibles en Biblioteca — 1 de enero de 2027
+
+- **Base verificada:** rama `Remejoras-Cambios`, HEAD `fe6594e169f3f4740d1aee39f4c84ed8fb3af8fa`; CI #635 (run 53077455475) terminó en éxito para JVM, Robolectric, lint/análisis estático y compilación Debug; Release omitido.
+- **Cambio funcional:** el flujo `completedItems` elimina de la lista visible las filas completadas que tienen la misma identidad estable de ubicación, conservando la fila más reciente. Las filas sin ruta local se mantienen separadas por ID. No se borran filas de Room ni archivos físicos en este lote.
+- **Protección contra falsos positivos:** no se usa nombre+tamaño para deduplicar. Archivos ubicados en carpetas distintas siguen apareciendo por separado aunque compartan nombre y tamaño.
+- **Pruebas añadidas:** ruta física frente a `file://` de la misma ubicación; archivos distintos con igual nombre/tamaño; filas sin ubicación local.
+- **Limitación explícita:** esto corrige duplicados visibles cuando las rutas se pueden normalizar a la misma identidad. No consolida todavía registros históricos que apunten al mismo archivo mediante URI `content://` de proveedores distintos sin una ruta física verificable; no se debe declarar resuelto todo el problema hasta cubrir ese caso y revisar miniaturas/subtítulos compartidos.
+- **Validación:** pendiente de la CI generada por este commit. Sin build local, sin Release y sin prueba física en el Galaxy A7.

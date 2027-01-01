@@ -109,7 +109,7 @@ class RoomLibraryRepository @Inject constructor(
             downloadDao.observeCompletedDownloads().distinctUntilChanged(),
             missingLocalIds
         ) { entities, missingIds ->
-            entities
+            PlexohDownloadsFolderScanner.deduplicateLibraryRowsByLocation(entities)
                 .map { entity -> entityToLibraryItem(entity, isAvailable = entity.id !in missingIds && !entity.localFilePath.isNullOrBlank()) }
                 .distinctBy { it.id }
         }.stateIn(repoScope, SharingStarted.WhileSubscribed(5_000), emptyList())

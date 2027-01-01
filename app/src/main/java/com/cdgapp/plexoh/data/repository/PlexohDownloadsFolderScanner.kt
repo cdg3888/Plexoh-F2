@@ -63,6 +63,28 @@ internal object PlexohDownloadsFolderScanner {
     }
 
     /**
+     * Hides duplicate completed-library rows only when their stored locations resolve to the
+     * same stable identity. Never merges by display name or size, since separate files can
+     * legitimately share both. Rows without a local path remain distinct by ID.
+     *
+     * Newest rows win so rescanning does not let an older duplicate replace newer metadata.
+     */
+    internal fun deduplicateLibraryRowsByLocation(items: List<DownloadItemEntity>): List<DownloadItemEntity> {
+        val seen = HashSet<String>(items.size * 2)
+        return items
+            .sortedByDescending { it.createdAtMillis }
+            .filter { item ->
+                val path = item.localFilePath?.trim().orEmpty()
+                val identity = if (path.isBlank()) {
+                    "id:${item.id}"
+                } else {
+                    "path:${buildPathIdentity(path)}"
+                }
+                seen.add(identity)
+            }
+    }
+
+    /**
      * Stable identity for a physical file or SAF document. File paths and file:// URIs
      * resolve to the same canonical path; content:// identities remain URI-based.
      */
