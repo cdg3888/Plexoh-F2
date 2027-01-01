@@ -2255,3 +2255,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Cambio mínimo preparado:** envolver únicamente la llamada al framework con `runCatching`; cuando no esté disponible, conservar el fallback `/storage/emulated/0`. En dispositivo se sigue prefiriendo el directorio real del almacenamiento primario. No se cambia la identidad de proveedores desconocidos ni se fusiona por nombre/tamaño.
 - **Validación:** CI nueva pendiente; no se hizo compilación local, Release ni prueba física. La deduplicación de registros históricos y la cadena completa de miniaturas siguen sin confirmación en dispositivo.
 - **Restricciones:** mantener esta rama, no tocar `main`, no iniciar cambios adicionales hasta revisar la siguiente ejecución de Actions.
+
+
+## Pruebas directas de deduplicación multi-origen — 31 de diciembre de 2026
+
+- **Base verificada:** HEAD `6833f44a3b2853c3e5988e9b6276404f37400f3e`; CI #633 (53057092052) pasó: pruebas JVM, Robolectric, lint/análisis estático y compilación Debug; Release omitido.
+- **Siguiente lote:** se extrajo la operación de deduplicación ya usada por `scanAllSources` a una función interna pura, conservando el orden por prioridad de origen y la identidad basada en ruta física/URI. Se añaden pruebas directas para (a) conservar la representación de mayor prioridad cuando MediaStore y filesystem apuntan a la misma ruta, y (b) mantener dos rutas físicas diferentes aunque compartan nombre y tamaño.
+- **Alcance:** no cambia la política de identidad ni introduce fusión global por nombre+tamaño; solo permite probar explícitamente la lógica aplicada al lote de candidatos.
+- **Validación pendiente:** CI nueva requerida. Esto no sustituye una prueba integrada de dos escaneos reales ni la validación física de miniaturas en el Galaxy A7. No se hizo build local ni Release.
+- **Restricciones:** rama `Remejoras-Cambios`, sin cambios en `main`; no hacer otro commit mientras Actions esté activa/en cola.

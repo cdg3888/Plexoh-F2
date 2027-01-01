@@ -150,15 +150,24 @@ internal object PlexohDownloadsFolderScanner {
             candidates += scanFileDirectory(root)
         }
 
-        val deduplicated = candidates
-            .sortedBy { it.sourcePriority }
-            .distinctBy { buildPathIdentity(it.pathOrUri, it.physicalPathHint) }
+        val deduplicated = deduplicateDiscoveredFiles(candidates)
 
         return FolderScanOutcome(
             files = deduplicated,
             hasValidSafGrant = hasValidSafGrant
         )
     }
+
+    /**
+     * Deduplicate representations of the same physical file across SAF, MediaStore and
+     * filesystem scans, keeping the highest-priority source. Distinct physical paths stay
+     * separate even when their names and sizes match.
+     */
+    internal fun deduplicateDiscoveredFiles(
+        candidates: List<DiscoveredDownloadFile>
+    ): List<DiscoveredDownloadFile> =
+        candidates.sortedBy { it.sourcePriority }
+            .distinctBy { buildPathIdentity(it.pathOrUri, it.physicalPathHint) }
 
     fun buildImportedEntity(
         context: Context,

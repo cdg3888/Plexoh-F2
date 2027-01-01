@@ -48,6 +48,57 @@ class PlexohDownloadsFolderScannerTest {
     }
 
     @Test
+    fun deduplicateDiscoveredFilesKeepsHighestPriorityRepresentationOfSamePhysicalFile() {
+        val path = "/storage/emulated/0/Download/Plexoh/song.mp3"
+        val filesystem = DiscoveredDownloadFile(
+            pathOrUri = path,
+            displayName = "song.mp3",
+            sizeBytes = 120L,
+            lastModifiedMillis = 1L,
+            mimeType = "audio/mpeg",
+            batchFolderName = null,
+            sourcePriority = 3
+        )
+        val mediaStore = DiscoveredDownloadFile(
+            pathOrUri = "content://media/external/audio/media/42",
+            displayName = "song.mp3",
+            sizeBytes = 120L,
+            lastModifiedMillis = 1L,
+            mimeType = "audio/mpeg",
+            batchFolderName = null,
+            sourcePriority = 2,
+            physicalPathHint = path
+        )
+
+        val result = PlexohDownloadsFolderScanner.deduplicateDiscoveredFiles(listOf(filesystem, mediaStore))
+
+        assertEquals(1, result.size)
+        assertEquals(mediaStore.pathOrUri, result.single().pathOrUri)
+    }
+
+    @Test
+    fun deduplicateDiscoveredFilesKeepsDifferentPhysicalFilesWithSameNameAndSize() {
+        fun file(path: String) = DiscoveredDownloadFile(
+            pathOrUri = path,
+            displayName = "video.mp4",
+            sizeBytes = 500L,
+            lastModifiedMillis = 1L,
+            mimeType = "video/mp4",
+            batchFolderName = null,
+            sourcePriority = 1
+        )
+
+        val result = PlexohDownloadsFolderScanner.deduplicateDiscoveredFiles(
+            listOf(
+                file("/storage/emulated/0/Download/Plexoh/a/video.mp4"),
+                file("/storage/emulated/0/Download/Plexoh/b/video.mp4")
+            )
+        )
+
+        assertEquals(2, result.size)
+    }
+
+    @Test
     fun hlsPlaylistDetectionAcceptsM3u8NameOrExtensionCaseInsensitively() {
         assertTrue(PlexohDownloadsFolderScanner.isHlsPlaylist("playlist.m3u8"))
         assertTrue(PlexohDownloadsFolderScanner.isHlsPlaylist("M3U8"))
