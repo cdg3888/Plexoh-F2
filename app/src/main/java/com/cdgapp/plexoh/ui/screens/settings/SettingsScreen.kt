@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -98,6 +99,16 @@ import com.cdgapp.plexoh.BuildConfig
 import com.cdgapp.plexoh.domain.model.*
 import com.cdgapp.plexoh.ui.theme.PlexohColors
 import com.cdgapp.plexoh.ui.theme.plexohPalettePreview
+
+private fun settingsCategoryMatches(query: String, keywords: String): Boolean {
+    val normalizedQuery = query.trim().lowercase()
+    if (normalizedQuery.isEmpty()) return true
+
+    val normalizedKeywords = keywords.lowercase()
+    return normalizedQuery.split(Regex("\\s+"))
+        .filter(String::isNotBlank)
+        .all { term -> normalizedKeywords.contains(term) }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -220,7 +231,7 @@ fun SettingsScreen(
                         if (settingsSearch.isNotBlank()) {
                             IconButton(onClick = { settingsSearch = "" }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Refresh,
+                                    imageVector = Icons.Rounded.Close,
                                     contentDescription = "Limpiar búsqueda"
                                 )
                             }
@@ -233,7 +244,7 @@ fun SettingsScreen(
                 )
                 if (settingsSearch.isNotBlank()) {
                     Text(
-                        text = "Filtrando categorías por nombre. Borra la búsqueda para ver todos los ajustes.",
+                        text = "Se muestran las categorías que coinciden con todas las palabras buscadas.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PlexohColors.TextSecondary,
                         modifier = Modifier.padding(top = 6.dp)
@@ -243,7 +254,7 @@ fun SettingsScreen(
 
             // 1. LIBRERÍAS INDEPENDIENTES
             item(key = "section_libraries") {
-                if (settingsSearch.isBlank() || "librerías independientes actualizaciones yt-dlp newpipe ffmpeg libvlc media3".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "librerías independientes actualizaciones yt-dlp newpipe ffmpeg libvlc media3")) {
 
                 SettingsSectionHeader(Icons.Rounded.Extension, "Librerías Independientes")
                 Spacer(modifier = Modifier.height(8.dp))
@@ -503,7 +514,7 @@ fun SettingsScreen(
 
             // 2. COOKIES Y SESIÓN WEB
             item(key = "section_cookies") {
-                if (settingsSearch.isBlank() || "cookies sesiones web importar exportar sesión".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "cookies sesiones web importar exportar sesión")) {
 
                 SettingsSectionHeader(Icons.Rounded.Cookie, "Cookies y Sesiones Web")
                 Spacer(modifier = Modifier.height(8.dp))
@@ -629,7 +640,7 @@ fun SettingsScreen(
 }
 
             item(key = "section_cast") {
-                if (settingsSearch.isBlank() || "transmitir tv cast".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "transmitir tv cast")) {
 
                 SettingsSectionHeader(Icons.Rounded.Cast, "Transmitir a TV")
                 Spacer(modifier = Modifier.height(8.dp))
@@ -659,7 +670,7 @@ fun SettingsScreen(
 
             // 3. NAVEGADOR WEB Y ESCUDO
             item(key = "section_browser") {
-                if (settingsSearch.isBlank() || "navegador web javascript privacidad pestañas".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "navegador web javascript privacidad pestañas")) {
 
                 SettingsSectionHeader(Icons.Rounded.Public, "Navegador Web")
                 Spacer(modifier = Modifier.height(8.dp))
@@ -751,7 +762,7 @@ fun SettingsScreen(
 
             // 4. MEDIA SNIFFER Y DESCARGAS
             item(key = "section_sniffer_downloads") {
-                if (settingsSearch.isBlank() || "media sniffer descargas subtítulos".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "media sniffer descargas subtítulos")) {
 
                 SettingsSectionHeader(Icons.Rounded.Radar, "Media Sniffer y Descargas")
                 Spacer(modifier = Modifier.height(8.dp))
@@ -981,7 +992,7 @@ fun SettingsScreen(
 }
 
             item(key = "section_media_trimmer") {
-                if (settingsSearch.isBlank() || "motor de recorte audio video".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "motor de recorte audio video")) {
 
                 SettingsSectionHeader(Icons.Rounded.ContentCut, "Motor de Recorte (Audio y Video)")
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1047,7 +1058,7 @@ fun SettingsScreen(
 
             // 5. PERSONALIZACIÓN DE INICIO
             item(key = "section_appearance") {
-                if (settingsSearch.isBlank() || "personalización de inicio apariencia tema colores".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "personalización de inicio apariencia tema colores")) {
 
                 SettingsSectionHeader(Icons.Rounded.Palette, "Personalización de Inicio")
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1077,7 +1088,7 @@ fun SettingsScreen(
 }
 
             item(key = "section_turbo_capture") {
-                if (settingsSearch.isBlank() || "turbo captura descargas hilos subtítulos etiquetas".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "turbo captura descargas hilos subtítulos etiquetas")) {
 
                 TurboAndCaptureSettingsCard(
                     settings = settings,
@@ -1096,7 +1107,7 @@ fun SettingsScreen(
 }
 
             item(key = "section_security_backup") {
-                if (settingsSearch.isBlank() || "seguridad respaldo copias backup biométrico".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "seguridad respaldo copias backup biométrico")) {
 
                 SecurityAndBackupSettingsCard(
                     settings = settings,
@@ -1108,7 +1119,7 @@ fun SettingsScreen(
 }
 
             item(key = "section_diagnostics") {
-                if (settingsSearch.isBlank() || "diagnóstico registros logs".contains(settingsSearch.trim().lowercase())) {
+                if (settingsCategoryMatches(settingsSearch, "diagnóstico registros logs")) {
 
                 SettingsSectionHeader(Icons.Rounded.Description, "Diagnóstico")
                 Spacer(modifier = Modifier.height(8.dp))
