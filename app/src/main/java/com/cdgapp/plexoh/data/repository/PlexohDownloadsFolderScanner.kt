@@ -517,14 +517,14 @@ internal object PlexohDownloadsFolderScanner {
 
     internal fun isInsidePlexohRelativePath(relativePath: String, subfolder: String): Boolean {
         val normalized = relativePath.replace('\\', '/').trim('/')
-        val expectedPrefix = "${Environment.DIRECTORY_DOWNLOADS}/$subfolder"
+        val expectedPrefix = "$DOWNLOADS_RELATIVE_PATH/$subfolder"
         return normalized.equals(expectedPrefix, ignoreCase = true) ||
             normalized.startsWith("$expectedPrefix/", ignoreCase = true)
     }
 
     internal fun extractBatchFolderFromRelativePath(relativePath: String, subfolder: String): String? {
         val normalized = relativePath.replace('\\', '/').trim('/')
-        val bulkPrefix = "${Environment.DIRECTORY_DOWNLOADS}/$subfolder/Bulk/"
+        val bulkPrefix = "$DOWNLOADS_RELATIVE_PATH/$subfolder/Bulk/"
         val idx = normalized.indexOf(bulkPrefix, ignoreCase = true)
         if (idx < 0) return null
         val tail = normalized.substring(idx + bulkPrefix.length)
@@ -586,7 +586,7 @@ internal object PlexohDownloadsFolderScanner {
         }
     }
 
-    private const val MAX_SCAN_DEPTH = 4
+    // MediaStore RELATIVE_PATH uses the literal directory name; keeping this independent\n    // of Android framework stubs makes path validation deterministic in local JVM tests.\n    private const val DOWNLOADS_RELATIVE_PATH = "Download"\n\n    private const val MAX_SCAN_DEPTH = 4
     private const val PRIORITY_SAF = 0
     private const val PRIORITY_MEDIASTORE_DOWNLOADS = 1
     private const val PRIORITY_MEDIASTORE_MEDIA = 2
