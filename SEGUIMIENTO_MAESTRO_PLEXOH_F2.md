@@ -2333,3 +2333,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Interfaz:** controles accesibles para mover cada sitio arriba/abajo; el orden alimenta el administrador y los accesos fijados en Inicio. Los favoritos nuevos se colocan al principio y al eliminar un favorito se limpia su ID persistido.
 - **Compatibilidad:** favoritos antiguos sin orden guardado conservan orden por fecha hasta que se reordenen. No se cambia el formato de respaldo ni el comportamiento de navegación.
 - **Validación pendiente:** debe comprobarse con GitHub Actions (Debug, JVM, Robolectric y Lint); no se ejecutó build local ni Release. Tras validar, continuar la auditoría exhaustiva de funciones integradas y reconciliar las notas históricas del navegador con las correcciones posteriores.
+
+
+## Diagnóstico JVM, navegador y biblioteca — 1 de enero de 2027
+
+- **Rama:** `Remejoras-Cambios`.
+- **CI revisada:** ejecución #643 (`53224428467`), commit `82d897327a1192a3d01160e9c3a06b65bd174470`; Debug APK, Robolectric y lint finalizaron correctamente; la tarea JVM fue cancelada. El registro muestra inicio de `:app:testDebugUnitTest` a las 00:46:36 UTC del 2 de enero y no permite identificar una prueba concreta responsable. No afirmar que la suite JVM está resuelta.
+- **Acción aplicada:** commit `db4170192c5be20bb405597e7412142eed6f8839` en `app/build.gradle.kts`. Se configuró el registro de eventos individuales de pruebas (started/passed/skipped/failed) y excepciones completas para que una ejecución futura permita aislar la última prueba iniciada. No se habilitaron streams estándar para evitar ruido excesivo.
+- **Validación pendiente:** confirmar CI para el commit nuevo y usar sus registros/reportes para aislar la prueba lenta. No se ejecutó build local ni Release.
+- **Auditoría navegador:** `PlexohWebView.kt` ya evita leer propiedades del WebView en el interceptor principal; el popup usa `AtomicReference` y actualiza URL desde callbacks de navegación. Falta reproducir navegación en dispositivo/CI y validar aislamiento de cookies incógnitas; no borrar globalmente cookies normales.
+- **Auditoría biblioteca:** el escáner deduplica por identidad de ubicación y el repositorio repara miniaturas inválidas o ausentes. Existe riesgo no reproducido cuando varias URI `content://` representan el mismo archivo físico sin una pista de ruta física. Falta prueba de integración escaneo → Room → reparación de miniatura → interfaz.
+- **Siguientes pasos:** revisar la nueva ejecución y sus logs por prueba; después añadir pruebas específicas de navegación/popup y de la biblioteca, preservando archivos distintos aunque compartan nombre/tamaño. No considerar corregidos los problemas sin resultados verificables.
