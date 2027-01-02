@@ -1,3 +1,15 @@
+## Mejora de búsqueda de categorías en Ajustes — 1 de enero de 2027
+
+- **Rama:** `Remejoras-Cambios`. Se preservó la búsqueda de cambios en la rama autorizada.
+- **Cambio aplicado:** commit `312f1f47e1f2adbcaf5b9e9b52975c9ab57dbadd` — [ver commit](https://github.com/cdg3888/Plexoh-F2/commit/312f1f47e1f2adbcaf5b9e9b52975c9ab57dbadd).
+- **Archivo:** `app/src/main/java/com/cdgapp/plexoh/ui/screens/settings/SettingsScreen.kt`.
+- **Corrección:** los 10 filtros de categorías ahora separan la consulta en palabras y exigen que cada palabra coincida con las palabras clave de la categoría; la búsqueda vacía sigue mostrando todas las categorías. El botón para limpiar usa el icono de cerrar en vez del icono de actualizar y se actualizó el texto de ayuda.
+- **Validación:** CI #641 del commit anterior terminó correctamente. La consulta de ejecuciones asociadas al nuevo commit todavía no devolvió una ejecución; por tanto, **este cambio no se considera validado por CI todavía**. No se ejecutó build local ni Release.
+- **Pendientes siguientes:** confirmar el resultado de GitHub Actions; añadir pruebas de la lógica de búsqueda si la estructura de tests lo permite; continuar auditoría del crash de WebView y del aislamiento de cookies incógnito; después, revisar duplicados y miniaturas de biblioteca. No afirmar que estos problemas estén corregidos sin evidencia.
+- **Nota de alcance:** este cambio mejora la búsqueda de categorías, no la búsqueda individual de cada ajuste ni el plegado de secciones; esas funciones no se dan por implementadas.
+
+---
+
 ## Reparación de ubicación de imports — 1 de enero de 2027
 
 - **CI #637:** terminó con fallo en compilación Debug, Android Lint, Robolectric y pruebas JVM. La causa de compilación confirmada fue `PlexohBackupManager.kt:4:37 — imports are only allowed in the beginning of file`.
