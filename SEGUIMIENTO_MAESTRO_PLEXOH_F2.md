@@ -2631,3 +2631,12 @@ No se modificaron módulos funcionales, dependencias ni configuración de build 
 - **Validación pendiente:** ejecutar el flujo Debug Test en GitHub Actions y añadir/confirmar una prueba de regresión para destino no disponible. No se ejecutó build local ni Release.
 - **Auditoría en curso:** revisar el control de detección por categoría del Sniffer, tareas asíncronas de inspección HLS, contexto de peticiones WebView emergentes, concurrencia de descargas parciales, rutas de recorte, límites de memoria para carátulas y compatibilidad DLNA. Los riesgos estáticos no se consideran defectos confirmados hasta probarlos.
 - **No modificar sin pruebas adicionales:** política global HTTP/mixed-content, aislamiento de cookies de incógnito y URL de página de elementos de biblioteca; requieren verificar compatibilidad y semántica antes de corregir.
+
+
+## Diagnóstico acotado del atasco JVM — 2 de enero de 2027
+
+- **Estado previo verificado:** rama `Remejoras-Cambios`, HEAD `10a19b31151bdff3b9c72f8bae73db3816348cc7`. La ejecución #661 (`53290428257`) está terminada como `cancelled`; Robolectric, Lint/análisis estático y APK Debug finalizaron correctamente. No hay ejecución activa en el listado consultado.
+- **Problema:** el log de JVM se detuvo en `RealShieldFilterProviderTest > youtubeVideoAdPatternRequiresYouTubeOrGoogleVideoHost STARTED`, sin `PASSED` ni `FAILED`. El hecho no identifica por sí solo si se atasca el cuerpo del test, el setup/teardown o el worker de Gradle.
+- **Cambio de diagnóstico:** se añade un límite JUnit de 30 segundos solo a esta prueba y marcadores de fase alrededor de `applyProtectionMode`, `evaluateVideoAdRequest` y la aserción. La prueba y su expectativa funcional se conservan; no se omite ni se debilita. Los marcadores permiten localizar la última fase completada en el próximo log.
+- **Límite de la corrección:** esto acota el tiempo del método y mejora la evidencia, pero no se declara una causa raíz ni una corrección de producción confirmada. Si el atasco ocurre en `@Before`, `@After` o fuera del hilo de prueba, se deberá instrumentar ese ciclo por separado según los logs.
+- **Validación:** pendiente de la ejecución GitHub Actions que genere este cambio. No se ejecutó build local ni Release. No iniciar una segunda ejecución mientras la nueva CI esté activa.

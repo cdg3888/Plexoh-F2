@@ -226,16 +226,20 @@ class RealShieldFilterProviderTest {
         assertFalse(evaluation.shouldBlock)
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun youtubeVideoAdPatternRequiresYouTubeOrGoogleVideoHost() = runTest {
+        System.err.println("[ShieldTestTrace] youtubeVideoAdPattern: test body started")
         provider.applyProtectionMode(ShieldProtectionMode.STRICT)
+        System.err.println("[ShieldTestTrace] youtubeVideoAdPattern: protection mode applied")
 
         val evaluation = provider.evaluateVideoAdRequest(
             url = "https://example.org/path/youtube.com/pagead/test",
             pageHost = "youtube.com",
             isThirdParty = true
         )
+        System.err.println("[ShieldTestTrace] youtubeVideoAdPattern: evaluation completed")
 
         assertFalse(evaluation.shouldBlock)
+        System.err.println("[ShieldTestTrace] youtubeVideoAdPattern: assertion passed")
     }
 }
