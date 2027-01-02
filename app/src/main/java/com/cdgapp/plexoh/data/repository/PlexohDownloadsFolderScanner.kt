@@ -586,7 +586,11 @@ internal object PlexohDownloadsFolderScanner {
         }
     }
 
-    // MediaStore RELATIVE_PATH uses the literal directory name; keeping this independent\n    // of Android framework stubs makes path validation deterministic in local JVM tests.\n    private const val DOWNLOADS_RELATIVE_PATH = "Download"\n\n    private const val MAX_SCAN_DEPTH = 4
+    // MediaStore RELATIVE_PATH uses the literal directory name; keeping this independent
+    // of Android framework stubs makes path validation deterministic in local JVM tests.
+    private const val DOWNLOADS_RELATIVE_PATH = "Download"
+
+    private const val MAX_SCAN_DEPTH = 4
     private const val PRIORITY_SAF = 0
     private const val PRIORITY_MEDIASTORE_DOWNLOADS = 1
     private const val PRIORITY_MEDIASTORE_MEDIA = 2
