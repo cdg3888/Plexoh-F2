@@ -117,6 +117,7 @@ fun SettingsScreen(
     val diagnosticLogs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
     val diagnosticEnabled by viewModel.diagnosticEnabled.collectAsStateWithLifecycle()
     val cookieSessions by viewModel.cookieSessions.collectAsStateWithLifecycle()
+    var settingsSearch by remember { mutableStateOf("") }
 
     val cookieFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -198,8 +199,52 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            item(key = "settings_search") {
+                OutlinedTextField(
+                    value = settingsSearch,
+                    onValueChange = { settingsSearch = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_search_field"),
+                    singleLine = true,
+                    label = { Text("Buscar ajustes") },
+                    placeholder = { Text("Ej.: navegador, cookies, descargas, tema…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = PlexohColors.ElectricCyan
+                        )
+                    },
+                    trailingIcon = {
+                        if (settingsSearch.isNotBlank()) {
+                            IconButton(onClick = { settingsSearch = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Limpiar búsqueda"
+                                )
+                            }
+                        }
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PlexohColors.ElectricCyan,
+                        focusedLabelColor = PlexohColors.ElectricCyan
+                    )
+                )
+                if (settingsSearch.isNotBlank()) {
+                    Text(
+                        text = "Filtrando categorías por nombre. Borra la búsqueda para ver todos los ajustes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PlexohColors.TextSecondary,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            }
+
             // 1. LIBRERÍAS INDEPENDIENTES
             item(key = "section_libraries") {
+                if (settingsSearch.isBlank() || "librerías independientes actualizaciones yt-dlp newpipe ffmpeg libvlc media3".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.Extension, "Librerías Independientes")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -453,10 +498,13 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+                            }
+}
 
             // 2. COOKIES Y SESIÓN WEB
             item(key = "section_cookies") {
+                if (settingsSearch.isBlank() || "cookies sesiones web importar exportar sesión".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.Cookie, "Cookies y Sesiones Web")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -577,9 +625,12 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+                            }
+}
 
             item(key = "section_cast") {
+                if (settingsSearch.isBlank() || "transmitir tv cast".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.Cast, "Transmitir a TV")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -603,10 +654,13 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+                            }
+}
 
             // 3. NAVEGADOR WEB Y ESCUDO
             item(key = "section_browser") {
+                if (settingsSearch.isBlank() || "navegador web javascript privacidad pestañas".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.Public, "Navegador Web")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -692,10 +746,13 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+                            }
+}
 
             // 4. MEDIA SNIFFER Y DESCARGAS
             item(key = "section_sniffer_downloads") {
+                if (settingsSearch.isBlank() || "media sniffer descargas subtítulos".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.Radar, "Media Sniffer y Descargas")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -920,9 +977,12 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
+                            }
+}
 
             item(key = "section_media_trimmer") {
+                if (settingsSearch.isBlank() || "motor de recorte audio video".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.ContentCut, "Motor de Recorte (Audio y Video)")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -982,10 +1042,13 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
+                            }
+}
 
             // 5. PERSONALIZACIÓN DE INICIO
             item(key = "section_appearance") {
+                if (settingsSearch.isBlank() || "personalización de inicio apariencia tema colores".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.Palette, "Personalización de Inicio")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -1010,9 +1073,12 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
+                            }
+}
 
             item(key = "section_turbo_capture") {
+                if (settingsSearch.isBlank() || "turbo captura descargas hilos subtítulos etiquetas".contains(settingsSearch.trim().lowercase())) {
+
                 TurboAndCaptureSettingsCard(
                     settings = settings,
                     onTurboThreadsChange = viewModel::setTurboThreadsPerDownload,
@@ -1026,18 +1092,24 @@ fun SettingsScreen(
                     onClearCacheClick = viewModel::clearMultimediaCache,
                     onFeedback = viewModel::notifyFeedback
                 )
-            }
+                            }
+}
 
             item(key = "section_security_backup") {
+                if (settingsSearch.isBlank() || "seguridad respaldo copias backup biométrico".contains(settingsSearch.trim().lowercase())) {
+
                 SecurityAndBackupSettingsCard(
                     settings = settings,
                     onBiometricLockModeChange = viewModel::setBiometricLockMode,
                     onExportBackupClick = { exportBackupLauncher.launch("plexoh_respaldo.json") },
                     onImportBackupClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
                 )
-            }
+                            }
+}
 
             item(key = "section_diagnostics") {
+                if (settingsSearch.isBlank() || "diagnóstico registros logs".contains(settingsSearch.trim().lowercase())) {
+
                 SettingsSectionHeader(Icons.Rounded.Description, "Diagnóstico")
                 Spacer(modifier = Modifier.height(8.dp))
                 SettingsCard {
@@ -1209,7 +1281,8 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
+                            }
+}
         }
     }
 
