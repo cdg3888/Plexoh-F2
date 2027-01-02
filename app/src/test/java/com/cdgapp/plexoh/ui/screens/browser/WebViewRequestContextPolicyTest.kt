@@ -31,6 +31,30 @@ class WebViewRequestContextPolicyTest {
     }
 
     @Test
+    fun usesTrackedPopupDocumentWhenRefererIsMissing() {
+        assertEquals(
+            "https://popup.example/watch",
+            resolveRequestPageUrl(
+                refererUrl = null,
+                trackedPageUrl = "https://popup.example/watch",
+                fallbackPageUrl = null
+            )
+        )
+    }
+
+    @Test
+    fun ignoresInvalidTrackedUrlAndUsesValidFallback() {
+        assertEquals(
+            "https://main.example/",
+            resolveRequestPageUrl(
+                refererUrl = null,
+                trackedPageUrl = "file:///private/page",
+                fallbackPageUrl = "https://main.example/"
+            )
+        )
+    }
+
+    @Test
     fun rejectsNonWebAndBlankContexts() {
         assertNull(resolveRequestPageUrl("file:///private/page", "about:blank", null))
     }
