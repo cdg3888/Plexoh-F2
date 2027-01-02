@@ -2355,3 +2355,13 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Pendiente de validación:** esperar GitHub Actions para confirmar que compila y pasan las nuevas pruebas. Esta prueba unitaria no demuestra que el crash original esté resuelto en un dispositivo real.
 - **Pendiente del navegador:** aislamiento de cookies de incógnito, pruebas reales de navegación/popup, redirecciones entre hosts y medición de DoH/blob. No se cambió la política global de cookies ni las cabeceras de red.
 - **Restricciones:** no build local ni Release; mantener la rama `Remejoras-Cambios`; no hacer más commits mientras haya CI activa o en cola.
+
+## Estado verificado — deduplicación MediaStore sin DATA y CI #649 (2 de enero de 2027)
+
+- **Rama/commit:** `Remejoras-Cambios`, commit `85a509362ccac8368b66aff2f1efeff59f6d2bca` — [CI #649](https://github.com/cdg3888/Plexoh-F2/actions/runs/53238333687).
+- **Corrección de compilación:** CI #648 falló por dos secuencias de escape Kotlin inválidas en `PlexohDownloadsFolderScanner.kt`; se corrigieron los literales de barra y barra inversa en el commit indicado.
+- **Validación del commit 85a50936:** CI #649 finalizó `success`: compilación APK Debug Test arm64-v8a, pruebas JVM, Robolectric, Android Lint, Detekt y ktlint completaron correctamente. Release quedó omitido según la política del proyecto. Esto valida compilación y suites existentes, pero no demuestra todavía que la deduplicación MediaStore funcione en todos los casos reales.
+- **Pendiente de biblioteca:** añadir pruebas de regresión para `buildPrimaryExternalStoragePathHint` (volumen principal, rutas dentro/fuera de Download/Plexoh, nombres inválidos y archivos homónimos en carpetas distintas); verificar la identidad persistida en Room y la deduplicación en la interfaz. No afirmar resuelto el duplicado visible hasta tener evidencia específica.
+- **Pendiente de miniaturas:** validar el recorrido de reescaneo → metadatos/miniatura → Room → interfaz para archivos locales y codecs VP9/AV1; comparar con la ruta de descarga integrada.
+- **Pendiente de navegador:** el riesgo de acceso al WebView desde `shouldInterceptRequest` fue corregido en el código revisado, pero el crash original todavía requiere pruebas de navegación/popup y validación en dispositivo; siguen pendientes cookies de incógnito y otras pruebas de integración descritas arriba.
+- **Siguiente acción:** implementar pruebas de regresión de biblioteca con cambios mínimos, después ejecutar CI; no hacer commits mientras Actions esté activa/en cola. Mantener solo `Remejoras-Cambios`; sin builds locales ni Release.
