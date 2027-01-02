@@ -377,7 +377,8 @@ internal object PlexohDownloadsFolderScanner {
                 MediaStore.MediaColumns.DATE_MODIFIED,
                 MediaStore.MediaColumns.MIME_TYPE,
                 MediaStore.MediaColumns.RELATIVE_PATH,
-                MediaStore.MediaColumns.DATA
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.VOLUME_NAME
             )
             val relMarker = "${Environment.DIRECTORY_DOWNLOADS}/$subfolder"
             val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
@@ -399,6 +400,7 @@ internal object PlexohDownloadsFolderScanner {
                         val mimeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
                         val relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
                         val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                        val volumeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
 
                         while (cursor.moveToNext()) {
                             val id = if (idIdx >= 0) cursor.getLong(idIdx) else -1L
@@ -411,9 +413,18 @@ internal object PlexohDownloadsFolderScanner {
                             val modified = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
                             val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
                             // DATA is deprecated and may be null/denied; treat it only as a hint.
-                            val physicalPath = if (dataIdx >= 0 && !cursor.isNull(dataIdx)) {
+                            val dataPath = if (dataIdx >= 0 && !cursor.isNull(dataIdx)) {
                                 cursor.getString(dataIdx)?.takeIf { it.startsWith('/') && it.isNotBlank() }
                             } else null
+                            val volumeName = if (volumeIdx >= 0 && !cursor.isNull(volumeIdx)) {
+                                cursor.getString(volumeIdx)
+                            } else null
+                            val physicalPath = dataPath ?: buildPrimaryExternalStoragePathHint(
+                                volumeName = volumeName,
+                                relativePath = relPath,
+                                displayName = name,
+                                subfolder = subfolder
+                            )
                             val itemUri = ContentUris.withAppendedId(collectionUri, id)
                             results += DiscoveredDownloadFile(
                                 pathOrUri = itemUri.toString(),
@@ -480,6 +491,28 @@ internal object PlexohDownloadsFolderScanner {
         if (lower.endsWith(".part.json")) return true
         val ext = lower.substringAfterLast('.', "")
         return ext in TEMP_EXTENSIONS
+    }
+
+    /**
+     * MediaStore DATA can be unavailable on Android 10+. Only synthesize a physical identity
+     * for the primary shared-storage volume and a validated Plexoh Downloads path. Never infer
+     * a primary-storage path for secondary volumes or arbitrary content-provider URIs.
+     */
+    internal fun buildPrimaryExternalStoragePathHint(
+        volumeName: String?,
+        relativePath: String,
+        displayName: String,
+        subfolder: String
+    ): String? {
+        if (!volumeName.equals("external_primary", ignoreCase = true)) return null
+        if (displayName.isBlank() || displayName == "." || displayName == ".." ||
+            displayName.contains('/') || displayName.contains('\\\\')) return null
+        if (!isInsidePlexohRelativePath(relativePath, subfolder)) return null
+        val normalizedRelativePath = relativePath.replace('\\\\', '/').trim('/')
+        val root = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+            ?: File("/storage/emulated/0")
+        val candidate = File(File(root, normalizedRelativePath), displayName)
+        return runCatching { candidate.canonicalPath }.getOrDefault(candidate.absolutePath)
     }
 
     internal fun isInsidePlexohRelativePath(relativePath: String, subfolder: String): Boolean {
