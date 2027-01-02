@@ -2344,3 +2344,14 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Auditoría navegador:** `PlexohWebView.kt` ya evita leer propiedades del WebView en el interceptor principal; el popup usa `AtomicReference` y actualiza URL desde callbacks de navegación. Falta reproducir navegación en dispositivo/CI y validar aislamiento de cookies incógnitas; no borrar globalmente cookies normales.
 - **Auditoría biblioteca:** el escáner deduplica por identidad de ubicación y el repositorio repara miniaturas inválidas o ausentes. Existe riesgo no reproducido cuando varias URI `content://` representan el mismo archivo físico sin una pista de ruta física. Falta prueba de integración escaneo → Room → reparación de miniatura → interfaz.
 - **Siguientes pasos:** revisar la nueva ejecución y sus logs por prueba; después añadir pruebas específicas de navegación/popup y de la biblioteca, preservando archivos distintos aunque compartan nombre/tamaño. No considerar corregidos los problemas sin resultados verificables.
+
+
+## Validación dirigida — contexto de solicitudes WebView y ventanas emergentes (1 de enero de 2027)
+
+- **Base:** rama `Remejoras-Cambios`; CI #645 (`53231506580`) terminó correctamente. No había ejecuciones activas ni en cola al iniciar esta tarea.
+- **Revisión del código actual:** el `shouldInterceptRequest()` principal no consulta propiedades del WebView; resuelve el contexto con el Referer de la solicitud y el estado de página rastreado. El interceptor del popup usa un `AtomicReference<String?>` propio y `resolveRequestPageUrl()`, sin leer `wv.url` en el hilo de recursos.
+- **Pruebas añadidas:** el test de política ahora comprueba que el contexto del popup se usa si falta Referer y que una URL rastreada inválida se descarta a favor de un fallback HTTP(S) válido.
+- **Commit de pruebas:** `84ca8fc7262490a8f4b6d985b4b5bafda78093e5`.
+- **Pendiente de validación:** esperar GitHub Actions para confirmar que compila y pasan las nuevas pruebas. Esta prueba unitaria no demuestra que el crash original esté resuelto en un dispositivo real.
+- **Pendiente del navegador:** aislamiento de cookies de incógnito, pruebas reales de navegación/popup, redirecciones entre hosts y medición de DoH/blob. No se cambió la política global de cookies ni las cabeceras de red.
+- **Restricciones:** no build local ni Release; mantener la rama `Remejoras-Cambios`; no hacer más commits mientras haya CI activa o en cola.
