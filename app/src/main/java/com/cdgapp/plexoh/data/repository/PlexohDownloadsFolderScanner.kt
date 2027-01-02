@@ -506,9 +506,9 @@ internal object PlexohDownloadsFolderScanner {
     ): String? {
         if (!volumeName.equals("external_primary", ignoreCase = true)) return null
         if (displayName.isBlank() || displayName == "." || displayName == ".." ||
-            displayName.contains('/') || displayName.contains('\\\\')) return null
+            displayName.contains('/') || displayName.contains('\\')) return null
         if (!isInsidePlexohRelativePath(relativePath, subfolder)) return null
-        val normalizedRelativePath = relativePath.replace('\\\\', '/').trim('/')
+        val normalizedRelativePath = relativePath.replace('\\', '/').trim('/')
         val root = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
             ?: File("/storage/emulated/0")
         val candidate = File(File(root, normalizedRelativePath), displayName)
