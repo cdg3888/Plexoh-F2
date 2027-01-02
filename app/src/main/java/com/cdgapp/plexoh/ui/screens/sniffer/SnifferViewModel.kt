@@ -324,7 +324,9 @@ class SnifferViewModel @Inject constructor(
             }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
+                    val output = context.contentResolver.openOutputStream(uri)
+                        ?: error("No se pudo abrir el destino de exportación")
+                    output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
                 }.isSuccess
             }
             _uiState.update {

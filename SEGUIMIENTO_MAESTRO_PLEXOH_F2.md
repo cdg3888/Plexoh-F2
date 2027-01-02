@@ -2621,3 +2621,13 @@ No se modificaron módulos funcionales, dependencias ni configuración de build 
 5. Continuar la auditoría del puente del navegador, HLS/DASH, Chromecast, miniaturas y herramientas multimedia; registrar aparte los riesgos no reproducidos.
 
 **Restricciones vigentes:** no usar `main`, no crear ramas, no hacer builds locales, no ejecutar Release, no usar FFmpeg para extracción instrumental de Karaoke IA, preservar NewPipe/yt-dlp y las funciones existentes, y no escribir código/commits mientras Actions esté activa o en cola.
+
+
+## Corrección agrupada — exportación del Sniffer y continuidad de auditoría (2 de enero de 2027)
+
+- **Rama:** `Remejoras-Cambios`; base revisada: `6f4565e2cf24455795e6dcd50629b38e6667f0a9`, CI #660 correcta.
+- **Corrección aplicada:** en `SnifferViewModel.exportSelectedToUri()`, la apertura del destino de exportación ahora falla explícitamente si `ContentResolver.openOutputStream(uri)` devuelve `null`. Antes, el bloque podía considerarse exitoso sin haber escrito contenido. La escritura usa UTF-8 explícitamente.
+- **Alcance:** cambio puntual; no modifica filtros, detección de medios, cola de descargas ni otros exportadores.
+- **Validación pendiente:** ejecutar el flujo Debug Test en GitHub Actions y añadir/confirmar una prueba de regresión para destino no disponible. No se ejecutó build local ni Release.
+- **Auditoría en curso:** revisar el control de detección por categoría del Sniffer, tareas asíncronas de inspección HLS, contexto de peticiones WebView emergentes, concurrencia de descargas parciales, rutas de recorte, límites de memoria para carátulas y compatibilidad DLNA. Los riesgos estáticos no se consideran defectos confirmados hasta probarlos.
+- **No modificar sin pruebas adicionales:** política global HTTP/mixed-content, aislamiento de cookies de incógnito y URL de página de elementos de biblioteca; requieren verificar compatibilidad y semántica antes de corregir.
