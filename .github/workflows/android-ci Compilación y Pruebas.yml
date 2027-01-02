@@ -74,10 +74,11 @@ jobs:
             :app:koverXmlReportDebug \
             --continue \
             --warning-mode all \
-            --no-configuration-cache \
+            --build-cache \
+            --configuration-cache \
             --max-workers=1 \
             --stacktrace \
-            --info
+            --console=plain
       - name: Publicar reportes de cobertura Kover
         if: always()
         uses: actions/upload-artifact@v7
