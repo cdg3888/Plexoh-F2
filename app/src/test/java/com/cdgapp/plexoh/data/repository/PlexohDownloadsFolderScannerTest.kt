@@ -162,4 +162,79 @@ class PlexohDownloadsFolderScannerTest {
         assertFalse(PlexohDownloadsFolderScanner.isHlsPlaylist("playlist.m3u"))
         assertFalse(PlexohDownloadsFolderScanner.isHlsPlaylist("video.mp4.m3u8.tmp"))
     }
+
+    @Test
+    fun primaryExternalStoragePathHintBuildsPathForPlexohDownloads() {
+        val result = PlexohDownloadsFolderScanner.buildPrimaryExternalStoragePathHint(
+            volumeName = "external_primary",
+            relativePath = "Download/Plexoh/",
+            displayName = "song.mp3",
+            subfolder = "Plexoh"
+        )
+
+        assertTrue(result != null)
+        assertTrue(result!!.replace('\\\\', '/').endsWith("/Download/Plexoh/song.mp3"))
+    }
+
+    @Test
+    fun primaryExternalStoragePathHintRejectsSecondaryVolumes() {
+        assertEquals(
+            null,
+            PlexohDownloadsFolderScanner.buildPrimaryExternalStoragePathHint(
+                volumeName = "ABCD-1234",
+                relativePath = "Download/Plexoh/",
+                displayName = "song.mp3",
+                subfolder = "Plexoh"
+            )
+        )
+    }
+
+    @Test
+    fun primaryExternalStoragePathHintRejectsPathsOutsidePlexohDownloads() {
+        assertEquals(
+            null,
+            PlexohDownloadsFolderScanner.buildPrimaryExternalStoragePathHint(
+                volumeName = "external_primary",
+                relativePath = "Music/",
+                displayName = "song.mp3",
+                subfolder = "Plexoh"
+            )
+        )
+    }
+
+    @Test
+    fun primaryExternalStoragePathHintRejectsTraversalAndPathSeparatorsInDisplayName() {
+        listOf("../song.mp3", "nested/song.mp3", "nested\\\\song.mp3", ".", "..").forEach { name ->
+            assertEquals(
+                null,
+                PlexohDownloadsFolderScanner.buildPrimaryExternalStoragePathHint(
+                    volumeName = "external_primary",
+                    relativePath = "Download/Plexoh/",
+                    displayName = name,
+                    subfolder = "Plexoh"
+                )
+            )
+        }
+    }
+
+    @Test
+    fun primaryExternalStoragePathHintKeepsDifferentSubfoldersDistinct() {
+        val first = PlexohDownloadsFolderScanner.buildPrimaryExternalStoragePathHint(
+            volumeName = "external_primary",
+            relativePath = "Download/Plexoh/a/",
+            displayName = "video.mp4",
+            subfolder = "Plexoh"
+        )
+        val second = PlexohDownloadsFolderScanner.buildPrimaryExternalStoragePathHint(
+            volumeName = "external_primary",
+            relativePath = "Download/Plexoh/b/",
+            displayName = "video.mp4",
+            subfolder = "Plexoh"
+        )
+
+        assertTrue(first != null)
+        assertTrue(second != null)
+        assertFalse(first == second)
+    }
+
 }
