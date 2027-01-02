@@ -2579,3 +2579,45 @@ Antes de integrar funciones nuevas, revisar el resto de `MediaTrimmerEngine` y `
 6. Solo tras esos controles, empezar compresión por tamaño objetivo y conversión con Media3 Transformer; mantener intacta la extracción instrumental de Karaoke IA y las funciones Sniffer/NewPipe/yt-dlp.
 
 No se modificaron módulos funcionales, dependencias ni configuración de build en esta pasada. Mantener la rama `Remejoras-Cambios`; no builds locales ni Release, y no commits mientras Actions esté activa/en cola.
+
+
+## Auditoría exhaustiva continuada — 2 de enero de 2027 (pasada de seguimiento)
+
+**Rama:** `Remejoras-Cambios`. **Estado:** auditoría en curso; esta actualización documenta evidencia estática y no afirma que los riesgos se hayan reproducido. Se comprobó que las últimas ocho ejecuciones visibles de Actions en esta rama estaban completadas; la #659 (`53261727764`) está cancelada. No se lanzó una ejecución nueva.
+
+### Shield / prueba JVM bloqueada
+
+- La prueba `RealShieldFilterProviderTest.trackerExplicitScriptPatternDoesNotBlockFirstPartyResource` quedó registrada como `STARTED` y no emitió `PASSED` ni `FAILED` antes de la cancelación de la ejecución #659. No es correcto considerar esta prueba aprobada ni concluir que su método sea la causa raíz.
+- `RealShieldFilterProvider` inicia una `CoroutineScope(SupervisorJob() + Dispatchers.IO)` en el constructor y en `init` lanza tareas para cargar allowlist/reglas y programar sincronización automática. `release()` cancela el scope. La prueba crea y cierra Room in-memory por caso y usa preferencias/directorio `shield_rules` compartidos dentro del contexto Robolectric. Esto justifica revisar carreras de inicialización, limpieza y estado compartido, pero todavía no demuestra una carrera.
+- `applyProtectionMode(STRICT)` delega en `updateConfig`; la URL de primera parte de la prueba no requiere una consulta de red en el propio `evaluateTrackerRequest`. Se debe inspeccionar `updateConfig`, el método de evaluación completo, el XML de resultados y los hilos del worker antes de proponer una corrección.
+- El workflow tiene `timeout-minutes: 20` para el job JVM y ejecuta `testDebugUnitTest --continue --no-configuration-cache --max-workers=1`. En la ejecución cancelada el test anterior de la misma clase terminó correctamente; la siguiente no produjo resultado. No se debe debilitar ni eliminar la prueba para acelerar CI.
+
+### Sniffer: detección frente a filtros visuales
+
+- `SnifferScreen.kt` presenta chips de `SnifferMediaTypeFilter` (ALL y categorías); `SnifferViewModel.groupedStreams` combina el flujo `detectedStreams` con configuración de filtros y aplica `RealStreamSnifferEngine.filterStreams`. Esto demuestra filtrado de presentación, no un interruptor de activación del detector.
+- En `RealStreamSnifferEngine.inspectNetworkRequest`, la petición se analiza y se añade a `_detectedStreams`; si es HLS/DASH, también puede lanzar `inspectManifestResolutionsAsync`. No se observó en el camino inspeccionado una configuración de categorías habilitadas que impida la detección antes de analizar y registrar recursos.
+- **Requisito pendiente de implementación/verificación:** apagar una categoría debe detener su detección activa, eliminar resultados existentes de esa categoría y evitar que tareas asíncronas en vuelo los vuelvan a insertar; al reactivar, respetar el requisito de actualización de página/full detection. Deben agregarse pruebas de apagado, limpieza, carrera de manifest async y preservación de otras categorías. Los filtros de calidad/formato/duración deben seguir siendo filtros de presentación independientes.
+- Mantener pendiente la configuración de perfiles de detección por dominio (p. ej. audio en un dominio y vídeo/imágenes en otro) y la auditoría del puente WebView, redirecciones, credenciales, HLS/DASH y envío a Chromecast.
+
+### Biblioteca y descargas: precisión de la auditoría
+
+- En la versión actual revisada de `RoomLibraryRepository`, `enqueueDownloadPersisted` guarda `sourceUrl`, plataforma calculada desde esa URL, categoría y metadatos de la descarga; la fila queda persistida antes de pedir a WorkManager que programe el trabajo. Si el enqueue falla, conserva la fila para recuperación. Esto es una protección existente, no prueba por sí sola de que cada descarga completada produzca exactamente un elemento de biblioteca.
+- En `LibraryViewModel` actual se mapea `entity.pageUrl` a `WatchLaterItem.pageUrl`; por tanto, la afirmación antigua de que ese mapeo siempre escribe una URL vacía debe tratarse como no verificada en el estado actual. Aún falta seguir el origen de `pageUrl` desde la detección/descarga hasta la entidad y probar enlaces originales, deduplicación y exportación genérica de enlaces.
+- Sigue pendiente verificar que los chips de plataforma vacíos no aparezcan, que el reescaneo de la carpeta sea idempotente, que los archivos fallidos/incompletos no se publiquen y que las miniaturas de VP9/AV1/audio se regeneren después del reescaneo.
+
+### Recorte y DLNA: confirmación estática de riesgos
+
+- `MediaTrimmerEngine.trimMedia` limita el inicio a cero y fuerza una duración mínima de 500 ms, pero en el fragmento inspeccionado no valida inicio/fin contra la duración real del medio. No se observó timeout global explícito para toda la operación. FFmpeg con `-ss` previo a `-i` y `-c copy` no garantiza precisión de fotograma.
+- `DlnaCompatibilityTranscoder.prepareCompatibleFile` copia `content://` a caché con `input.copyTo(output)` sin límite explícito, comprobación de espacio ni cancelación dentro del bucle. `runTranscodeLocked` usa `waitFor()` sin timeout visible y valida salida por código cero/archivo no vacío. La cancelación se realiza mediante una referencia compartida `activeProcess`; hay que probar su semántica con peticiones concurrentes.
+- El temporal `dlna_src_*.tmp` se limpia por una rutina de antigüedad/tamaño, no necesariamente al finalizar cada petición. Confirmar limpieza inmediata segura y no borrar un archivo todavía en uso.
+- Estos puntos siguen siendo hallazgos de revisión estática; falta añadir pruebas deterministas de timeout/cancelación, espacio insuficiente, fallos de copia, validez de pistas y archivos temporales.
+
+### Próximas tareas priorizadas
+
+1. Investigar la causa raíz del test JVM con reportes y análisis de `updateConfig`/evaluación/initialization; no cambiar la lógica de producción ni desactivar pruebas sin evidencia.
+2. Diseñar pruebas de engine para interruptores de categorías del Sniffer y evitar repoblación asíncrona.
+3. Completar el recorrido de `pageUrl`, exportación de enlaces y deduplicación de descargas/biblioteca.
+4. Añadir pruebas de límites, timeout/cancelación y limpieza para recorte y DLNA.
+5. Continuar la auditoría del puente del navegador, HLS/DASH, Chromecast, miniaturas y herramientas multimedia; registrar aparte los riesgos no reproducidos.
+
+**Restricciones vigentes:** no usar `main`, no crear ramas, no hacer builds locales, no ejecutar Release, no usar FFmpeg para extracción instrumental de Karaoke IA, preservar NewPipe/yt-dlp y las funciones existentes, y no escribir código/commits mientras Actions esté activa o en cola.
