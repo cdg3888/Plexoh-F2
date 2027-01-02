@@ -2385,3 +2385,12 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Alcance deliberadamente mínimo:** se conserva la validación de volumen primario, nombre de archivo y prefijo/carpeta Plexoh. No se cambian los permisos ni las rutas físicas.
 - **Validación pendiente:** ejecutar GitHub Actions sobre este commit y confirmar que las dos pruebas fallidas pasan; no se hizo build local ni Release. Hasta que termine CI, esta corrección no se considera validada.
 - **Caché Gradle:** CI #653 guardó la entrada de configuración, pero el log de `setup-gradle` informó caché mejorada en modo solo lectura y cero entradas restauradas/guardadas en esta rama. No se habilitó escritura cruzada entre ramas sin revisar antes las implicaciones de seguridad/configuración.
+
+
+## Validación de la corrección del escáner — CI #655 — 2 de enero de 2027
+
+- **Commit validado:** `263a3b65b98ca9040cedb835766df606f791ec94` en `Remejoras-Cambios`.
+- **Ejecución:** [CI #655](https://github.com/cdg3888/Plexoh-F2/actions/runs/53248281270) terminó con resultado **success**.
+- **Resultados comprobados:** pruebas unitarias JVM y Kover móvil finalizaron correctamente (`BUILD SUCCESSFUL in 4m 43s`); Lint/Detekt/ktlint, Robolectric y compilación APK Debug arm64-v8a también pasaron. Release quedó omitido conforme a la política del proyecto.
+- **Conclusión:** la corrección de las rutas relativas pasó la suite JVM completa en el commit final. Se confirma validación de CI, no prueba en dispositivo físico.
+- **Siguiente paso de auditoría:** continuar con el reporte de duplicados y miniaturas de la biblioteca (separar identidad física de archivo y disponibilidad de thumbnail), sin alterar la lógica ya validada. Después seguir con la auditoría de seguridad e integración del WebView. No iniciar cambios mientras haya CI activa/en cola; mantener la rama `Remejoras-Cambios`, sin builds locales ni Release.
