@@ -173,7 +173,7 @@ class PlexohDownloadsFolderScannerTest {
         )
 
         assertTrue(result != null)
-        assertTrue(result!!.replace('\\\\', '/').endsWith("/Download/Plexoh/song.mp3"))
+        assertTrue(result!!.replace('\\', '/').endsWith("/Download/Plexoh/song.mp3"))
     }
 
     @Test
