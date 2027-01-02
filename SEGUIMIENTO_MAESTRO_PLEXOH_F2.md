@@ -2640,3 +2640,14 @@ No se modificaron módulos funcionales, dependencias ni configuración de build 
 - **Cambio de diagnóstico:** se añade un límite JUnit de 30 segundos solo a esta prueba y marcadores de fase alrededor de `applyProtectionMode`, `evaluateVideoAdRequest` y la aserción. La prueba y su expectativa funcional se conservan; no se omite ni se debilita. Los marcadores permiten localizar la última fase completada en el próximo log.
 - **Límite de la corrección:** esto acota el tiempo del método y mejora la evidencia, pero no se declara una causa raíz ni una corrección de producción confirmada. Si el atasco ocurre en `@Before`, `@After` o fuera del hilo de prueba, se deberá instrumentar ese ciclo por separado según los logs.
 - **Validación:** pendiente de la ejecución GitHub Actions que genere este cambio. No se ejecutó build local ni Release. No iniciar una segunda ejecución mientras la nueva CI esté activa.
+
+
+## Resultado de validación — diagnóstico JVM (CI #662, 2 de enero de 2027)
+
+- **Commit validado:** `625047cb42b2de7ca5282a6ccdf2d62ea81b460b`.
+- **Ejecución:** [Debug Test #662](https://github.com/cdg3888/Plexoh-F2/actions/runs/53304723869), concluida con éxito.
+- **Jobs:** Pruebas Unitarias (JVM) = success; Pruebas Robolectric = success; Lint y Análisis Estático = success; Compilar APK Debug = success; Release = skipped según la configuración prevista.
+- **Evidencia clave:** `youtubeVideoAdPatternRequiresYouTubeOrGoogleVideoHost STARTED` seguido de `PASSED`; el job JVM informa `BUILD SUCCESSFUL in 4m 52s`. En esta ejecución el atasco no se reprodujo.
+- **Conclusión prudente:** el límite y los marcadores de diagnóstico no alteraron la expectativa funcional y la prueba pasó. Esto no demuestra la causa del atasco anterior ni garantiza que no vuelva a ocurrir. Mantener la prueba; si se repite, recopilar log completo y fases antes de modificar producción.
+- **Siguiente prioridad:** continuar auditoría exhaustiva por lotes empezando por interruptores de detección por categoría del Sniffer y la carrera de inspección asíncrona HLS/DASH; después verificar flujo de URL original/deduplicación de biblioteca, límites/cancelación de recorte y DLNA, y puente WebView. Hacer cambios mínimos respaldados por pruebas, preservar funciones existentes y no tocar el tema de fotos como material de investigación.
+- **Restricciones:** rama `Remejoras-Cambios`; sin build local ni Release; no iniciar trabajo de escritura mientras haya CI activa o en cola.
