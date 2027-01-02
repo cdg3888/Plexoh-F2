@@ -2539,3 +2539,43 @@ Ya existen reproductores, extracción/descarga, efectos de reproducción, recort
 ### Próxima etapa
 
 Antes de integrar funciones nuevas, revisar el resto de `MediaTrimmerEngine` y `DlnaCompatibilityTranscoder` para verificar timeout/cancelación, precisión, validación de salida y publicación atómica; luego añadir pruebas específicas mínimas. Después realizar auditoría de licencias FFmpeg y reutilización de Media3 Transformer. Mantener las restricciones del plan multimedia: solo `Remejoras-Cambios`, sin builds locales ni Release y sin commits mientras Actions esté activa/en cola.
+
+
+## Segunda pasada de auditoría multimedia: recorte y DLNA — 2 de enero de 2027
+
+**Estado: revisión estática ampliada completada; no se cambió código funcional.** Base: rama `Remejoras-Cambios`, HEAD previo `21ddc62e9fc263485b5f1e2019c5c1ee4f6b3b85`. CI #658 (`53259563399`) finalizó `success` para ese commit documental. No había ejecuciones activas/en cola antes de este registro. Esta auditoría es estática: los riesgos señalados requieren pruebas específicas antes de declararlos reproducidos.
+
+### Hallazgos nuevos de prioridad alta
+
+1. **Recorte sin validar el intervalo contra la duración del medio:** `MediaTrimmerEngine.trimMedia` normaliza inicio a cero y fin a, como mínimo, inicio + 500 ms, pero en el fragmento revisado no comprueba que inicio/fin estén dentro de la duración real. Puede provocar errores de exportación o resultados más cortos que los solicitados. Agregar validación de duración y casos de origen sin duración/metadatos legibles.
+2. **No hay timeout global visible en los dos motores de recorte:** el proceso FFmpeg espera salida y código de terminación, con cancelación ligada a la coroutine, pero no se observa límite temporal explícito. Media3 Transformer también espera callbacks sin timeout de operación. Añadir timeout cancelable y limpieza garantizada; no introducir timeouts arbitrarios sin considerar archivos grandes/dispositivo lento.
+3. **Corte por copia de flujos:** FFmpeg usa `-ss` antes de `-i` y `-c copy` para recorte general. La posición exacta depende del índice/keyframes y del contenedor; no prometer precisión de fotograma. Definir/pruebar política de recodificación opcional o informar la limitación.
+4. **Copia de URI content:// en DLNA sin límite de tamaño:** `DlnaCompatibilityTranscoder.prepareCompatibleFile` copia la entrada con `input.copyTo(output)` a `cacheDir` sin límite de bytes, comprobar espacio disponible o cancelación dentro del bucle. En archivos grandes puede consumir todo el almacenamiento de caché. Debe usar copia acotada, revisar espacio disponible y borrar el temporal si la copia falla.
+5. **Timeout y cancelación de transcodificación DLNA:** `runTranscodeLocked` drena el stdout/stderr y espera `waitFor()` sin timeout explícito. `cancelActiveTranscode()` cancela mediante una referencia global `activeProcess`; la asociación entre una petición concreta y el proceso activo no se identifica por trabajo, por lo que hay que probar carreras entre llamadas concurrentes/cancelación. La salida se acepta si el proceso retorna 0 y el archivo no está vacío; no se valida que contenga pistas decodificables/duración razonable.
+6. **Temporales DLNA:** las entradas `dlna_src_*.tmp` permanecen en caché hasta la limpieza de archivos antiguos; añadir `finally` para limpiar el temporal de la petición una vez completado el transcode, sin borrar archivos que otra petición aún utilice.
+
+### Hallazgos de prioridad media
+
+- `MediaTechnicalInfoExtractor` clasifica `file://` con `removePrefix("file://")` en vez de normalizar URI y decodificar espacios/escapes; puede no leer correctamente rutas con espacios o caracteres escapados. Unificar la normalización con utilidades URI seguras y añadir pruebas para ruta absoluta, `file://` con espacios, `content://` y permisos revocados.
+- El extractor técnico oculta excepciones de `MediaExtractor` y `MediaMetadataRetriever` y devuelve valores por defecto. Es tolerante, pero la interfaz debe distinguir “no disponible/no compatible” de valores cero cuando sea importante para la conversión.
+- El archivo DLNA en caché se reutiliza por hash de ruta y `lastModified`, comprobando únicamente que exista y no esté vacío. Para evitar resultados incompletos/caducados, considerar un marcador de finalización o validar el contenedor antes de reutilizarlo.
+- El transcodificador fuerza H.264/libx264 + AAC y parámetros de perfil/CRF, pero no se ha confirmado que el binario distribuido contenga `libx264`. Si no está disponible, la transcodificación falla y se devuelve el original; la experiencia de usuario debe indicar explícitamente que no se pudo convertir en lugar de dar por hecho que el archivo ya es compatible.
+- Miniaturas: ya hay validación de JPEG y tamaños de decodificación reducidos en validación; todavía falta prueba de integración en archivos de vídeo/audio reales y del recorrido completo de reescaneo. No se ha demostrado que los problemas de VP9/AV1 estén resueltos en el teléfono.
+
+### Elementos que sí están presentes
+
+- El recorte elimina la salida temporal tras errores/finalización y propaga `CancellationException`; el camino FFmpeg destruye el proceso ante cancelación y ante fallos de lectura/callback.
+- Media3 Transformer tiene listener de finalización/error, progreso y llamada a `cancel()` al cancelar la coroutine.
+- DLNA serializa la transcodificación con `Mutex`, drena la salida del proceso para evitar bloqueo de tubería y elimina el archivo de salida si el proceso falla.
+- Los tests vistos de miniaturas validan límites de copia, directorios distintos y JPEG corruptos/truncados. No cubren los casos de integración anteriores.
+
+### Orden de corrección recomendado (no ejecutado todavía)
+
+1. Añadir pruebas deterministas para límites de recorte, cancelación/timeout y limpieza de temporales.
+2. Corregir copia de URI DLNA para acotarla y limpiar siempre; definir semántica de cancelación por petición y timeout.
+3. Validar salidas exportadas (pistas/duración/formato cuando se pueda) antes de publicar/reutilizar.
+4. Normalizar URI en información técnica y verificar con tests de espacios/escapes/permisos.
+5. Auditar licencia/configuración efectiva del FFmpeg distribuido y disponibilidad de `libx264`/AAC.
+6. Solo tras esos controles, empezar compresión por tamaño objetivo y conversión con Media3 Transformer; mantener intacta la extracción instrumental de Karaoke IA y las funciones Sniffer/NewPipe/yt-dlp.
+
+No se modificaron módulos funcionales, dependencias ni configuración de build en esta pasada. Mantener la rama `Remejoras-Cambios`; no builds locales ni Release, y no commits mientras Actions esté activa/en cola.
