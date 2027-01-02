@@ -2394,3 +2394,113 @@ No hay base para dar una fecha exacta ni afirmar “lista para vender” solo co
 - **Resultados comprobados:** pruebas unitarias JVM y Kover móvil finalizaron correctamente (`BUILD SUCCESSFUL in 4m 43s`); Lint/Detekt/ktlint, Robolectric y compilación APK Debug arm64-v8a también pasaron. Release quedó omitido conforme a la política del proyecto.
 - **Conclusión:** la corrección de las rutas relativas pasó la suite JVM completa en el commit final. Se confirma validación de CI, no prueba en dispositivo físico.
 - **Siguiente paso de auditoría:** continuar con el reporte de duplicados y miniaturas de la biblioteca (separar identidad física de archivo y disponibilidad de thumbnail), sin alterar la lógica ya validada. Después seguir con la auditoría de seguridad e integración del WebView. No iniciar cambios mientras haya CI activa/en cola; mantener la rama `Remejoras-Cambios`, sin builds locales ni Release.
+
+
+---
+
+## Plan maestro — nuevas herramientas de audio/vídeo y edición multipista (2 de enero de 2027)
+
+**Estado general: PLANIFICADO; no declarar implementado hasta revisar código, integrar por etapas y validar CI.** Se registra esta petición para conservar el alcance completo. Rama autorizada: `Remejoras-Cambios`. Se comprobó que no había ejecuciones de GitHub Actions activas ni en cola antes de esta actualización documental.
+
+### Objetivo funcional
+
+Añadir un estudio multimedia local, inspirado en las funciones de edición de InShot y en la mezcla DJ multipista, sin reemplazar ni romper las herramientas existentes. Reutilizar motores actuales cuando sea viable y evitar duplicar dependencias.
+
+### A. Editor de vídeo
+
+- [ ] Importar uno o varios vídeos locales mediante el selector de documentos de Android.
+- [ ] Línea de tiempo visual con clips, vista previa, selección de posición y gestión de proyectos.
+- [ ] Recortar inicio/final, dividir, eliminar, duplicar, reordenar y combinar fragmentos de varios vídeos.
+- [ ] Cambiar orientación, rotar, redimensionar y exportar a proporciones horizontal, vertical y cuadrada.
+- [ ] Añadir audio de fondo, sustituir o silenciar el audio original, ajustar volumen, sincronizar y aplicar fundidos.
+- [ ] Añadir texto, imágenes superpuestas y filtros/efectos compatibles; considerar transiciones entre clips en una fase posterior.
+- [ ] Mostrar progreso, tiempo transcurrido, tamaño estimado/final, errores y cancelación segura.
+- [ ] Guardar el proyecto para continuar después y recuperar la exportación tras cierre o interrupción cuando sea posible.
+
+### B. Compresión y conversión de vídeo
+
+- [ ] Herramienta «Comprimir por tamaño objetivo»: introducir tamaño deseado en MB y estimar bitrate total, reservando presupuesto para audio y contenedor.
+- [ ] Comprobar el tamaño exportado; si excede el objetivo, permitir un nuevo intento con parámetros ajustados cuando sea viable. No prometer un tamaño exacto si los límites de calidad o duración lo impiden.
+- [ ] Perfiles de resolución (por ejemplo, 1080p/720p/480p), calidad/bitrate, frecuencia de cuadros y códec, limitados a las capacidades reales del dispositivo y del motor.
+- [ ] Conversión de contenedor/códec, rotación y reducción de resolución; verificar que cambiar extensión sin recodificar nunca se presente como conversión real.
+- [ ] Probar H.264, VP9, AV1 y formatos de audio según soporte efectivo del dispositivo, sin prometer codificación por hardware universal.
+- [ ] Validar archivo de salida, duración, pistas y tamaño; no sustituir ni borrar el original sin confirmación explícita.
+
+### C. Herramientas de audio
+
+- [ ] Recortar, dividir, unir y reordenar fragmentos de audio.
+- [ ] Ajustar volumen/ganancia, normalización cuando sea viable, fundidos de entrada/salida y silencios.
+- [ ] Extraer audio de vídeo y reemplazar/mezclar la pista de audio de un vídeo.
+- [ ] Convertir formatos compatibles, elegir calidad/bitrate y comprobar el resultado.
+- [ ] Mostrar forma de onda, selección precisa, preescucha y posición de reproducción.
+- [ ] Mantener separadas la edición normal de audio y la separación vocal por IA del Karaoke; no usar FFmpeg como fallback para la extracción instrumental de Karaoke.
+
+### D. Mezclador DJ / estudio multipista
+
+- [ ] Proyecto con varias pistas y clips de audio independientes, movibles y recortables.
+- [ ] Mezclar fragmentos de canciones distintas para crear un mix; controlar ganancia/volumen por pista.
+- [ ] Fundidos cruzados, fundidos de entrada/salida, panorámica estéreo y preescucha.
+- [ ] BPM/tempo y cambio de tono; permitir cambiar tempo sin alterar necesariamente el tono cuando la biblioteca elegida lo permita.
+- [ ] Alineación manual de compases y, si es viable, detección/estimación de BPM.
+- [ ] Ecualización y efectos básicos, priorizando consumo bajo de CPU y memoria.
+- [ ] Exportar mezcla final a formatos de audio compatibles; prevenir clipping y avisar si se produce saturación.
+- [ ] Sincronizar pistas y previsualizar con rendimiento aceptable en el dispositivo de referencia de gama baja.
+
+### E. Cola y resiliencia de procesamiento
+
+- [ ] Cola secuencial de tareas para reducir presión de RAM y CPU; permitir cancelar una tarea sin corromper las demás.
+- [ ] Progreso real cuando el motor lo exponga; distinguir entre progreso indeterminado y porcentaje calculado.
+- [ ] Guardar estado/proyecto y limpiar archivos temporales o parciales en cancelaciones y fallos.
+- [ ] Ejecutar trabajo prolongado en segundo plano con notificación cuando corresponda y respetando las restricciones de Android.
+- [ ] Diagnóstico útil sin telemetría, servicios externos, URLs privadas, tokens ni datos sensibles en logs.
+- [ ] Probar archivos dañados, sin permisos, de gran tamaño, con pistas ausentes y combinaciones incompatibles.
+
+### F. Librerías candidatas — solo código abierto y auditoría previa obligatoria
+
+| Componente | Uso previsto | Licencia/orientación | Decisión |
+|---|---|---|---|
+| AndroidX Media3 Transformer | Transcodificación, composición y efectos de vídeo compatibles con Android | Apache-2.0 | Candidata prioritaria; inspeccionar versión ya presente antes de añadir/actualizar. |
+| FFmpeg ya integrado | Compresión avanzada, filtros, remux, concat/mezcla y conversiones no cubiertas por Media3 | LGPL/GPL según configuración y componentes compilados; algunos códecs pueden tener condiciones adicionales | Reutilizar la integración existente; auditar build flags, binarios y avisos legales. No añadir una segunda distribución redundante. |
+| SoundTouch | Cambio de tempo/tono y velocidad para edición y mezclas | LGPL-2.1 según distribución del proyecto; confirmar versión y empaquetado concretos | Candidata para prototipo de audio/DJ; revisar obligaciones de enlace y redistribución. |
+| Oboe | Reproducción/monitorización de baja latencia en C++ | Apache-2.0 | Opcional; integrar solo si ExoPlayer/AudioTrack no satisfacen la reproducción sincronizada requerida. |
+| Media3/ExoPlayer y APIs Android existentes | Preescucha y reproducción de medios | Revisar licencia de la versión ya usada | Reutilizar antes de añadir otro reproductor. |
+| Videomator (solo referencia técnica/UX) | Estudiar patrones de editor multipista, timeline y exportación | AGPL-3.0 indicada por el proyecto; confirmar estado/licencia actual | No añadir como dependencia ni copiar código sin análisis jurídico específico; preferir implementación propia si AGPL no encaja. |
+
+**Reglas de licencias:** “repositorio público” no basta. Antes de incorporar cada dependencia registrar URL oficial, versión exacta, licencia de esa versión, dependencias transitivas, avisos/NOTICE, condiciones de distribución de binarios y situación de códecs/patentes. No incluir bibliotecas propietarias, SDK de publicidad/analítica, servicios de nube ni descargas obligatorias de modelos/códecs sin aprobación. No afirmar que todos los códecs sean libres solo porque FFmpeg lo sea.
+
+### G. Arquitectura sugerida
+
+- UI/Timeline propia en Compose; los proyectos y clips son metadatos editables, no copias de los medios originales.
+- Capa de dominio con operaciones de edición independientes de UI; exportadores intercambiables Media3/FFmpeg según capacidad.
+- Motor multipista de audio separado, con SoundTouch como candidato de DSP y Oboe solo si hace falta baja latencia.
+- Reutilizar Room/DataStore existentes para proyectos, preferencias y cola si encaja con el esquema actual; inspeccionar primero para no duplicar almacenamiento.
+- Mantener el original intacto, escribir a un archivo temporal y publicar el resultado solo después de validar la exportación.
+- Diseñar perfiles de calidad y límites de memoria para dispositivos modestos; evitar cargar archivos completos en RAM.
+
+### H. Orden propuesto
+
+1. Auditar módulos, dependencias y licencias ya existentes (Media3, FFmpeg, MediaCodec, audio y almacenamiento); registrar inventario y oportunidades de reutilización.
+2. Implementar/validar primero compresión de vídeo con tamaño objetivo, conversión y recorte sencillo.
+3. Añadir recorte/unión de clips y audio de fondo con una exportación estable.
+4. Añadir editor multipista y proyectos persistentes.
+5. Prototipar mezcla DJ, BPM/tempo, cambio de tono, crossfade y exportación; decidir SoundTouch/Oboe a partir de pruebas.
+6. Integrar cola/progreso/cancelación y pruebas de errores.
+7. Realizar auditoría exhaustiva final de regresiones en Sniffer, NewPipe, yt-dlp, FFmpeg, Media3/LibVLC, biblioteca, descargas y Karaoke.
+
+### I. Restricciones de aceptación
+
+- Mantener toda modificación en `Remejoras-Cambios`; no modificar `main` ni crear ramas nuevas.
+- No quitar ni rediseñar módulos existentes; cambios mínimos y compatibles.
+- No ejecutar builds locales ni Release. Validar con GitHub Actions en Debug, JVM, Robolectric y análisis estático según el workflow.
+- No hacer commits de código/documentación mientras haya Actions activa o en cola.
+- Actualizar este maestro con archivos tocados, commit, CI y resultado de cada etapa.
+- El éxito de CI no sustituye pruebas físicas en el Samsung Galaxy A7 2018 / Android 10; medir tiempos, memoria y estabilidad en dispositivo real.
+- Este registro es una especificación de alcance; ninguna casilla se considera terminada hasta que haya evidencia de implementación y validación.
+
+### J. Registro de esta actualización documental
+
+- Rama verificada: `Remejoras-Cambios`.
+- HEAD base verificado: `7ec34ea91f52a33e05ec71cd3b53633ca733d9d6`.
+- Última CI consultada antes de la escritura: #656, run `53249229371`, finalizó `success`; la CI #655, run `53248281270`, también finalizó `success`.
+- Cambio de esta sección: solo documentación del alcance solicitado; no se modificó código funcional, no se ejecutó build local ni Release.
+- La escritura documental genera un nuevo commit y su propia CI; no se considerará validada por las ejecuciones anteriores.
