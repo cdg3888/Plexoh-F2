@@ -2504,3 +2504,38 @@ Añadir un estudio multimedia local, inspirado en las funciones de edición de I
 - Última CI consultada antes de la escritura: #656, run `53249229371`, finalizó `success`; la CI #655, run `53248281270`, también finalizó `success`.
 - Cambio de esta sección: solo documentación del alcance solicitado; no se modificó código funcional, no se ejecutó build local ni Release.
 - La escritura documental genera un nuevo commit y su propia CI; no se considerará validada por las ejecuciones anteriores.
+
+
+## Auditoría de herramientas de audio/vídeo existentes — 2 de enero de 2027
+
+**Estado: auditoría estática inicial completada; no se modificó código funcional.** Revisión realizada en la rama `Remejoras-Cambios`, HEAD base `a89e70fba524e5b2bce502991ad1934b7b5ce602`. La última ejecución consultada fue CI #657 (`53250100514`), finalizada `success`; no había ejecuciones activas/en cola al registrar este informe. La CI verde valida ese commit anterior, no este nuevo registro documental ni las funciones multimedia en un dispositivo real.
+
+### Inventario observado
+
+- **Reproducción:** están declarados Media3/ExoPlayer y LibVLC. `SmartPlayerStrategy` envía archivos locales a LibVLC, streams HTTP/HTTPS/RTMP/RTSP y HLS a Media3, y manifiestos DASH a LibVLC; la preferencia manual prevalece. Existe prueba unitaria para esas decisiones, pero no equivale a comprobar códecs, streams autenticados o estabilidad física.
+- **Recorte:** existe `MediaTrimmerEngine` y UI `MediaTrimmerSheet`. Es una operación de un único intervalo inicio/fin, no un editor de timeline multipista. Permite seleccionar motor FFmpeg/Media3 según preferencias y fallback. El camino FFmpeg usa `-c copy` para recorte de vídeo/audio general, lo que evita recodificar pero puede limitar precisión en límites de fotograma/clave y compatibilidad según el contenedor/códec. No se observó en el código revisado una herramienta de compresión por tamaño objetivo ni un flujo de conversión configurable por perfiles.
+- **Extracción de audio:** el recorte puede generar audio desde vídeo; el camino primario configurado para extracción es FFmpeg y Media3 es fallback opcional. Esto es edición multimedia general, no debe conectarse como fallback al separador vocal IA de Karaoke.
+- **Efectos de audio:** `PlexohAudioEffectsManager` administra Equalizer y BassBoost de Android ligados a una sesión de reproducción. Son efectos de escucha en reproducción; no se encontró evidencia en este inventario de renderizar esos efectos dentro de un archivo exportado, ni de forma de onda, edición no destructiva, mezcla multipista, BPM/tempo, pitch-shift o crossfade de proyecto.
+- **DLNA:** existe `DlnaCompatibilityTranscoder` para compatibilidad de reproducción/streaming. No es un editor general ni demuestra por sí solo la disponibilidad de una función de transcodificación elegible por el usuario.
+- **Miniaturas:** `VideoThumbnailExtractor` ya separa directorios de audio/vídeo/imágenes, valida que la salida JPEG sea decodificable y acota la copia de URI de contenido. Hay pruebas Robolectric para esas utilidades. Falta validar en dispositivo y con archivos reales el recorrido completo reescaneo → metadatos/miniatura → biblioteca, especialmente VP9/AV1 y URI `content://`.
+- **Información técnica:** `MediaTechnicalInfoExtractor` lee metadatos locales cuando Android puede exponerlos; eso es inspección, no conversión ni prueba exhaustiva de soporte de codecs.
+- **Dependencias:** Media3 Transformer 1.5.1 ya está declarado; también están declarados `youtubedl-android:library` y `:ffmpeg` 0.18.1, LibVLC 3.6.5 y NewPipe Extractor v0.27.1. No se observó SoundTouch ni Oboe en el catálogo de dependencias revisado. La declaración de dependencias no demuestra por sí sola qué codecs/flags FFmpeg contiene ni la licencia exacta de los binarios redistribuidos; esto sigue pendiente de inventario de licencias/artefactos.
+- **Pruebas existentes vistas:** hay pruebas para estrategia de reproductor y validación de miniaturas. No se confirmó en esta revisión una matriz de pruebas de exportación que cubra límites exactos, archivos dañados, espacio insuficiente, cancelación, pistas ausentes, tamaño objetivo, salida reproducible y codecs de hardware/software.
+
+### Hallazgos y prioridad
+
+1. **Prioridad alta — seguridad y resiliencia de exportación:** revisar límites de duración reales contra la duración de origen, temporales y limpieza, permisos/URI, espacio disponible, validación de salida y comportamiento ante cancelación/fallo. El motor FFmpeg cancela el proceso desde la coroutine, pero se debe verificar la ruta completa y agregar timeout explícito para operaciones que puedan quedar bloqueadas.
+2. **Prioridad alta — precisión del recorte:** documentar que `-c copy` puede no cortar en un punto exacto cuando depende de keyframes; diseñar pruebas y decidir cuándo ofrecer recodificación compatible, sin convertir silenciosamente ni elevar consumo de memoria.
+3. **Prioridad alta — soporte real de exportación:** confirmar capacidades del Media3 Transformer/MediaCodec por dispositivo y formato; no inferir soporte AV1/VP9 de que el reproductor pueda decodificarlos. Validar salida con pistas/duración/tamaño.
+4. **Prioridad alta — licencias de binarios:** auditar paquete FFmpeg, flags de compilación, códecs incluidos, avisos y obligaciones de redistribución antes de ampliar su uso.
+5. **Prioridad media — miniaturas y biblioteca:** añadir/confirmar prueba de integración para reescaneo y URI de contenido; ejecutar casos reales VP9/AV1 en el Samsung de referencia.
+6. **Prioridad media — nueva edición:** reutilizar primero Media3 Transformer para un prototipo acotado de compresión/conversión/recorte; después diseño de clips/proyectos. Mantener el motor de mezcla multipista separado de efectos de reproducción y de Karaoke IA.
+7. **Prioridad media — rendimiento:** medir tiempo, temperatura/memoria y tamaño de salida en el Samsung Galaxy A7 2018 antes de seleccionar FFmpeg/Media3 para cada operación.
+
+### Conclusión de alcance
+
+Ya existen reproductores, extracción/descarga, efectos de reproducción, recorte de un intervalo, compatibilidad DLNA y herramientas de miniaturas/metadatos. **No se considera implementado** el editor estilo InShot, el compresor por tamaño objetivo, la conversión configurable de vídeo/audio, la edición multipista, el mezclador DJ ni los efectos renderizados en archivos. No se añadió dependencia nueva ni se modificó código funcional en esta auditoría.
+
+### Próxima etapa
+
+Antes de integrar funciones nuevas, revisar el resto de `MediaTrimmerEngine` y `DlnaCompatibilityTranscoder` para verificar timeout/cancelación, precisión, validación de salida y publicación atómica; luego añadir pruebas específicas mínimas. Después realizar auditoría de licencias FFmpeg y reutilización de Media3 Transformer. Mantener las restricciones del plan multimedia: solo `Remejoras-Cambios`, sin builds locales ni Release y sin commits mientras Actions esté activa/en cola.
